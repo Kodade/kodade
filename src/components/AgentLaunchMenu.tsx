@@ -1,6 +1,3 @@
-// Main-screen agent quick-launch, surfaced next to workspace search so
-// starting an installed CLI never requires a settings detour.
-
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { appStore, providersStore } from "../store/appStore";
@@ -14,7 +11,6 @@ export function AgentLaunchMenu() {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
-  // Click-away dismisses; Escape returns focus to the trigger.
   useEffect(() => {
     if (!open) return;
     const dismiss = (event: MouseEvent) => {

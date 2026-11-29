@@ -1,15 +1,3 @@
-// Codex dialect (`codex exec --json`).
-//
-// A flat item stream rather than a token stream: `thread.started` names the
-// resumable thread, `turn.started`/`turn.completed` bracket the turn, and every
-// piece of work is an `item` that appears (optionally) as `item.started` and
-// then as `item.completed`. There are no text deltas, so assistant messages
-// land whole — which the normalized union already allows, since
-// `message-complete` is the authoritative event and deltas are an optimization.
-//
-// Verified against the shipped CLI (see src/agents/fixtures/codex-tool-turn.jsonl,
-// captured from a real run). Flags live in providers/catalog.ts, not here.
-
 import type { Provider, ProviderStream } from "../providers/catalog";
 import type {
   AgentRunRequest,
@@ -33,7 +21,6 @@ import {
   type Json,
 } from "./normalize";
 
-// Item types that represent work with a result, i.e. a tool card.
 const TOOL_ITEMS = new Set([
   "command_execution",
   "mcp_tool_call",
@@ -45,15 +32,7 @@ const TOOL_ITEMS = new Set([
 
 class CodexParser implements AgentStreamParser {
   private done = false;
-  // Item ids already reported as started, so `item.completed` for a tool that
-  // never emitted `item.started` still produces a complete card.
   private startedTools = new Set<string>();
-  // Codex reports ordinary config warnings ("under-development features
-  // enabled", "skill descriptions were shortened") as items of type `error`,
-  // and then completes the turn normally. Surfacing those as failures would
-  // leave every thread on such a machine permanently flagged "needs you", so
-  // they are held back: if the turn completes, they were warnings and are
-  // dropped; if it fails, they are the diagnosis and get flushed.
   private pendingErrors: string[] = [];
 
   line(raw: string): AgentStreamEvent[] {
@@ -72,8 +51,6 @@ class CodexParser implements AgentStreamParser {
         return this.item(value, true);
       case "turn.completed": {
         this.done = true;
-        // The turn produced an answer, so anything it reported along the way
-        // was a warning, not a failure.
         this.pendingErrors = [];
         const usage = tokenUsageFromRecord(value.usage);
         return [{ type: "done", ...(usage ? { usage } : {}) }];
@@ -91,8 +68,6 @@ class CodexParser implements AgentStreamParser {
   }
 
   end(code: number | null, stderr: string): AgentStreamEvent[] {
-    // A run that died without a terminal frame never proved its held-back
-    // messages were harmless, so they are shown alongside the exit failure.
     const held = this.done ? [] : this.flushErrors();
     return [...held, ...endOfRunEvents(this.done, code, stderr)];
   }
@@ -110,7 +85,6 @@ class CodexParser implements AgentStreamParser {
     const kind = asString(item.type) ?? "";
 
     if (kind === "agent_message") {
-      // Only the completed form carries the final text.
       if (!completed) return [];
       const text = asString(item.text) ?? "";
       return text
@@ -160,7 +134,6 @@ class CodexParser implements AgentStreamParser {
   }
 }
 
-// Codex items name their payload per type; normalize to {tool, args}.
 function toolCall(kind: string, item: Json): { tool: string; args: Json } {
   if (kind === "command_execution") {
     return { tool: "shell", args: { command: asString(item.command) ?? "" } };

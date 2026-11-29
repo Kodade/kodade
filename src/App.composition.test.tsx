@@ -1,7 +1,3 @@
-// Composition smoke test for the v2 shell (#62): the REAL App, TitleBar and
-// ShellV2 together, with only the leaf panes and the panel library mocked.
-// Proves the pills and the shell body agree about which tab is showing.
-
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -23,7 +19,6 @@ vi.mock("./store/appStore", async () => {
     filesCollapsed: false,
     shellLayout: defaultShellLayout(),
     shellV2Enabled: true,
-    // The Agents tab reads these when its pill is selected.
     projects: [],
     activeProjectId: null,
     setLayout: vi.fn(),
@@ -47,7 +42,6 @@ vi.mock("./store/appStore", async () => {
       error: null,
       clearError: noop,
     })),
-    // The Agents tab's real dependencies, over in-memory mocks.
     agentsStore: createAgentsStore({
       store: createPersonaStore({ storage: new MockStorage() }),
     }),
@@ -62,22 +56,16 @@ vi.mock("./store/appStore", async () => {
   };
 });
 
-// The manifest is NOT mocked here: this suite compiles on the development
-// profile, where the shell feature is genuinely on.
-
 vi.mock("./components/EditorPane", () => ({ EditorPane: () => <div>editor</div> }));
 vi.mock("./components/ProjectsSidebar", () => ({
   ProjectsSidebar: () => <div data-sidebar />,
 }));
-// The v2 shell mounts the Workspaces sidebar instead of the v1 one (#62).
 vi.mock("./components/shell/WorkspacesSidebar", () => ({
   WorkspacesSidebar: () => <div data-sidebar />,
 }));
 vi.mock("./components/chat/ChatPane", () => ({
   ChatPane: () => <div data-chat />,
 }));
-// The v2 Code tab renders the terminal beside the chat (#62); the real pane
-// wants the session registry, which this suite deliberately does not build.
 vi.mock("./components/TerminalPane", () => ({
   TerminalPane: () => <div data-terminal />,
 }));
@@ -130,13 +118,11 @@ describe("App with the v2 shell switched on", () => {
       "Editor",
     ]);
 
-    // The Code tab is showing, with the sidebar hoisted out of it.
     const code = container.querySelector('[data-tab-id="code"]')!;
     expect(code.getAttribute("data-tab-active")).toBe("true");
     expect(code.querySelector("[data-chat]")).not.toBeNull();
     expect(container.querySelector("[data-sidebar]")).not.toBeNull();
 
-    // Selecting another pill moves the shell body with it.
     act(() => tabs[0].click());
     expect(
       container.querySelector<HTMLElement>('[data-tab-id="code"]')!.style
@@ -149,10 +135,6 @@ describe("App with the v2 shell switched on", () => {
     ).toBe("true");
   });
 
-  // Regression for #95/#97, exercised through the REAL App + TitleBar +
-  // ShellV2 composition: a KödWork task starting must never remove the
-  // top-of-window switcher, and opening a task must land on its own tab
-  // without disturbing whatever else was showing.
   it("keeps the pill switcher intact and gives a running task its own tab", async () => {
     const { agentsStore } = await import("./store/appStore");
     container = document.createElement("div");
@@ -160,8 +142,6 @@ describe("App with the v2 shell switched on", () => {
     root = createRoot(container);
     act(() => root?.render(<App />));
 
-    // A task starts (the equivalent of the sidebar/notification flow: a run
-    // is selected and the shell switches to the Task tab).
     act(() => agentsStore.getState().selectRun("task-1"));
     const { appStore } = await import("./store/appStore");
     act(() =>
@@ -171,8 +151,6 @@ describe("App with the v2 shell switched on", () => {
       }),
     );
 
-    // The switcher is still fully present and clickable — not just the Code
-    // tab's pill, all four.
     const tabs = [
       ...container.querySelectorAll<HTMLButtonElement>('header [role="tab"]'),
     ];
@@ -188,7 +166,6 @@ describe("App with the v2 shell switched on", () => {
         ?.getAttribute("data-tab-active"),
     ).toBe("true");
 
-    // It can be left...
     act(() => tabs[1].click());
     expect(
       container
@@ -200,7 +177,6 @@ describe("App with the v2 shell switched on", () => {
         .display,
     ).toBe("none");
 
-    // ...and re-entered, with the switcher and the selection both intact.
     act(() => tabs[2].click());
     expect(
       container

@@ -1,8 +1,3 @@
-// Agent persona store (#64): CRUD, whole-document persistence, per-scope
-// isolation, the unreadable-document write refusal, cap enforcement, provider
-// validation, and shared-load memoization. Driven against the shared
-// MockStorage, same discipline as the KödWork store tests.
-
 import { describe, expect, it } from "vitest";
 import { MockStorage } from "../ipc/mock";
 import {
@@ -28,7 +23,6 @@ function setup() {
   return { storage, store };
 }
 
-// The persona document as it currently sits on the mock "disk".
 function persisted(storage: MockStorage) {
   return parsePersistedPersonaDoc(JSON.parse(storage.docs.get(personaDocName)!));
 }
@@ -47,7 +41,6 @@ describe("createPersonaStore", () => {
     const made = await store.create(APP, { providerId: "claude", name: "Reviewer" });
     expect(made.id).toBe("id-1");
     expect(store.list(APP)).toStrictEqual([made]);
-    // The full doc was written, and it parses back to the same persona.
     expect(persisted(storage)?.app).toStrictEqual([made]);
     expect(storage.docWrites).toBe(1);
   });
@@ -90,7 +83,6 @@ describe("createPersonaStore", () => {
     expect(store.list(APP)).toStrictEqual([appP]);
     expect(store.list(PROJ_A)).toStrictEqual([aP]);
     expect(store.list(PROJ_B)).toStrictEqual([bP]);
-    // Removing one project's persona leaves the others untouched.
     await store.remove(PROJ_A, aP.id);
     expect(store.list(PROJ_A)).toStrictEqual([]);
     expect(store.list(APP)).toStrictEqual([appP]);
@@ -102,7 +94,6 @@ describe("createPersonaStore", () => {
     await store.load();
     await store.create(APP, { providerId: "claude", name: "Persisted" });
 
-    // A fresh store over the same storage sees the saved persona.
     const reopened = createPersonaStore({ storage, now: () => 2000 });
     await reopened.load();
     expect(reopened.list(APP).map((p) => p.name)).toStrictEqual(["Persisted"]);
@@ -118,7 +109,6 @@ describe("createPersonaStore", () => {
       skills: ["s1", "s2"],
       connections: ["c1"],
     });
-    // providerId was trimmed, so the persona survives a reload identically.
     expect(made.providerId).toBe("claude");
     const reopened = createPersonaStore({ storage });
     await reopened.load();
@@ -131,10 +121,8 @@ describe("createPersonaStore", () => {
     const made = await store.create(APP, { providerId: "claude", skills: ["s1"] });
     const got = store.get(APP, made.id);
     expect(got).toStrictEqual(made);
-    // A clone: mutating the result cannot reach store state.
     got!.skills.push("mutated");
     expect(store.get(APP, made.id)!.skills).toStrictEqual(["s1"]);
-    // Wrong scope and unknown id both miss.
     expect(store.get(PROJ_A, made.id)).toBeNull();
     expect(store.get(APP, "nope")).toBeNull();
   });
@@ -144,14 +132,12 @@ describe("createPersonaStore", () => {
     await store.load();
     await store.create(APP, { providerId: "claude", skills: ["s1"] });
     const list = store.list(APP);
-    list.pop(); // array copy
+    list.pop();
     const again = store.list(APP);
-    again[0]?.skills.push("mutated"); // element copy
+    again[0]?.skills.push("mutated");
     expect(store.list(APP).length).toBe(1);
     expect(store.list(APP)[0].skills).toStrictEqual(["s1"]);
   });
-
-  // --- Write-refusal safety (finding 1 + 5) ---
 
   it("reports readability through isReadable()", async () => {
     const clean = setup();
@@ -168,7 +154,6 @@ describe("createPersonaStore", () => {
     const { storage, store } = setup();
     storage.docs.set(personaDocName, "{ not json");
     await store.load();
-    // The empty in-memory view is fine, but a mutation must NOT clobber the file.
     expect(store.list(APP)).toStrictEqual([]);
     await expect(store.create(APP, { providerId: "claude" })).rejects.toThrow();
     expect(storage.docs.get(personaDocName)).toBe("{ not json");
@@ -184,16 +169,11 @@ describe("createPersonaStore", () => {
     });
     storage.docs.set(personaDocName, future);
     await store.load();
-    // The newer doc is not loaded into memory, so a create rejects at the write
-    // refusal and an update over the (unseen) newer persona finds nothing.
     await expect(store.create(APP, { providerId: "claude" })).rejects.toThrow();
     expect(await store.update(APP, "keep", { name: "x" })).toBeNull();
-    // The newer document is preserved byte-for-byte — a downgrade cannot wipe it.
     expect(storage.docs.get(personaDocName)).toBe(future);
     expect(storage.docWrites).toBe(0);
   });
-
-  // --- Cap + provider validation (finding 3 + 4) ---
 
   it("rejects a create over MAX_PERSONAS instead of silently truncating", async () => {
     const seeded = JSON.stringify({
@@ -233,8 +213,6 @@ describe("createPersonaStore", () => {
     expect(store.list(APP)[0].providerId).toBe("claude");
   });
 
-  // --- Load memoization (finding 6) ---
-
   it("shares one read across concurrent load() calls", async () => {
     const storage = new MockStorage();
     let reads = 0;
@@ -246,7 +224,7 @@ describe("createPersonaStore", () => {
     const store = createPersonaStore({ storage });
     const a = store.load();
     const b = store.load();
-    expect(a).toBe(b); // same memoized promise
+    expect(a).toBe(b);
     expect(reads).toBe(1);
     await Promise.all([a, b]);
   });

@@ -13,7 +13,6 @@ export const KODADE_BROWSER_RULE = `${RULE_START}
 When the \`kodade-browser\` tools are available, use them for every unqualified browser navigation, inspection, click, typing, and local web-app QA task. These tools control Kodade's visible internal browser. Use Chrome or another external browser only when the user explicitly requests that browser. If the internal browser is unavailable, report that instead of silently falling back.
 ${RULE_END}`;
 
-// The one server name Ködade owns for the embedded browser.
 export const BROWSER_MCP_NAME = "kodade-browser";
 
 export function browserMcpSpec(cli: string, binaryPath: string): McpServerSpec {
@@ -50,10 +49,6 @@ export function ensureManagedBrowserRule(current: string): string {
   return `${current}${separator}${KODADE_BROWSER_RULE}\n`;
 }
 
-// Archived embedded browser (#62): the reverse of ensureManagedBrowserRule.
-// Older builds wrote a rule telling agents NOT to fall back to an external
-// browser, so leaving it behind would strand every agent on a pane that no
-// longer exists. Idempotent: text without the markers is returned unchanged.
 export function stripManagedBrowserRule(current: string): string {
   const start = current.indexOf(RULE_START);
   const end = current.indexOf(RULE_END);
@@ -74,9 +69,6 @@ type BrowserAgentSetupResult = {
 
 const SUPPORTED_CLIS = new Set(["claude", "codex", "grok", "opencode"]);
 
-// Rust resolves this descriptor through `Path::is_file`; keep that existence
-// proof attached to automatic browser setup instead of registering an unchecked
-// path string that can recreate the ENOENT failure this setup repairs.
 export function verifiedBrowserMcpBinaryPath(binary: MemoryMcpBinaryPath): string {
   if (!binary.exists || !binary.path) {
     throw new Error("the bundled KödBrowser adapter was not found");
@@ -122,8 +114,6 @@ export async function ensureBrowserAgentSetup(input: {
   installedClis: string[];
   projectRoot?: string;
 }): Promise<BrowserAgentSetupResult> {
-  // Archived embedded browser (#62): a build without the pane must never
-  // register the kodade-browser MCP or its instruction rule in a user's CLIs.
   if (!developmentFeatureEnabled("browser")) {
     throw unavailableFeatureError("browser");
   }
@@ -194,12 +184,6 @@ export async function ensureBrowserAgentSetup(input: {
   return { configured: [...configured], errors };
 }
 
-// Archived embedded browser (#62): the upgrade path. Older builds wrote the
-// kodade-browser MCP server and the managed rule into every installed CLI, so
-// a build without the pane removes what Ködade owns instead of installing it.
-// Ownership is enforced by merge.ts (removeMcpServer refuses anything that is
-// not the exact Ködade entry), so a user-authored server of the same name is
-// reported and left alone. Idempotent and a no-op on untouched configs.
 export async function removeBrowserAgentSetup(input: {
   config: ConfigIpc;
   binaryPath: string;
@@ -227,8 +211,6 @@ export async function removeBrowserAgentSetup(input: {
     if (mcp?.format && mcp.mcpKeyPath) {
       try {
         const before = await currentText(input.config, mcp, projectRoot);
-        // Nothing named kodade-browser in the file: nothing was ever written
-        // here, so there is nothing to clean up.
         if (before.includes(BROWSER_MCP_NAME)) {
           const change = await adapter.plan({
             artifactId: `${cli}:remove-mcp:${BROWSER_MCP_NAME}`,

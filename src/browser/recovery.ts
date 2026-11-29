@@ -15,8 +15,6 @@ export const initialBrowserCreateState: BrowserCreateState = {
   error: null,
 };
 
-// A retry may overlap an older create request. Only the latest attempt may
-// settle visible state, and an existing error survives until create succeeds.
 export function browserCreateReducer(
   state: BrowserCreateState,
   event: BrowserCreateEvent,

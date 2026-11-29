@@ -1,8 +1,3 @@
-// KödChat's passive working-tree summary is intentionally separate from
-// KödPR's interactive review store. Refreshing this small projection must not
-// change the review pane's selected branch/PR scope or carry another project's
-// totals into the active chat.
-
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { GitIpc } from "../ipc/contract";
 import { parseNumstat } from "../review/parse";
@@ -45,8 +40,6 @@ export function createWorkingTreeSummaryStore(
 
     async load(projectRoot) {
       const currentGeneration = ++generation;
-      // Clear first, even for a same-root refresh: a failed current read must
-      // never leave an older positive summary visible in chat.
       set({
         projectRoot,
         summary: null,

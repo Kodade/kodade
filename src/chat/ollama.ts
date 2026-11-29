@@ -1,6 +1,3 @@
-// Ollama's public local-chat transport. It deliberately uses the reusable
-// OpenAI-compatible HTTP seam, not KödLocal's daemon/settings/tool loop.
-
 import {
   InferenceBackendError,
   OpenAIHttpBackend,

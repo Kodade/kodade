@@ -1,8 +1,3 @@
-// KödChat's file-drop registration, mirroring terminal/drop-target.ts: the
-// pane registers its DOM region plus a handler, and the global drop router
-// (store/drop-routing.ts) hit-tests against it. Dropped paths become composer
-// attachments instead of new projects.
-
 import type { DropPosition } from "../ipc/contract";
 import { detectMacPlatform } from "../shortcuts/bindings";
 
@@ -24,9 +19,6 @@ export function clearChatDropTarget(element?: HTMLElement): void {
   if (!element || chatDropTarget?.element === element) chatDropTarget = null;
 }
 
-// Same platform note as the terminal target: Tauri types positions as
-// physical pixels, but macOS delivers logical points from WKWebView, so only
-// non-macOS positions are scaled before the CSS-pixel DOMRect test.
 export function chatDropHandler(
   position: DropPosition,
   isMac = detectMacPlatform(),

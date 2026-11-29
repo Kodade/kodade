@@ -1,7 +1,3 @@
-// Connection → CLI config mapping (#64, slice 4): dialect detection, the
-// per-dialect server-config shape (including the BYOK url-only remote shape for
-// codex/grok toml), server-name resolution, and inventory probe extraction.
-
 import { describe, expect, it } from "vitest";
 import { createConnection, type AgentConnection } from "./connection";
 import {
@@ -107,7 +103,6 @@ describe("mapConnectionToTarget", () => {
     const mapping = mapConnectionToTarget(withAuthNote, codexTarget);
     expect(mapping.ok).toBe(true);
     if (!mapping.ok) return;
-    // The exact shape, and — the BYOK guard — no other keys leaked in.
     expect(mapping.spec.config).toStrictEqual({ url: "https://api.githubcopilot.com/mcp/" });
     expect(Object.keys(mapping.spec.config)).toEqual(["url"]);
   });
@@ -125,10 +120,6 @@ describe("mapConnectionToTarget", () => {
   });
 });
 
-// Prove a produced spec is actually mergeable: feed it through the real merge
-// engine and confirm the result parses as valid JSON/TOML with the server
-// present and equal to the spec's config — so a mapping can't emit a shape the
-// safe-merge would reject or mangle.
 describe("mapConnectionToTarget → mergeMcpServer round-trip", () => {
   const cases: {
     label: string;
@@ -149,8 +140,6 @@ describe("mapConnectionToTarget → mergeMcpServer round-trip", () => {
       expect(mapping.ok).toBe(true);
       if (!mapping.ok) return;
       const merge = mergeMcpServer("", target.format, target.keyPath, mapping.spec);
-      // The produced text parses as its format, and the server key holds exactly
-      // the config the mapping emitted.
       const root = parseByFormat(merge.after, target.format) as Record<string, unknown>;
       const map = root[target.keyPath] as Record<string, unknown>;
       expect(map[mapping.spec.name]).toStrictEqual(mapping.spec.config);

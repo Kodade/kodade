@@ -1,13 +1,3 @@
-// KödChat's transcript shape and its on-disk document.
-//
-// Transcripts live OUTSIDE the main persisted document, one JSON file per
-// thread (`chats/<threadId>.json`), loaded lazily when the pane opens a thread.
-// Two reasons: a chat transcript is unbounded where the main doc must stay
-// small and rewritten-on-every-change, and it is the single most sensitive
-// thing Kodade stores — keeping it in its own file makes the privacy boundary
-// physical as well as procedural. Nothing here is ever handed to the Activity
-// module or KödMem; those receive metadata facts only.
-
 import type { ToolCall } from "../local/toolcall";
 import type { ToolOutcome } from "../local/tools";
 import type { AgentPlanItem } from "../agents/contract";
@@ -18,37 +8,27 @@ import {
   type ChatSpeed,
 } from "../providers/catalog";
 
-// One rendered row of a transcript. A turn produces several: the user's
-// message, any thinking, tool cards, then the assistant's answer.
 export type ChatEntry =
   | {
       kind: "message";
       id: string;
       role: "user" | "assistant";
       text: string;
-      // Client-side conversation boundary. Provider/model switches keep the
-      // visible transcript but must not replay an earlier provider's messages.
-      // Optional only for source compatibility with version-1 documents.
       conversationId?: number;
-      // True while the assistant's text is still arriving. Never persisted —
-      // a reloaded transcript is by definition settled.
       streaming?: boolean;
-      // Preserved so later authoritative provider output replaces this bubble.
       providerMessageId?: string;
     }
   | {
       kind: "thinking";
       id: string;
       text: string;
-      // Preserved so raw provider thinking deltas update this entry on reload.
       providerMessageId?: string;
     }
   | {
       kind: "tool";
       id: string;
       call: ToolCall;
-      outcome: ToolOutcome | null; // null while the tool is still running
-      // Preserved so a later provider result closes this existing tool card.
+      outcome: ToolOutcome | null;
       providerCallId?: string;
     }
   | { kind: "plan"; id: string; items: AgentPlanItem[] }
@@ -56,15 +36,11 @@ export type ChatEntry =
       kind: "error";
       id: string;
       message: string;
-      // An auth failure is offered a login terminal rather than a retry:
-      // Kodade wraps the CLI's own login flow and never proxies credentials.
       auth?: boolean;
     };
 
 export type ChatThreadStatus = "idle" | "working" | "detached" | "error";
 
-// The checkout identity a KödChat run started from. It belongs to the
-// transcript because one project can have several chats and worktrees.
 export type ChatReviewTarget = {
   threadId: string;
   executionRoot: string;
@@ -76,37 +52,23 @@ export type ChatReviewTarget = {
 };
 
 export type ChatThread = {
-  id: string; // the SessionMeta id — a thread IS a session of kind "chat"
+  id: string;
   projectId: string;
   providerId: string;
   title: string;
   entries: ChatEntry[];
-  // The CLI's own conversation id, so the next turn resumes rather than
-  // starting cold. Null until the first turn reports one.
   resumeId: string | null;
-  // Monotonic client-side boundary for transports without native sessions.
-  // Switching provider (or an Ollama model) increments it while preserving
-  // older entries for display.
   conversationId: number;
-  // The user's model pick for this thread; null runs the CLI's default.
   model: string | null;
-  // Permission posture each turn spawns with (see catalog.ACCESS_LEVELS).
   access: ChatAccessLevel;
-  // Thinking level id (catalog thinkingLevels); null runs the CLI's default.
   thinking: string | null;
-  // Per-thread service speed. Default preserves the provider CLI's behavior.
   speed: ChatSpeed;
   status: ChatThreadStatus;
-  // Set when the last run failed on authentication, so the pane can keep
-  // offering the login terminal after the run settles.
   needsLogin: boolean;
-  // Optional so transcripts written before chat-owned Review remain readable.
   reviewTarget?: ChatReviewTarget;
   updatedAt: number;
 };
 
-// The persisted per-thread document. Versioned separately from the main doc so
-// a transcript format change never risks the projects document.
 export const CHAT_DOC_VERSION = 1;
 
 export type PersistedChatThread = {
@@ -126,23 +88,14 @@ export type PersistedChatThread = {
   updatedAt: number;
 };
 
-// Document name for a thread. Rust validates this again before touching disk;
-// the id is a UUID in production, and anything unexpected is rejected there.
 export function chatDocName(threadId: string): string {
   return `chats/${threadId}.json`;
 }
 
-// How many entries one thread keeps. Long enough that a real working session
-// never loses context in the UI, bounded so a runaway agent cannot grow one
-// document without limit.
 export const MAX_THREAD_ENTRIES = 2_000;
 
-// What an empty thread is called everywhere a title renders (sidebar, header).
 export const DEFAULT_TITLE = "New chat";
 
-// Filler dropped when distilling a prompt into a topic: politeness, pronouns,
-// auxiliaries, articles, prepositions, and request verbs that carry no topic
-// ("help", "fix", "make sure"). Content verbs ("explain", "add") are kept.
 const TITLE_STOPWORDS = new Set([
   "a", "an", "the", "this", "that", "these", "those", "there", "here",
   "i", "me", "my", "we", "us", "our", "you", "your", "it", "its",
@@ -156,15 +109,11 @@ const TITLE_STOPWORDS = new Set([
   "hi", "hey", "hello", "thanks", "thank", "ok", "okay",
 ]);
 
-// Threads are auto-titled from their first user message: a short 2–3 word
-// topic rather than the raw line, and never a provider-numbered name.
-// Falls back to DEFAULT_TITLE when nothing meaningful remains.
 export function titleFromMessage(text: string): string {
   const line = text.trim().split(/\r?\n/).find((entry) => entry.trim().length > 0) ?? "";
   const words = line
-    .replace(/[`*_~#>\[\]|(){}"]/g, " ") // markdown decoration → spaces
+    .replace(/[`*_~#>\[\]|(){}"]/g, " ")
     .split(/\s+/)
-    // Trim leading/trailing punctuation but keep internal chars ("note.txt").
     .map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
     .filter((word) => word.length > 0 && !TITLE_STOPWORDS.has(word.toLowerCase()));
   const title = words.slice(0, 3).join(" ");
@@ -210,7 +159,6 @@ export function toPersistedThread(thread: ChatThread): PersistedChatThread {
     thinking: thread.thinking,
     speed: thread.speed,
     ...(thread.reviewTarget ? { reviewTarget: thread.reviewTarget } : {}),
-    // Runtime-only streaming state never reaches disk.
     entries: thread.entries
       .slice(-MAX_THREAD_ENTRIES)
       .map((entry) =>
@@ -229,8 +177,6 @@ export function toPersistedThread(thread: ChatThread): PersistedChatThread {
   };
 }
 
-// Parse a transcript document defensively: a hand-edited or half-written file
-// must degrade to "empty thread", never break the pane.
 export function parsePersistedThread(raw: string): PersistedChatThread | null {
   let value: unknown;
   try {
@@ -262,14 +208,11 @@ export function parsePersistedThread(raw: string): PersistedChatThread | null {
     resumeId: typeof doc.resumeId === "string" ? doc.resumeId : null,
     conversationId,
     model: typeof doc.model === "string" ? doc.model : null,
-    // Documents predating access levels default like new threads do.
     access:
       doc.access === "plan" || doc.access === "standard" || doc.access === "full"
         ? doc.access
         : DEFAULT_ACCESS_LEVEL,
-    // Documents predating thinking levels run the CLI's default effort.
     thinking: typeof doc.thinking === "string" ? doc.thinking : null,
-    // Documents predating speed tiers retain normal provider behavior.
     speed: doc.speed === "fast" ? "fast" : DEFAULT_CHAT_SPEED,
     reviewTarget: parseReviewTarget(doc.reviewTarget, doc.id),
     entries: entries.slice(-MAX_THREAD_ENTRIES),

@@ -1,11 +1,3 @@
-// The composer: prompt box, attachments, and the per-thread run controls —
-// provider, model, access level, thinking level, and speed — styled like a chat app,
-// not a CLI (t3-style): one rounded input surface with a round send button,
-// and the chip menus in a row beneath it.
-//
-// Enter sends, Shift+Enter starts a new line — the convention every chat
-// surface uses, and the one thing users try first.
-
 import type { KeyboardEvent } from "react";
 import type {
   ChatAccessLevel,
@@ -88,8 +80,6 @@ export function ChatComposer({
     : discoversModels
       ? (providerModels?.models ?? [])
       : (selected?.stream?.models ?? []);
-  // Empty when this provider/model has no verified thinking flag — the pill
-  // simply doesn't render then.
   const thinkingLevels = chatCapable ? thinkingLevelsFor(selected?.stream, model) : [];
   const supportsSpeed = !!selected?.stream?.speedArgs;
   const providerReady =
@@ -113,13 +103,10 @@ export function ChatComposer({
   };
 
   const accessLevel = ACCESS_LEVELS.find((level) => level.id === access);
-  // "" is the menu id for "let the CLI pick" — a null model on the thread.
   const modelLabel =
     models.find((entry) => entry.id === model)?.label ??
     model ??
     (ollamaChat ? models[0]?.label ?? "Choose a local model" : "Default model");
-  // Null (or a level the current model no longer offers) shows the neutral
-  // chip label; engine.buildAgentArgs drops a stale level the same way.
   const thinkingLabel =
     thinkingLevels.find((level) => level.id === thinking)?.label ?? "Thinking";
   const speedLabel =
@@ -267,8 +254,6 @@ export function ChatComposer({
           )}
         </div>
       </div>
-      {/* Run controls live BELOW the input surface (issue #7): still part of
-          the composer block, but outside the rounded border. */}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <ComposerMenu
           label="Provider"
@@ -358,8 +343,6 @@ export function ChatComposer({
   );
 }
 
-// The access chip's glyph mirrors the posture: closed lock (plan only), a
-// shield (standard), open lock (full access).
 function AccessGlyph({ access }: { access: ChatAccessLevel }) {
   const common = {
     viewBox: "0 0 16 16",
@@ -392,7 +375,6 @@ function AccessGlyph({ access }: { access: ChatAccessLevel }) {
   );
 }
 
-// The chip shows just the basename; the full path stays in the title tooltip.
 function fileName(path: string): string {
   const segments = path.split(/[\\/]/);
   return segments[segments.length - 1] || path;

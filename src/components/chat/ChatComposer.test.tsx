@@ -1,15 +1,9 @@
-// ChatComposer layout and the thinking-level pill (issue #7): the run-control
-// pills sit BELOW the rounded input surface, and the thinking pill renders
-// only for a provider/model with a verified thinking flag.
-
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PROVIDERS, type Provider } from "../../providers/catalog";
 import { ChatComposer } from "./ChatComposer";
 
-// A chat-capable provider with NO thinking support: like the real catalog
-// entries, minus thinkingArgs/thinkingLevels.
 const NO_THINKING_PROVIDER: Provider = {
   id: "plain",
   name: "Plain CLI",
@@ -81,10 +75,8 @@ describe("ChatComposer layout", () => {
 
     const surface = host.querySelector(".rounded-xl")!;
     expect(surface).not.toBeNull();
-    // The textarea and send button stay inside the rounded surface…
     expect(surface.querySelector("textarea")).not.toBeNull();
     expect(surface.querySelector('button[aria-label="Send"]')).not.toBeNull();
-    // …while every pill lives outside it.
     for (const label of ["Provider", "Model", "Access level", "Thinking level"]) {
       const pill = host.querySelector(`button[aria-label="${label}"]`);
       expect(pill, label).not.toBeNull();
@@ -119,7 +111,6 @@ describe("the thinking-level pill", () => {
     const labels = [...host.querySelectorAll('[role="option"]')].map(
       (option) => option.textContent,
     );
-    // Claude 2.1.223's --effort levels, plus the default escape hatch.
     expect(labels[0]).toContain("Default");
     for (const label of ["Low", "Medium", "High", "XHigh", "Max"]) {
       expect(labels.some((entry) => entry?.includes(label)), label).toBe(true);
@@ -145,7 +136,6 @@ describe("the thinking-level pill", () => {
       providerId: "plain",
     });
     mounted = root;
-    // The other pills still render; only the thinking pill is absent.
     expect(host.querySelector('button[aria-label="Model"]')).not.toBeNull();
     expect(host.querySelector('button[aria-label="Thinking level"]')).toBeNull();
   });
@@ -160,8 +150,6 @@ describe("the thinking-level pill", () => {
     const labels = [...host.querySelectorAll('[role="option"]')].map(
       (option) => option.textContent,
     );
-    // gpt-5.6-sol's registry entry goes through ultra; the provider-wide
-    // default (shown for "Default model") stops at xhigh.
     expect(labels.some((entry) => entry?.includes("Ultra"))).toBe(true);
   });
 });

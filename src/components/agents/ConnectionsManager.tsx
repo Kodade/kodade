@@ -1,14 +1,3 @@
-// The Connections manager (#64, Phase 4 slice 4). A registry surface for MCP
-// connections: browse the curated catalog, add a custom server, see where each
-// connection is already installed, and install one into a detected CLI config —
-// always through the guarded KödHarness review flow (prepareAddMcpServer +
-// ChangeConfirmDialog), never a silent write.
-//
-// BYOK discipline: there are NO credential fields here. A catalog entry's auth
-// note is display-only; the user sets keys in their own CLI config or keychain.
-// Enabling a connection is an explicit, confirmed config change — nothing is
-// written at spawn time or otherwise.
-
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
@@ -36,8 +25,6 @@ import { ChangeConfirmDialog, abbreviate } from "../ChangeConfirmDialog";
 
 type ScopedMcpTarget = { target: McpTarget; scope: HarnessScope };
 
-// A pending-change owner unique to the Connections surface, so an install here
-// never collides with a KödHarness- or KödMem-owned staged change.
 function connectionsOwner(projectRoot: string): PendingChangeOwner {
   return { surface: "connections", scopeId: projectRoot };
 }
@@ -69,13 +56,8 @@ export function ConnectionsManager({
   const applying = useStore(harness, (s) => s.applying);
   const mutationError = useStore(harness, (s) => s.mutationError);
   const ownPending = isPendingChangeOwned(harnessPending, pendingOwner) ? harnessPending : null;
-  // An install is in flight (staging the plan) or already staged for review.
   const installBusy = preparing || applying || ownPending !== null;
 
-  // Detected MCP config targets across both scopes (same source as the KödHarness
-  // add-server form). Install-state probes come from the inventory the persona
-  // editor already scanned, and confirmPendingChange rescans after an install, so
-  // the manager deliberately does NOT trigger its own scan here (no double scan).
   useEffect(() => {
     let stopped = false;
     const list = harness.getState().listMcpTargets;
@@ -175,10 +157,6 @@ export function ConnectionsManager({
           </p>
         )}
 
-        {/* An install that failed to even stage (e.g. the server name already
-            exists in the target config) sets mutationError but leaves no pending
-            change, so it would otherwise be invisible. Surface it here, the same
-            way HarnessTools does. */}
         {mutationError && !ownPending && (
           <p
             role="alert"
@@ -223,8 +201,6 @@ function TabButton({ label, active, onClick }: { label: string; active: boolean;
   );
 }
 
-// --- Registered connections + per-target install ---
-
 function RegisteredList({
   list,
   source,
@@ -244,8 +220,6 @@ function RegisteredList({
   onRemove: (id: string) => void;
   onInstall: (connection: AgentConnection, target: ScopedMcpTarget) => void;
 }) {
-  // Which connection's remove button is armed (first click), so removal takes
-  // two clicks — the same confirm discipline the persona editor uses.
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
   if (list.length === 0) {
@@ -380,8 +354,6 @@ function TargetInstaller({
   );
 }
 
-// --- Catalog browser ---
-
 function CatalogBrowser({
   onAdd,
 }: {
@@ -431,8 +403,6 @@ function CatalogBrowser({
     </ul>
   );
 }
-
-// --- Custom server form ---
 
 function CustomForm({ onCreate }: { onCreate: (input: ConnectionInput) => Promise<void> }) {
   const [name, setName] = useState("");

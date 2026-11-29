@@ -1,6 +1,3 @@
-// Archived embedded browser (#62), public profile: a link in a KödChat reply
-// leaves for the OS browser instead of opening a pane that no longer exists.
-
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const invoke = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
-// The whole app graph compiles against the public manifest for this file.
 vi.mock("../../release/manifest", () => {
   const features = {
     local: false,

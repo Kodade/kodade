@@ -1,7 +1,3 @@
-// Persona → draft mapping (#64, slice 2). A persona fills in a draft's prompt
-// (outcome) and provider only; it deliberately carries no access level, so a
-// launched run keeps the task model's own default.
-
 import { describe, expect, it } from "vitest";
 import { createPersona } from "./persona";
 import { personaDraftInput, personaTaskTitle } from "./persona-run";
@@ -31,11 +27,6 @@ describe("personaDraftInput", () => {
   });
 });
 
-// #103: a persona launch must title from the persona's NAME, never from the
-// prompt text — the outcome-derived titler otherwise lifts words straight out
-// of the system prompt ("You are the Code Reviewer, a recurring review
-// agent…" → "Code Reviewer recurring"), inventing schedule semantics the task
-// was never actually configured with.
 describe("personaTaskTitle", () => {
   it("titles from the persona name and a stable date, not the prompt", () => {
     const title = personaTaskTitle("Code Reviewer", Date.parse("2026-08-23T14:00:00Z"));

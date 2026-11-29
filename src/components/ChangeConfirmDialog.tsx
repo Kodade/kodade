@@ -1,14 +1,3 @@
-// The plan → apply confirm dialog for a staged KödHarness change.
-//
-// It says what will happen, shows the exact change (a diff for an MCP merge, a
-// file list for a skill directory, a batch summary when several changes apply
-// together), and offers [cancel] [apply]. Extracted from the retired KödHarness
-// pane (issue #63): the surfaces that still stage changes — KödSkills, project
-// skills, add-MCP-server, and KödMem onboarding — all share this one dialog.
-//
-// Follows SettingsPopover's focus/Escape/click-away discipline: focus moves in
-// on open, Escape and an outside pointer both cancel.
-
 import { useEffect, useRef } from "react";
 import type { ConfigChange } from "../harness/contract";
 import type { PendingChange } from "../store/harness";
@@ -61,9 +50,6 @@ export function ChangeConfirmDialog({
       tabIndex={-1}
       className="rounded border border-border bg-surface p-4 text-xs shadow-lg"
     >
-      {/* `dir-rename` has no summary of its own: its only producer was the
-          retired pane's enable/disable toggle, and the store API that stages it
-          (prepareToggle) is dead, flagged for a later cleanup. */}
       {isBatch ? (
         <BatchSummary items={items} projectRoot={projectRoot} />
       ) : change.format === "skill-dir" ? (
@@ -104,8 +90,6 @@ export function ChangeConfirmDialog({
   );
 }
 
-// Several staged changes applied as one reversible batch — how a KödSkills or
-// project-skill install across multiple targets is presented.
 function BatchSummary({
   items,
   projectRoot,
@@ -135,7 +119,6 @@ function BatchSummary({
   );
 }
 
-// A skill directory install/update/uninstall.
 function SkillDirSummary({
   title,
   change,
@@ -160,9 +143,6 @@ function SkillDirSummary({
   );
 }
 
-// The byte-write preview: the file, the exact key(s) touched, a diff, and the
-// backup/restore promise. For an MCP merge this is the "your other servers are
-// untouched" reassurance.
 function MergeSummary({ change, projectRoot }: { change: ConfigChange; projectRoot: string }) {
   const isMerge = change.touchedKeys != null && change.touchedKeys.length > 0;
   const operation = change.mcpOperation === "update" ? "update" : "merge";
@@ -189,8 +169,6 @@ function MergeSummary({ change, projectRoot }: { change: ConfigChange; projectRo
   );
 }
 
-// A compact unified diff: removed lines (−) then added lines (+) per hunk.
-// Purely presentational over the ConfigChange.diff the plan produced.
 function DiffView({ diff }: { diff: ConfigChange["diff"] }) {
   if (diff.length === 0) {
     return <p className="mt-2 text-text-dim">no textual change</p>;
@@ -220,8 +198,6 @@ function DiffView({ diff }: { diff: ConfigChange["diff"] }) {
   );
 }
 
-// Shorten a path for display: relative to the project root when it sits under
-// it, otherwise the path as-is.
 export function abbreviate(path: string, projectRoot: string): string {
   if (path === projectRoot) return ".";
   if (path.startsWith(projectRoot)) {

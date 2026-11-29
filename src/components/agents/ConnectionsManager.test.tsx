@@ -1,9 +1,3 @@
-// Connections manager (#64, slice 4): catalog add → install handoff. The
-// install path MUST route through the harness store's prepareAddMcpServer review
-// flow with a connections-owned pending change — never a direct config write.
-// The guard here asserts exactly that: the connection store only ever writes its
-// own connections doc, and CLI config only moves through prepareAddMcpServer.
-
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createStore, type StoreApi } from "zustand/vanilla";
@@ -107,17 +101,14 @@ describe("ConnectionsManager", () => {
       />,
     );
 
-    // Browse the catalog and add GitHub's remote transport.
     await click(button(host, "Add from catalog"));
     const githubAdd = [...host.querySelectorAll("li")]
       .find((li) => li.textContent?.includes("GitHub"))!
       .querySelector("button");
     await click(githubAdd as HTMLButtonElement);
 
-    // It is now a registered connection in the workspace scope.
     expect(connections.getState().connectionsFor(SCOPE).map((c) => c.name)).toStrictEqual(["GitHub"]);
 
-    // Install it into the detected claude target.
     await click(button(host, "Install to CLI config…"));
 
     expect(prepareAddMcpServer).toHaveBeenCalledTimes(1);
@@ -150,23 +141,18 @@ describe("ConnectionsManager", () => {
       />,
     );
 
-    // Add a catalog connection (a write), then remove it (another write) — both
-    // are connection-doc mutations, not config changes.
     await click(button(host, "Add from catalog"));
     const add = [...host.querySelectorAll("li")]
       .find((li) => li.textContent?.includes("Notion"))!
       .querySelector("button");
     await click(add as HTMLButtonElement);
-    await click(button(host, "remove")); // arm
-    await click(button(host, "confirm remove")); // confirm
+    await click(button(host, "remove"));
+    await click(button(host, "confirm remove"));
 
-    // The connection doc WAS written, and every write went there — nothing else.
     expect(writeDoc.mock.calls.length).toBeGreaterThan(0);
     for (const [name] of writeDoc.mock.calls) {
       expect(name).toBe(connectionDocName);
     }
-    // No CLI-config write path (prepareAddMcpServer / confirmPendingChange) was
-    // reached by connection CRUD — that only happens on an explicit install.
     expect(prepareAddMcpServer).not.toHaveBeenCalled();
     expect(confirmPendingChange).not.toHaveBeenCalled();
   });
@@ -175,8 +161,6 @@ describe("ConnectionsManager", () => {
     const { connections, source } = stores();
     await connections.getState().load();
     const { store: harness } = fakeHarness();
-    // prepareAddMcpServer fails to stage: it sets mutationError and leaves
-    // pendingChange null (e.g. the server name already exists in the config).
     harness.setState({
       prepareAddMcpServer: vi.fn(async () => {
         harness.setState({ mutationError: 'an MCP server named "notion" already exists' });
@@ -237,7 +221,6 @@ describe("ConnectionsManager", () => {
   it("installs a remote server into a codex toml target as a url-only config", async () => {
     const { connections, source } = stores();
     await connections.getState().load();
-    // Only the codex (toml) target is available.
     const prepareAddMcpServer = vi.fn<HarnessState["prepareAddMcpServer"]>(async () => {});
     const harness = createStore<Partial<HarnessState>>(() => ({
       inventory: null,
@@ -263,7 +246,6 @@ describe("ConnectionsManager", () => {
     );
 
     await click(button(host, "Add from catalog"));
-    // vidIQ is remote-only; codex config.toml expresses it as a bare url.
     const add = [...host.querySelectorAll("li")]
       .find((li) => li.textContent?.includes("vidIQ"))!
       .querySelector("button");
@@ -273,8 +255,6 @@ describe("ConnectionsManager", () => {
     expect(install.disabled).toBe(false);
     await click(install);
 
-    // End-to-end BYOK proof: the staged spec carries ONLY the url — no
-    // headers, tokens, or auth keys can reach the written config.
     expect(prepareAddMcpServer).toHaveBeenCalledTimes(1);
     const [target, spec] = prepareAddMcpServer.mock.calls[0];
     expect(target).toStrictEqual(CODEX_TARGET);

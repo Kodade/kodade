@@ -1,19 +1,3 @@
-// Agent connection store (#64, Phase 4 slice 4). A plain, dependency-injected
-// module — the same shape as persona-store.ts. It owns one in-memory connection
-// document, loads it once, and persists the whole document after every mutation
-// (the Rust storage layer makes the write atomic).
-//
-// Connections live in two scopes inside one document: app-wide, and per-workspace
-// keyed by projectId. Same isolation and same safety invariant as personas: the
-// store will NOT overwrite a document it could not read (corrupt JSON or an
-// unknown/forward version), so a crash mid-read or a downgrade can never wipe
-// connections.
-//
-// The store also derives read-only install state: given a connection and the
-// MCP-server probes from a KödHarness scan, which targets already carry that
-// connection's server. It never writes config — enabling a connection goes
-// through the guarded prepareAddMcpServer review flow, not this store.
-
 import type { StorageIpc } from "../ipc/contract";
 import {
   connectionDocName,
@@ -30,7 +14,6 @@ import {
 } from "./connection";
 import { connectionServerName, type InstalledProbe } from "./connection-install";
 
-// App scope, or one project's scope. The store reads/writes the right bucket.
 export type ConnectionScope = { kind: "app" } | { kind: "project"; projectId: string };
 
 export type ConnectionStorage = Pick<StorageIpc, "readDoc" | "writeDoc">;
@@ -41,7 +24,6 @@ export type ConnectionStoreDeps = {
   now?: () => number;
 };
 
-// Where a connection's server is already installed, from a read-only scan probe.
 export type ConnectionInstall = { cli: string; path: string };
 
 export type ConnectionStore = {
@@ -56,8 +38,6 @@ export type ConnectionStore = {
     changes: ConnectionUpdate,
   ): Promise<AgentConnection | null>;
   remove(scope: ConnectionScope, id: string): Promise<void>;
-  // The targets a connection's server is already present in, derived from the
-  // scan probes. Pure and read-only — matches a probe by server key.
   installedState(
     connection: AgentConnection,
     probes: readonly InstalledProbe[],
@@ -79,20 +59,20 @@ export function createConnectionStore(deps: ConnectionStoreDeps): ConnectionStor
     } catch (error) {
       console.error("kodade: connection document read failed:", error);
       readable = false;
-      loadPromise = null; // a read error may be transient — allow a retry
+      loadPromise = null;
       return;
     }
-    if (raw === null) return; // no document yet: a clean, writable bootstrap
+    if (raw === null) return;
     let value: unknown;
     try {
       value = JSON.parse(raw);
     } catch {
-      readable = false; // corrupt bytes — keep them, refuse to overwrite
+      readable = false;
       return;
     }
     const parsed = parsePersistedConnectionDoc(value);
     if (!parsed) {
-      readable = false; // non-object or unknown/forward version — do not overwrite
+      readable = false;
       return;
     }
     doc = parsed;

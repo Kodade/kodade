@@ -1,14 +1,8 @@
-// App-level gate for the tabbed shell (#62/#65). Separate file from App.test
-// because the release manifest is mocked per file: here the shell feature IS
-// compiled in, so only the user's layout choice decides which shell renders.
-
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  // Every imperative setLayout the v1 Group receives, and the defaultLayout it
-  // mounted with.
   setLayouts: [] as Record<string, number>[],
   mountLayouts: [] as (Record<string, number> | undefined)[],
 }));
@@ -20,7 +14,6 @@ vi.mock("./store/appStore", async () => {
       layout: [22, 30, 18, 30],
       sidebarMode: "full",
       filesCollapsed: false,
-      // The v2.0 default; the escape hatch is what flips it.
       shellV2Enabled: true,
       setLayout: vi.fn(),
     })),
@@ -64,8 +57,6 @@ vi.mock("react-resizable-panels", async () => {
       groupRef?: { current: unknown };
       defaultLayout?: Record<string, number>;
     }>) => {
-      // Child effects run before the parent's, so App's restore effect sees a
-      // populated ref — exactly the real mounting order.
       React.useEffect(() => {
         mocks.mountLayouts.push(defaultLayout);
         if (groupRef) {
@@ -77,8 +68,6 @@ vi.mock("react-resizable-panels", async () => {
         return () => {
           if (groupRef) groupRef.current = null;
         };
-        // Mount-only: defaultLayout is read once by the real library too.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
       return <div data-group>{children}</div>;
     },
@@ -114,7 +103,6 @@ afterEach(() => {
   appStore.setState({ shellV2Enabled: true });
 });
 
-// Let the next-frame reassert run.
 const nextFrame = () =>
   act(
     async () =>
@@ -139,20 +127,15 @@ describe("shell layout choice", () => {
     expect(dom.querySelector('[data-panel="sidebar"]')).toBeNull();
   });
 
-  // The classic Group is UNMOUNTED while the tabbed shell renders, so coming
-  // back through the escape hatch must not land the user on factory widths —
-  // their first drag would then overwrite the saved layout for good.
   it("gives the classic shell the saved pane widths when the escape hatch is used", async () => {
-    render(); // boots on the tabbed shell
+    render();
     await nextFrame();
     expect(mocks.mountLayouts).toEqual([]);
 
     act(() => appStore.setState({ shellV2Enabled: false }));
 
-    // Correct at mount...
     const saved = { sidebar: 22, terminal: 30, editor: 30, files: 18 };
     expect(mocks.mountLayouts).toEqual([saved]);
-    // ...and reasserted by the restore effect, which now re-runs on the flip.
     expect(mocks.setLayouts).toEqual([saved]);
     await nextFrame();
     expect(mocks.setLayouts).toEqual([saved, saved]);

@@ -1,10 +1,3 @@
-// OpenCode `run --format json` dialect.
-//
-// OpenCode 1.18.15 emits completed parts rather than token fragments: `text`,
-// `reasoning`, `tool_use`, and `step_finish` frames, all carrying `sessionID`.
-// The CLI itself owns permission policy and sessions; this adapter only maps
-// its documented JSON output into KödChat's neutral event vocabulary.
-
 import type { Provider, ProviderStream } from "../providers/catalog";
 import type {
   AgentRunRequest,
