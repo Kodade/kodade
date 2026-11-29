@@ -35,8 +35,6 @@ describe("RemoteFilesPane", () => {
       root?.render(<RemoteFilesPane host="box" path="/repo" store={store} entitlements={entitlements} />),
     );
     expect(container!.textContent).toContain("Pro feature");
-    // Gating must be render-side, not just "don't show the button": no list
-    // call should even fire for a locked pane.
     expect(ssh.execCalls).toHaveLength(0);
   });
 

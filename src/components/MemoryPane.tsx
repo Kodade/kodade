@@ -88,9 +88,6 @@ export function MemoryPane({
     if (workspace?.id !== workspaceId) void memoryStore.getState().load(workspaceId);
   }, [workspace?.id, workspaceId]);
 
-  // MCP clients write through their own stdio process. Refresh as soon as this
-  // Settings becomes visible, then lightly while it remains mounted. The store owns
-  // focus and document-visibility gating so its lifecycle stays testable.
   useEffect(() => {
     memoryStore.getState().startPolling(workspaceId);
     return () => {
@@ -751,8 +748,6 @@ function ConnectAgentsSection({
     try {
       env = await configIpc.env();
     } catch {
-      // A missing or unreadable runtime config is a visible not-connected
-      // state, not an unhandled background rejection.
     }
     if (!env) {
       setConnections({ claude: "not-connected", codex: "not-connected" });
@@ -831,15 +826,11 @@ function ConnectAgentsSection({
     if (finished && !harness.mutationError && binary.kind === "ready") {
       void refreshConnections();
     }
-    // refreshConnections is intentionally driven by the pending-change edge.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [binary.kind, harness.mutationError, pendingForWorkspace]);
 
   useEffect(() => {
     if (binary.kind !== "ready") return;
     void refreshConnections();
-    // Recheck whenever the exact generated command or arguments can change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     binary.kind,
     binary.kind === "ready" ? binary.path : "",
@@ -847,9 +838,6 @@ function ConnectAgentsSection({
     workspace.canonicalRoot,
   ]);
 
-  // Fail closed in web mode, including while its capabilities are still
-  // resolving. The bundled binary is a desktop-only path and must never be
-  // requested through the remote memory transport.
   if (!nativeMcpSetup) return null;
 
   const prepareOnboarding = async (
@@ -945,9 +933,6 @@ function ConnectAgentsSection({
     if (automaticAttempt.current === attemptKey) return;
     automaticAttempt.current = attemptKey;
     void prepareOnboarding("connect", true, desiredAccess.access);
-    // Automatic reconciliation is intentionally one attempt per mounted
-    // workspace. A failure expands the reviewed repair flow instead of looping.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     binary.kind,
     busy,
@@ -1436,8 +1421,6 @@ async function establishCommitBaseline(workspace: MemoryWorkspace) {
     )).stdout.trim();
     if (head) await memoryIpc.observeCommit(workspace.id, head);
   } catch {
-    // New and non-Git projects still get working memory; the watcher will
-    // establish a baseline later if the project becomes a repository.
   }
 }
 

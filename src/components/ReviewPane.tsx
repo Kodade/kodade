@@ -10,16 +10,6 @@ import { entitlements as defaultEntitlements, type Entitlements } from "../app/e
 import type { PrChecksSummary, PrView } from "../store/review-gh";
 import { DiffView, type DiffCommenting, type DiffViewMode } from "./DiffView";
 
-// KödPR review pane (M12c free / M12d Pro). Free is the working-tree diff
-// surface: a numstat-first file list with lazily-expanded, themed CodeMirror
-// diffs, file order only. Pro (hasFeature("kodpr.branch")) adds: a branch
-// scope pill (reviews the current branch against its merge-base), risk-ranked
-// "read first / routine / trivial" grouping via review/rank.ts over
-// whichever scope is loaded, and per-file reviewed checkmarks + "mark all
-// read" persisted per project+scope. The honest lock footer names the
-// remaining Pro surface (PR checks, send-to-agent — M12e) and hides once
-// kodpr.branch is entitled, same pattern as HarnessPane's entitlement gating.
-
 export function ReviewPane({
   store = defaultReviewStore,
   entitlements = defaultEntitlements,
@@ -31,23 +21,11 @@ export function ReviewPane({
   const activeProject = useStore(appStore, (s) =>
     s.projects.find((project) => project.id === s.activeProjectId),
   );
-  // Live sessions for the send-to-agent picker (the store's raw array is a
-  // stable ref; filter per-project in render). Exited shells are excluded.
   const allSessions = useStore(appStore, (s) => s.sessions);
   const [viewMode, setViewMode] = useState<DiffViewMode>("unified");
-  // Pro fills the branch scope + ranking + checkmarks; free stays the flat
-  // working-tree list. Branch scope is unreachable without this (the pill is
-  // hidden), so ranking effectively only ever shows for entitled sessions.
   const proEntitled = entitlements.hasFeature("kodpr.branch");
-  // PR scope + comments → send-to-agent are the M12e Pro surface, gated
-  // separately (hide-not-disable, like HarnessPane): the PR pill/picker and the
-  // comment+send controls only render for an entitled session.
   const prEntitled = entitlements.hasFeature("kodpr.pr");
 
-  // Load on mount / project change (this is "on tab activation": the pane only
-  // mounts while the review tab is active), and subscribe to the fs-watch seam
-  // for a debounced refresh. Reset when there's no project so a stale list can't
-  // linger under a different one.
   useEffect(() => {
     if (!activeProject && !state.chatTarget) {
       store.getState().reset();
@@ -73,14 +51,9 @@ export function ReviewPane({
 
   const { files, totals, loading, loaded, error, scope, branchBase, headBranch, reviewed, comments, prView, prChecks } = state;
 
-  // Rank whenever branch/PR scope is active, or the session is Pro (worktree
-  // scope still benefits from "what to read first" once entitled). Free stays
-  // the flat file-order list from M12c.
   const showRanked = scope.kind !== "worktree" || proEntitled;
   const ranked = useMemo(() => (showRanked ? rankFiles(toNumstatEntries(files)) : []), [showRanked, files]);
 
-  // Comment counts per file path (for the row badges) and the live-session list
-  // for the send-to-agent picker.
   const commentCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const c of comments) counts[c.path] = (counts[c.path] ?? 0) + 1;
@@ -91,8 +64,6 @@ export function ReviewPane({
     [allSessions, activeProject?.id],
   );
 
-  // Commenting is wired into the diff whenever the send-to-agent surface is
-  // entitled — comments only matter because they compile to a fix prompt.
   const commentingFor = (path: string): DiffCommenting | undefined => {
     if (!prEntitled) return undefined;
     return {
@@ -120,9 +91,6 @@ export function ReviewPane({
                 .join(" · ")}
             </p>
           </div>
-          {/* Scope picker: the branch pill only renders when entitled — a
-              locked feature is hidden, not shown disabled (HarnessPane's
-              ScopeToggle precedent), and the footer below names it instead. */}
           <ScopePicker
             scope={scope}
             proEntitled={proEntitled}
@@ -253,9 +221,6 @@ export function ReviewPane({
   );
 }
 
-// The header subtitle: worktree stays the free M12c copy; a resolved branch
-// scope names the wireframe's "<head> vs <base>" relationship. Before
-// resolution lands (or on error), a neutral "branch" placeholder shows.
 function subtitle(scope: ReviewScope, headBranch: string | null, branchBase: string | null): string {
   if (scope.kind === "worktree") return "working tree · what changed before you commit";
   if (scope.kind === "pr") return scope.title ? `#${scope.number} · ${scope.title}` : `pull request #${scope.number}`;
@@ -271,9 +236,6 @@ function reviewLabel(target: import("../chat/model").ChatReviewTarget | null): s
     : "KödChat worktree · changes owned by this chat";
 }
 
-// The PR header strip: title/state from `pr view` and a one-line checks summary
-// from `pr checks` (or the rollup fallback). Best-effort — only rendered when
-// at least one loaded.
 function PrHeaderStrip({
   prView,
   prChecks,
@@ -300,9 +262,6 @@ function PrHeaderStrip({
   );
 }
 
-// The send-to-agent control (Pro, M12e): visible once the current scope has
-// comments. Pick a live session and paste the compiled fix prompt into it
-// (typed-but-unsent). Surfaces a write failure inline.
 function SendToAgent({
   count,
   sessions,
@@ -369,9 +328,6 @@ function SendToAgent({
   );
 }
 
-// ReviewFile carries everything NumstatEntry needs — rankFiles only reads the
-// numstat-shaped fields (it works fine without hunk data; that only sharpens
-// new-file detection, which the store's per-file model doesn't track).
 function toNumstatEntries(files: ReviewFile[]): NumstatEntry[] {
   return files.map((f) => ({
     oldPath: f.oldPath,
@@ -383,15 +339,11 @@ function toNumstatEntries(files: ReviewFile[]): NumstatEntry[] {
   }));
 }
 
-// "3 files · +47 −9" — the Free wireframe's summary line. Uses the minus sign
-// (U+2212) to match the wireframe, not a hyphen.
 function summaryLine(totals: { files: number; adds: number; dels: number }): string {
   const files = `${totals.files} file${totals.files === 1 ? "" : "s"}`;
   return `${files} · +${totals.adds} −${totals.dels}`;
 }
 
-// "14 files · +612 −178 · 3 risky · 6 routine · 5 trivial" — the Pro
-// wireframe's ranked summary line.
 function rankedSummaryLine(totals: { files: number; adds: number; dels: number }, ranked: RankedFile[]): string {
   const counts: Record<RiskBucket, number> = { risky: 0, routine: 0, trivial: 0 };
   for (const r of ranked) counts[r.bucket]++;
@@ -415,8 +367,6 @@ function ScopePicker({
   onSelect: (scope: ReviewScope) => void;
   onOpenPrPicker: () => void;
 }) {
-  // The PR pill toggles an inline open-PR picker; opening it kicks off the
-  // `gh pr list` load. Selecting a PR switches scope to it.
   const [prOpen, setPrOpen] = useState(false);
   const pillClass = (active: boolean) =>
     `rounded border border-border px-2 py-1 ${
@@ -520,8 +470,6 @@ function ViewModeToggle({
   );
 }
 
-// Bucket display order + the wireframe's section labels ("read first" for
-// risky, plain bucket names otherwise).
 const BUCKET_ORDER: RiskBucket[] = ["risky", "routine", "trivial"];
 const BUCKET_LABEL: Record<RiskBucket, string> = {
   risky: "read first",
@@ -529,9 +477,6 @@ const BUCKET_LABEL: Record<RiskBucket, string> = {
   trivial: "trivial",
 };
 
-// Pro's ranked, grouped file list (risk-ranked "read first"/"routine"/
-// "trivial" sections, each row showing its heuristic reason and a reviewed
-// checkbox). `ranked` is already sorted by rank.ts; this just partitions it.
 function RankedGroups({
   ranked,
   files,
@@ -655,14 +600,11 @@ function FileRow({
   );
 }
 
-// The +/− (or "binary") stat badge for a file row.
 function statLabel(file: ReviewFile): string {
   if (file.binary) return "binary";
   return `+${file.adds ?? 0} −${file.dels ?? 0}`;
 }
 
-// The expanded region for one file: its themed diff, or a stat-only/inline
-// message for binary, oversized, loading, or errored diffs.
 function expandedBody(file: ReviewFile, viewMode: DiffViewMode, commenting?: DiffCommenting) {
   switch (file.diffStatus) {
     case "loading":

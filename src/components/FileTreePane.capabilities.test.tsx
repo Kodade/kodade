@@ -1,6 +1,3 @@
-// Platform capability test: "reveal in file manager" disappears when the OS
-// integration is unavailable.
-
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -47,7 +44,6 @@ describe("FileTreePane context menu capability gating", () => {
     act(() => root.render(createElement(ContextMenu, { menu, onClose: vi.fn() })));
     const items = [...container.querySelectorAll("li")].map((li) => li.textContent);
     expect(items).not.toContain(REVEAL_IN_FILE_MANAGER_LABEL);
-    // Other entries stay — delete/rename/copy-path don't depend on the OS.
     expect(items.some((text) => text?.includes("copy path"))).toBe(true);
   });
 });

@@ -1,11 +1,3 @@
-// The sidebar's KödChat section — the v1 sidebar's ONE project list. Every
-// project renders exactly once here as an expandable group of chat threads,
-// with new-chat, close-chat, and the project actions (color, remove) that used
-// to live in the separate zero-session "Projects" section.
-//
-// The rows themselves live in sidebar/rows.tsx (extracted in issue #62 so the
-// v2 Workspaces sidebar shares them) and are re-exported here unchanged.
-
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
 import { appStore, chatStore, themeStore } from "../../store/appStore";
@@ -73,8 +65,6 @@ export function ChatThreadsSection({
                           .activateSession(project.id, session.id);
                       }}
                       onClose={() => {
-                        // This drops the chat, its transcript (via app wiring),
-                        // and any terminal embedded in the thread workspace.
                         void projectsStore.getState().closeWorkspace(session.id);
                       }}
                     />

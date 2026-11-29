@@ -94,7 +94,6 @@ export function ProjectKnowledgeSetup({
       try {
         setMigration(await ipc.previewLegacyMigration(workspaceId));
       } catch {
-        // Keep the original apply error visible when recovery discovery fails.
       }
     } finally {
       setBusy(false);

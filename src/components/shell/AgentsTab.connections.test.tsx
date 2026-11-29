@@ -1,9 +1,3 @@
-// AgentsTab connections (#64, slice 4): the persona editor's connection
-// attachment picker stores connection ids on the persona, and the prepare-run
-// notice warns (non-blocking) when an attached connection isn't installed for
-// the selected provider. Stores are injected — a real connection store over
-// MockStorage, a fake harness carrying scan probes.
-
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createStore, type StoreApi } from "zustand/vanilla";
@@ -52,7 +46,6 @@ function fakeWork() {
   })) as unknown as StoreApi<KodworkState>;
 }
 
-// A harness fake carrying an inventory: `fetch` is installed for codex only.
 function fakeHarness(): StoreApi<HarnessState> {
   const inventory: HarnessInventory = {
     scannedAt: 0,
@@ -110,7 +103,6 @@ async function setupStores() {
   });
   const connections = createConnectionsStore({ store: connSource });
   await connections.getState().load();
-  // A workspace-scoped stdio connection whose server key is "fetch".
   await connections.getState().createConnection(PROJ, {
     source: "custom",
     name: "Fetch",
@@ -134,14 +126,12 @@ describe("AgentsTab connections", () => {
       />,
     );
 
-    // New app persona (provider defaults to the first run provider, claude).
     await click(host.querySelector<HTMLButtonElement>('[aria-label="New persona for All projects"]')!);
     const section = host.querySelector('[data-testid="persona-connections"]')!;
     const checkbox = section.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(section.textContent).toContain("Fetch");
     await click(checkbox);
 
-    // The prepare-run notice appears: fetch is installed for codex, not claude.
     expect(host.querySelector('[data-testid="persona-connection-notice"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="persona-connection-notice"]')!.textContent).toContain("Fetch");
 
@@ -152,7 +142,6 @@ describe("AgentsTab connections", () => {
 
   it("shows no notice when the connection is installed for the selected provider", async () => {
     const { store, connections, connSource } = await setupStores();
-    // Harness inventory now has `fetch` under claude too.
     const harness = createStore(() => ({
       inventory: {
         scannedAt: 0,
@@ -193,9 +182,6 @@ describe("AgentsTab connections", () => {
     await store.getState().load();
     const projectScope: PersonaScope = { kind: "project", projectId: "p1" };
     const connId = connections.getState().connectionsFor(PROJ)[0].id;
-    // A persona referencing one valid connection plus a ghost id (a connection
-    // that was deleted). Load stays non-destructive, so the ghost persists on
-    // disk until an explicit save prunes it.
     const persona = await store.getState().createPersona(projectScope, {
       providerId: "claude",
       name: "Helper",
@@ -215,11 +201,9 @@ describe("AgentsTab connections", () => {
     );
 
     await click(host.querySelector<HTMLButtonElement>(`[data-persona-id="${persona!.id}"]`)!);
-    // The ghost id surfaces as a removable "unknown connection" chip.
     expect(host.querySelector('[data-testid="persona-unknown-connections"]')).not.toBeNull();
 
     await click(button(host, "Save"));
-    // The dangling id is pruned; the valid one survives.
     expect(store.getState().getPersona(projectScope, persona!.id)?.connections).toStrictEqual([connId]);
   });
 });

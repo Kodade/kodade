@@ -8,7 +8,6 @@ import type { FsChangedEvent, GhOutput, GithubIpc, Unlisten } from "../ipc/contr
 import { createEntitlements } from "../app/entitlements";
 import { ReviewPane } from "./ReviewPane";
 
-// Minimal GithubIpc fake for PR-scope pane tests: scriptable per-argv output.
 class FakeGithub implements GithubIpc {
   responses = new Map<string, GhOutput>();
   async run(_root: string, args: string[]): Promise<GhOutput> {
@@ -24,8 +23,6 @@ function prDiff(path: string): string {
   return [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, "@@ -1,1 +1,2 @@", " keep", "+add", ""].join("\n");
 }
 
-// A no-op fs-watch that satisfies the store's `watch` dep (the pane subscribes
-// on mount). Emitting is unnecessary for these render assertions.
 class MockWatch {
   onChanged(_h: (e: FsChangedEvent) => void): Promise<Unlisten> {
     return Promise.resolve(() => {});
@@ -48,8 +45,6 @@ function fileDiff(path: string): string {
   ].join("\n");
 }
 
-// Build a review store over MockGit; scripts the numstat + optional per-file
-// diffs. debounceMs 0 keeps any fs refresh cheap.
 function storeWith(numstatOut: string, diffs: Record<string, string> = {}) {
   const git = new MockGit();
   git.responses.set("diff --numstat -z", { stdout: numstatOut, stderr: "" });
@@ -88,8 +83,6 @@ describe("ReviewPane", () => {
   });
 
   it("prompts to pick a project when none is active", async () => {
-    // Null rootPath before clearing the project so appStore's project-switch
-    // subscriber (wired outside this test) no-ops instead of driving real IPC.
     filesStore.setState({ rootPath: null });
     appStore.setState({ activeProjectId: null, projects: [] });
     const { store } = storeWith("");
@@ -184,7 +177,6 @@ describe("ReviewPane", () => {
     const { store } = storeWith(numstat([["1", "0", "a.txt"]]));
     await act(async () => root?.render(<ReviewPane store={store} />));
     await flush();
-    // Default entitlements stub true → the Pro surface is unlocked, footer gone.
     expect(container!.textContent).not.toContain("are kodade pro");
   });
 
@@ -236,7 +228,6 @@ describe("ReviewPane", () => {
   });
 
   it("Pro groups files into read-first/routine/trivial sections with reasons and a ranked summary line", async () => {
-    // A security-sensitive path forces "risky"; a lockfile is always "trivial".
     const { store } = storeWith(
       numstat([["20", "0", "src/ipc/allowlist.ts"], ["3", "1", "pnpm-lock.yaml"]]),
     );
@@ -273,8 +264,6 @@ describe("ReviewPane", () => {
     expect(checkboxes().every((c) => (c as HTMLInputElement).checked)).toBe(true);
   });
 
-  // --- M12e: PR scope + comments + send-to-agent ---
-
   function clickText(label: string) {
     const btn = Array.from(container!.querySelectorAll("button")).find((b) => b.textContent?.trim() === label);
     if (!btn) throw new Error(`no button "${label}"; have: ${JSON.stringify(Array.from(container!.querySelectorAll("button")).map((b) => b.textContent?.trim()))}`);
@@ -308,7 +297,7 @@ describe("ReviewPane", () => {
     await act(async () => root?.render(<ReviewPane store={store} />));
     await flush();
 
-    clickText("pr"); // opens the picker + kicks off pr list
+    clickText("pr");
     await flush();
     expect(container!.querySelector("[data-pr-picker]")).not.toBeNull();
     expect(container!.textContent).toContain("Widen store");
@@ -316,7 +305,7 @@ describe("ReviewPane", () => {
     const prRow = Array.from(container!.querySelectorAll("[data-pr-picker] button")).find((b) =>
       b.textContent?.includes("Widen store"),
     )!;
-    act(() => prRow.dispatchEvent(new MouseEvent("click", { bubbles: true }))); // pick the PR
+    act(() => prRow.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     await flush();
     expect(store.getState().scope).toEqual({ kind: "pr", number: 7, title: "Widen store" });
     expect(container!.textContent).toContain("#7 · Widen store");
@@ -337,7 +326,6 @@ describe("ReviewPane", () => {
     await act(async () => root?.render(<ReviewPane store={store} />));
     await flush();
 
-    // No comments yet → no send control.
     expect(container!.querySelector("[data-send-to-agent]")).toBeNull();
 
     act(() => {
@@ -345,7 +333,6 @@ describe("ReviewPane", () => {
     });
     await flush();
 
-    // Per-file badge + the send control now render.
     expect(container!.querySelector("[data-comment-count]")?.textContent).toContain("1");
     const send = container!.querySelector("[data-send-to-agent]")!;
     expect(send).not.toBeNull();
@@ -358,7 +345,6 @@ describe("ReviewPane", () => {
     expect(term.writes[0].sessionId).toBe("s1");
     expect(term.writes[0].data.startsWith("\x1b[200~")).toBe(true);
 
-    // Not entitled → the whole send surface is hidden even with comments present.
     const noPr = createEntitlements({ "kodpr.pr": false });
     await act(async () => root?.render(<ReviewPane store={store} entitlements={noPr} />));
     await flush();

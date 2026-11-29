@@ -1,12 +1,3 @@
-// Settings → Advanced → KödHarness: the tools that actually change something.
-//
-// The KödHarness inventory pane is retired (issue #63) — instruction files are
-// the user's to edit in the editor, and Ködade's own guidance is the background
-// prompt. What survives is the work you cannot do by opening a file: installing
-// and updating the KödSkills pack, adding a project skill to the right target
-// directories, and merging one MCP server into a detected config file. Each
-// stages a plan and confirms it through the shared ChangeConfirmDialog.
-
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
@@ -223,9 +214,6 @@ function HarnessDialog({
   );
 }
 
-// M15 KödSkills pack picker. It is deliberately a projection over the store's
-// inspected model: checkboxes only select skill/physical-target ids, while all
-// conflict, provenance, gating, and action eligibility stay in kodskills.ts.
 function KodSkillsPicker({
   store,
   projectRoot,
@@ -410,15 +398,6 @@ function KodSkillsBadge({ cell, label }: { cell: KodSkillsCell; label: string })
   );
 }
 
-// "Add MCP server": pick a detected config file, name the server, and give it a
-// command (stdio) or a URL (remote). On "review merge" it stages an
-// add-mcp-server plan (running the format-preserving single-key merge), which
-// opens the diff confirm dialog.
-//
-// Both scopes are listed in one select, because some CLIs only keep an MCP
-// catalog in one of them — codex and grok have global config files only, while
-// claude's .mcp.json is per project. The chosen target carries its own path and
-// format, so the merge follows the selection, not an ambient scope.
 type ScopedMcpTarget = { target: McpTarget; scope: HarnessScope };
 
 function AddServerForm({
@@ -468,8 +447,6 @@ function AddServerForm({
       setFormError("a server name is required");
       return;
     }
-    // Build the server config: a command (with optional args) for a stdio server,
-    // or a url for a remote one. The merge stores whatever shape we hand it.
     const config: Record<string, unknown> = {};
     if (command.trim()) {
       config.command = command.trim();
@@ -484,7 +461,7 @@ function AddServerForm({
     }
     const spec: McpServerSpec = { name: name.trim(), config };
     void store.getState().prepareAddMcpServer(target, spec, projectRoot);
-    onClose(); // the diff confirm dialog takes over from here
+    onClose();
   };
 
   return (

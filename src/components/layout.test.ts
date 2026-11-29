@@ -1,6 +1,3 @@
-// Pure layout-math tests (no React). Pins the array<->map conversion and the
-// defensive fallback to default sizes.
-
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SIZES,
@@ -29,7 +26,6 @@ describe("layout helpers", () => {
       files: DEFAULT_SIZES[2],
     });
     expect(fromDefaults).toEqual(fromDefaultsExplicit);
-    // Wrong length is also rejected in favor of defaults.
     expect(sizesToLayout([1, 2])).toEqual(fromDefaultsExplicit);
   });
 
@@ -78,7 +74,6 @@ describe("layout helpers", () => {
   });
 
   it("restores a visible files pane when expanding from a persisted zero", () => {
-    // Persisted order: [sidebar, terminal, files, editor]; files default = 16.
     const layout = sizesToRestoredLayout([14, 56, 0, 30], ["files"]);
     expect(layout.files).toBe(DEFAULT_SIZES[2]);
     expect(

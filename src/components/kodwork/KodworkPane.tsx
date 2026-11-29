@@ -1,11 +1,3 @@
-// KödWork's task detail tab (#43): the composer for a draft, and a PROGRESS
-// view — plan items, tool-call lines, live status, final summary, usage — for
-// a started task. Deliberately not a chat transcript surface; conversation
-// belongs to KödChat.
-//
-// Reuses the KödChat composer idioms (rounded input surface, ComposerMenu
-// chips) so the two agent surfaces read as one design language.
-
 import { useStore } from "zustand";
 import { useEffect, useState } from "react";
 import type { StoreApi } from "zustand/vanilla";
@@ -30,13 +22,6 @@ import { canOpenLoginTerminal, openLoginTerminal } from "../../providers/login";
 import { ComposerMenu } from "../chat/ComposerMenu";
 import { ProviderLogo } from "../chat/ProviderLogo";
 
-// A task failure, with the one remedy that isn't "try again": an auth failure
-// offers the provider's own sign-in flow in a real terminal, exactly like
-// KödChat's transcript auth card. Ködade never handles the credential.
-//
-// The login terminal hosts at project scope in the ACTIVE project, so a task
-// that belongs to a different (background) project disables the button with an
-// honest hint rather than signing in against the wrong project.
 function TaskFailure({
   task,
   projectsStore,
@@ -46,8 +31,6 @@ function TaskFailure({
   projectsStore: StoreApi<ProjectsState>;
   className?: string;
 }) {
-  // A login terminal opens in the active project; this task's login must land
-  // in the task's own project, so require the two to match.
   const isTaskProjectActive = useStore(
     projectsStore,
     (state) => state.activeProjectId === task.projectId,
@@ -102,8 +85,6 @@ function TaskFailure({
   );
 }
 
-// Only CLIs with a verified headless stream can run a background task; Ollama
-// (HTTP chat, no tool loop) is intentionally absent.
 const TASK_PROVIDERS = AVAILABLE_PROVIDERS.filter(
   (provider) => provider.stream !== undefined,
 );
@@ -154,8 +135,6 @@ export function KodworkPane({
     </div>
   );
 }
-
-// --- Draft composer ---
 
 function TaskComposer({
   task,
@@ -287,8 +266,6 @@ function TaskComposer({
   );
 }
 
-// --- Progress view ---
-
 function TaskProgress({
   task,
   workStore,
@@ -347,7 +324,6 @@ function TaskProgress({
         )}
       </div>
 
-      {/* The outcome the agent is working toward. */}
       <section className="mt-4 rounded-lg border border-border bg-surface px-3 py-2">
         <h2 className="text-[10px] uppercase tracking-[0.12em] text-text-dim">
           Outcome
@@ -457,9 +433,6 @@ function TaskProgress({
         </p>
       )}
 
-      {/* Post-run conversation (#100): only once the task has settled and any
-          output review is resolved — a live run already has its own steering
-          composer above. */}
       {!running && task.permissionRequest === null && !reviewing && (
         <Discussion task={task} workStore={workStore} />
       )}
@@ -467,10 +440,6 @@ function TaskProgress({
   );
 }
 
-// A completed task keeps a conversation thread on the SAME provider session
-// (#100), separate from the report (`summary`) and from "Reject & continue"
-// (a full new pass). Disabled with an explanation when the run never
-// captured a resume id — nothing to resume the CLI onto.
 function Discussion({ task, workStore }: { task: KodworkTask; workStore: StoreApi<KodworkState> }) {
   const [message, setMessage] = useState("");
   const canDiscuss = !!task.resumeId;

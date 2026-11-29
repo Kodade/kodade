@@ -1,9 +1,3 @@
-// The Ködade background prompt (issue #63), inside the KödHarness block.
-//
-// Progressive disclosure: a one-line summary the user can ignore, with the
-// actual text behind a disclosure. The prompt is invisible at runtime, so this
-// is the one place it can be read, rewritten, or switched off.
-
 import { useEffect, useState } from "react";
 import { useStore } from "zustand";
 import {
@@ -16,11 +10,8 @@ export function AmbientPromptSettings() {
   const enabled = useStore(appStore, (state) => state.ambientPromptEnabled);
   const override = useStore(appStore, (state) => state.ambientPromptOverride);
   const [open, setOpen] = useState(false);
-  // Local draft so typing stays responsive and a half-written prompt is never
-  // persisted mid-keystroke; committed on blur.
   const [draft, setDraft] = useState(() => ambientPrompt(override));
 
-  // Follow the store when the value changes elsewhere (reset, hydration).
   useEffect(() => {
     setDraft(ambientPrompt(override));
   }, [override]);

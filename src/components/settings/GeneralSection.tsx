@@ -1,6 +1,3 @@
-// General: appearance and workspace chrome. Both controls write straight to
-// the stores that already own them (theme store, projects document).
-
 import { useStore } from "zustand";
 import { appStore } from "../../store/appStore";
 import { ThemePicker } from "../ThemePicker";

@@ -1,9 +1,3 @@
-// KödSSH remote file preview pane (M11d, Pro): a READ-ONLY CodeMirror view of
-// one remote file's capped content, rendered as the "remote-preview" tab's
-// content in EditorPane. Editing remote files is out of scope: this view has
-// no update listener, no save
-// keymap, nothing that writes back.
-
 import { useEffect, useRef } from "react";
 import { useStore } from "zustand";
 import { EditorState } from "@codemirror/state";
@@ -31,26 +25,17 @@ export function RemotePreviewPane({
   const state = useStore(store);
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
-  // Subscribing (rather than a one-shot getState read) keeps the preview's
-  // colors live across theme switches: the build effect below depends on it,
-  // and a full rebuild is fine for a read-only view (no compartment needed).
   const resolvedTheme = useStore(themeStore, (s) => s.resolved);
   const key = `${host}\0${path}`;
   const preview = state.previews[key];
 
-  // Same defense-in-depth posture as RemoteFilesPane: a persisted tab could
-  // outlive a downgraded entitlement.
   const entitled = entitlements.hasFeature("ssh.pro");
 
   useEffect(() => {
     if (!entitled) return;
     if (!preview) void store.getState().fetchPreview(host, path);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entitled, host, path]);
 
-  // Build a read-only CodeMirror view once the content is ready. Rebuilt on
-  // every distinct file (host+path) — previews aren't edited, so there's no
-  // buffer-sync effect to maintain like EditorPane's editable view.
   useEffect(() => {
     if (!entitled || preview?.status !== "ready" || !hostRef.current) return;
     let disposed = false;
@@ -84,13 +69,12 @@ export function RemotePreviewPane({
       viewRef.current?.destroy();
       viewRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     entitled,
     preview?.status,
     preview?.status === "ready" ? preview.content : null,
     path,
-    resolvedTheme, // theme switch rebuilds the read-only view with new colors
+    resolvedTheme,
   ]);
 
   if (!entitled) {

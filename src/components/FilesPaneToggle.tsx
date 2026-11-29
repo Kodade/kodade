@@ -3,9 +3,6 @@ import { appStore } from "../store/appStore";
 import type { ProjectsState } from "../store/projects";
 import { labelFor } from "../shortcuts/bindings";
 
-// Collapse/expand control for the right files pane (issue #8), mirroring the
-// projects SidebarToggle. The chevron points the way the pane's edge moves:
-// right to collapse toward the window edge, left to expand back out.
 export function FilesPaneToggle({
   collapsed,
   store = appStore,

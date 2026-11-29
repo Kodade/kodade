@@ -161,8 +161,6 @@ async function openRailColorMenu(opener: HTMLButtonElement | null) {
 
 describe("ProjectsSidebar adaptive workspace seam", () => {
   it("keeps a zero-session project actionable from the KödChat list", async () => {
-    // The KödChat section is the sidebar's one project list now, so a project
-    // with no sessions still gets open, new-chat, color, and remove there.
     const previousState = appStore.getState();
     restoreAppStore = () => appStore.setState(previousState, true);
     vi.spyOn(registry, "open").mockResolvedValue(undefined);
@@ -246,7 +244,6 @@ describe("ProjectsSidebar adaptive workspace seam", () => {
     await act(async () => root?.render(<ProjectsSidebar />));
 
     const close = container?.querySelector<HTMLButtonElement>(
-      // An empty thread is labelled "New chat", never "claude 1" (issue #6).
       'button[aria-label="Close chat New chat"]',
     );
     expect(close).not.toBeNull();
@@ -403,8 +400,6 @@ describe("ProjectsSidebar adaptive workspace seam", () => {
         />,
       ),
     );
-    // Light appearance re-skins the same shared swatches (session card path —
-    // the zero-session project rows now live in the KödChat section).
     const lightSessionTrigger = container?.querySelector<HTMLButtonElement>(
       '[data-workspace-session="working"]',
     );
@@ -1097,12 +1092,8 @@ describe("ProjectsSidebar adaptive workspace seam", () => {
       container?.querySelector<HTMLElement>(
         '[aria-label="Remote projects"] h2',
       );
-    // Hosts are managed in Settings → Advanced → KödSSH; a local-only workspace carries no
-    // Remote section in the sidebar.
     expect(remoteHeading()).toBeNull();
 
-    // A plain/ad-hoc SSH terminal remains an ordinary workspace. Remote is
-    // reserved for saved remote projects, matching the local project tree.
     await act(async () => {
       appStore.setState({
         sessions: [
@@ -1117,7 +1108,6 @@ describe("ProjectsSidebar adaptive workspace seam", () => {
     });
     expect(remoteHeading()).toBeNull();
 
-    // A pinned remote project brings the section (and its scroller slot) back.
     await act(async () => {
       appStore.setState({
         sessions: [],
@@ -1127,7 +1117,6 @@ describe("ProjectsSidebar adaptive workspace seam", () => {
     expect(remoteHeading()).not.toBeNull();
     expect(remoteHeading()?.closest("[data-workspace-scroll]")).not.toBeNull();
 
-    // Settings is the sidebar's footer entry — outside the scroller, labelled.
     const settings = container.querySelector<HTMLButtonElement>(
       'button[aria-label="Settings"]',
     );

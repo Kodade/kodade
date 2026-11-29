@@ -1,9 +1,3 @@
-// launchPersonaRun (#64 slice 2; skills in #65): the run still goes through the
-// identical addWorkSession → openTask → setProvider/setOutcome flow, and a
-// persona's KödSkills are staged for install through the harness store's own
-// prepareKodSkills review path BEFORE the task is opened. A skills problem must
-// never block the launch.
-
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { describe, expect, it, vi } from "vitest";
 import type { AgentsState } from "../../agents/agents-store";
@@ -26,8 +20,6 @@ function persona(skills: string[], providerId = "claude"): AgentPersona {
   };
 }
 
-// Every store call appends to one shared log, so ordering (skills before the
-// task is opened) is assertable.
 function seams() {
   const calls: string[] = [];
   const projects = createStore(() => ({
@@ -75,8 +67,6 @@ function fakeHarness(calls: string[], overrides: Record<string, unknown> = {}) {
       },
     ],
   };
-  // prepareKodSkills stages an OWNED pending change, the way the real
-  // stageBatch does, so the ownership checks are exercised for real.
   const store = createStore(() => ({
     kodSkills: model,
     kodSkillsError: null,
@@ -110,12 +100,11 @@ describe("launchPersonaRun", () => {
 
     expect(harness.getState().prepareKodSkills).toHaveBeenCalledWith(
       "install",
-      ["code-review"], // release-notes is already installed — skipped
+      ["code-review"],
       ["claude"],
       "/repo",
       { surface: "skills", scopeId: "/repo" },
     );
-    // Staged first, then the untouched work flow.
     expect(calls).toStrictEqual(["prepareKodSkills", "addWorkSession", "openTask"]);
     expect(result.taskId).toBe("task-1");
     expect(work.getState().setProvider).toHaveBeenCalledWith("task-1", "claude");
@@ -123,9 +112,6 @@ describe("launchPersonaRun", () => {
     expect(agents.getState().selectRun).toHaveBeenCalledWith("task-1");
   });
 
-  // #103: the title must come from the persona's name, not get re-derived
-  // from the prompt text setOutcome just applied — setTitle runs AFTER
-  // setOutcome specifically to override it.
   it("titles the launched task from the persona name, not the prompt", async () => {
     const { calls, projects, work, agents } = seams();
     const harness = fakeHarness(calls);
@@ -179,7 +165,6 @@ describe("launchPersonaRun", () => {
   it("reports a staging failure instead of blocking the run", async () => {
     const { calls, projects, work, agents } = seams();
     const harness = fakeHarness(calls, {
-      // Staged nothing (e.g. licence gating) and recorded why.
       prepareKodSkills: vi.fn(async () => {}),
       mutationError: "no selected KödSkills are eligible to install",
     });
@@ -208,7 +193,6 @@ describe("launchPersonaRun", () => {
 
   it("never clobbers a foreign staged change", async () => {
     const { calls, projects, work, agents } = seams();
-    // Someone staged an MCP server from the Connections manager and left it.
     const foreign = {
       title: "add MCP server fetch",
       owner: { surface: "connections", scopeId: "/repo" },
@@ -222,7 +206,6 @@ describe("launchPersonaRun", () => {
 
     expect(harness.getState().prepareKodSkills).not.toHaveBeenCalled();
     expect(harness.getState().cancelPendingChange).not.toHaveBeenCalled();
-    // The foreign change survives untouched, and the run still launches.
     expect(harness.getState().pendingChange).toBe(foreign);
     expect(result.taskId).toBe("task-1");
     expect(result.skillsNotice).toContain("add MCP server fetch");

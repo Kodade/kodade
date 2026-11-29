@@ -8,10 +8,6 @@ import { toCodeMirrorTheme } from "../themes/applier";
 import type { DiffLine, FileDiff } from "../review/model";
 import type { ReviewCommentEntry } from "../store/review";
 
-// Line-comment wiring passed down from ReviewPane (Pro, M12e). `comments` is
-// pre-filtered to this file; the callbacks are already bound to its path. When
-// absent (free tier, or a scope with no send-to-agent), DiffView renders no
-// comment UI at all — the diff-only render path is unchanged.
 export type DiffCommenting = {
   comments: ReviewCommentEntry[];
   onAdd: (startLine: number, endLine: number, body: string) => void;
@@ -19,16 +15,8 @@ export type DiffCommenting = {
   onDelete: (id: string) => void;
 };
 
-// KödPR diff renderer (M12c). Renders one parsed FileDiff with CodeMirror 6
-// read-only editors themed by the app token system, syntax-highlighted by file
-// extension. Unified mounts one editor per file (the plan's "one editor per
-// expanded file" cost guard); split mounts two (old | new) — the same parsed
-// model, two layouts. Add/del line tints reuse the derived --kd-success/
-// --kd-error status tokens via color-mix, so no new theme tokens are needed.
-
 export type DiffViewMode = "unified" | "split";
 
-// One display row: a source line, or a hunk-header separator between hunks.
 type DiffRow = {
   kind: DiffLine["kind"] | "hunk";
   text: string;
@@ -36,8 +24,6 @@ type DiffRow = {
   newLine: number | null;
 };
 
-// Line-background tints. color-mix keeps them legible on both light and dark
-// themes (same trick HarnessPane uses for its status chrome).
 const ROW_STYLE: Record<DiffRow["kind"], string> = {
   add: "background-color: color-mix(in srgb, var(--kd-success) 16%, transparent)",
   del: "background-color: color-mix(in srgb, var(--kd-error) 16%, transparent)",
@@ -45,8 +31,6 @@ const ROW_STYLE: Record<DiffRow["kind"], string> = {
   hunk: "color: var(--kd-text-dim); background-color: var(--kd-surface)",
 };
 
-// Build the display rows for one side of the diff. "unified" keeps every line;
-// "old" drops additions (left column); "new" drops deletions (right column).
 function buildRows(file: FileDiff, side: "unified" | "old" | "new"): DiffRow[] {
   const rows: DiffRow[] = [];
   for (const hunk of file.hunks) {
@@ -65,15 +49,12 @@ function buildRows(file: FileDiff, side: "unified" | "old" | "new"): DiffRow[] {
   return rows;
 }
 
-// The line number to show in the gutter for a row, given the column.
 function lineNoFor(row: DiffRow, side: "unified" | "old" | "new"): string {
   if (row.kind === "hunk") return "";
   const n = side === "old" ? row.oldLine : side === "new" ? row.newLine : (row.newLine ?? row.oldLine);
   return n == null ? "" : String(n);
 }
 
-// A static decoration field: the doc never changes (read-only), so the line
-// tints are computed once from the rows and returned unchanged on update.
 function decorationsField(rows: DiffRow[]): Extension {
   const field = StateField.define<DecorationSet>({
     create(state) {
@@ -98,8 +79,6 @@ function decorationsField(rows: DiffRow[]): Extension {
   return field;
 }
 
-// One read-only CodeMirror editor over a column's rows. Rebuilds on theme or row
-// change (only expanded files reach here, so the cost is bounded).
 function DiffColumn({
   rows,
   path,
@@ -165,7 +144,6 @@ export function DiffView({
   const newRows = useMemo(() => buildRows(file, "new"), [file]);
 
   if (file.hunks.length === 0) {
-    // A modified file with no textual hunks (e.g. mode-only change).
     return <p className="px-3 py-2 text-xs text-text-dim">no line changes to show</p>;
   }
 
@@ -194,9 +172,6 @@ export function DiffView({
   );
 }
 
-// Changed (add/del) line numbers of a file, for the "comment on a line"
-// selector — commenting on unchanged context isn't the workflow, so only
-// touched lines are offered. Deduped, in ascending line order.
 function changedLines(file: FileDiff): { line: number; kind: "add" | "del" }[] {
   const out: { line: number; kind: "add" | "del" }[] = [];
   const seen = new Set<number>();
@@ -212,9 +187,6 @@ function changedLines(file: FileDiff): { line: number; kind: "add" | "del" }[] {
   return out.sort((a, b) => a.line - b.line);
 }
 
-// The per-file comment affordance: pick a changed line, write a comment; edit
-// or delete existing ones inline. Plain-DOM form controls (no CodeMirror
-// coupling), themed like the rest of the review pane.
 function CommentThread({ file, commenting }: { file: FileDiff; commenting: DiffCommenting }) {
   const lines = useMemo(() => changedLines(file), [file]);
   const [adding, setAdding] = useState(false);

@@ -1,9 +1,3 @@
-// KödSSH remote file tree pane (M11d, Pro): a read-only browser for one
-// pinned remote target's tree, rendered in the far-right files pane just like
-// the local FileTreePane. The whole tree comes back in one capped `find` probe
-// (src/store/remoteFiles.ts), so expand/collapse here is purely local UI state
-// over already-fetched data — no per-directory round trips like the local tree.
-
 import { useEffect, useState } from "react";
 import { useStore } from "zustand";
 import { remoteFilesStore as defaultRemoteFilesStore, filesStore as defaultFilesStore } from "../store/appStore";
@@ -34,18 +28,11 @@ export function RemoteFilesPane({
   const key = `${host}\0${path}`;
   const listing = state.listings[key];
 
-  // Defense in depth: a persisted tab could outlive a downgraded entitlement
-  // (tabs aren't re-validated against Pro status on load). Gate rendering,
-  // not just the affordance that opens the tab.
   const entitled = entitlements.hasFeature("ssh.pro");
 
   useEffect(() => {
     if (!entitled) return;
     if (!listing) void store.getState().listTarget(target);
-    // Re-list whenever the target changes; a re-render with the same
-    // host/path and an existing listing is a no-op (ready/pending/failed all
-    // stay put until the user hits refresh).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entitled, host, path]);
 
   if (!entitled) {
@@ -74,7 +61,6 @@ export function RemoteFilesPane({
         >
           ↻
         </button>
-        {/* Pane collapse control stays at the right edge (issue #8). */}
         <FilesPaneToggle collapsed={false} />
       </header>
 
