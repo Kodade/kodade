@@ -90,8 +90,9 @@ export function buildRemoteListArgv(
   entryCap: number,
 ): string[] {
   const probe =
-    `for tool in find tr head; do command -v "$tool" >/dev/null 2>&1 || exit 127; done; ` +
-    `cd ${quoteRemotePath(path)} && ` +
+    `for tool in find tr head printf; do command -v "$tool" >/dev/null 2>&1 || exit 127; done; ` +
+    `cd ${quoteRemotePath(path)} || exit 1; ` +
+    `[ "$(find . -maxdepth 0 -exec printf ok \\; 2>/dev/null)" = ok ] || exit 127; ` +
     `find . -maxdepth ${maxDepth} ` +
     `\\( -name .git -o -name node_modules \\) -prune ` +
     `-o -type d -exec printf 'D:%s\\000' {} \\; ` +

@@ -371,7 +371,7 @@ describe("buildRemoteListArgv", () => {
     const probe = shellWords(`x ${argv[2]}`)[1];
 
     expect(probe).toContain(
-      `cd ~/'code/projects' && find . -maxdepth 4`,
+      `cd ~/'code/projects' || exit 1; `,
     );
   });
 
@@ -381,7 +381,8 @@ describe("buildRemoteListArgv", () => {
     expect(argv[0]).toBe("'sh'");
     expect(argv[1]).toBe("'-c'");
     const probe = shellWords(`x ${argv[2]}`)[1];
-    expect(probe).toContain("cd '/repo' && find . -maxdepth 4");
+    expect(probe).toContain("cd '/repo' || exit 1; ");
+    expect(probe).toContain("find . -maxdepth 4");
     expect(probe).toContain("head -n 2001");
     expect(probe).toContain("-name .git");
     expect(probe).toContain("-name node_modules");

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -88,6 +88,31 @@ describe.runIf(posix)("the remote listing probe on a real sh", () => {
     const res = runAsRemoteLoginShell(
       buildRemoteListArgv(root, 4, 2000),
       pathWith(tools.filter((tool) => tool !== "find")),
+    );
+    expect(res.status).toBe(127);
+  });
+
+  it("exits 127 when find rejects -maxdepth", () => {
+    const root = tempDir();
+    writeFileSync(join(root, "a.txt"), "");
+    const bin = pathWith(tools.filter((tool) => tool !== "find"));
+    writeFileSync(
+      join(bin, "find"),
+      `#!/bin/sh\nfor arg; do [ "$arg" = -maxdepth ] && { echo "find: bad option -maxdepth" >&2; exit 1; }; done\nexec ${which("find")} "$@"\n`,
+    );
+    chmodSync(join(bin, "find"), 0o755);
+
+    const res = runAsRemoteLoginShell(buildRemoteListArgv(root, 4, 2000), bin);
+    expect(res.status).toBe(127);
+  });
+
+  it("exits 127 when the host has no external printf for find -exec", () => {
+    const root = tempDir();
+    writeFileSync(join(root, "a.txt"), "");
+
+    const res = runAsRemoteLoginShell(
+      buildRemoteListArgv(root, 4, 2000),
+      pathWith(tools.filter((tool) => tool !== "printf")),
     );
     expect(res.status).toBe(127);
   });
