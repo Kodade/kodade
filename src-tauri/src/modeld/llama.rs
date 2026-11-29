@@ -13,6 +13,7 @@ use llama_cpp_2::model::{AddBos, LlamaChatMessage, LlamaChatTemplate, LlamaModel
 use llama_cpp_2::sampling::LlamaSampler;
 use tokio::sync::mpsc;
 
+use super::chat_templates::TemplateFixes;
 use super::engine::{
     Capabilities, ChatDelta, DeltaReceiver, EngineChatRequest, EngineError, InferenceEngine,
     LoadParams, MemoryReport, ModelFormat, ModelHandle, ModelMetadata, Supports,
@@ -414,25 +415,42 @@ fn format_chat(
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| EngineError::invalid(format!("invalid chat message: {error}")))?;
 
+    let fixes = TemplateFixes::shipped();
+    let embedded = model.meta_val_str("tokenizer.chat_template").ok();
+    if let Some(replacement) = embedded
+        .as_deref()
+        .and_then(|template| fixes.replacement_for(template))
+    {
+        return apply_named_template(model, &chat, replacement);
+    }
+
     if let Ok(template) = model.chat_template(None) {
         if let Ok(prompt) = model.apply_chat_template(&template, &chat, true) {
             return Ok(prompt);
         }
     }
 
-    let fallback = fallback_template(handle.metadata.architecture.as_deref());
-    let template = LlamaChatTemplate::new(fallback)
-        .map_err(|error| EngineError::internal(format!("build fallback template: {error}")))?;
+    apply_named_template(
+        model,
+        &chat,
+        fallback_template(handle.metadata.architecture.as_deref()),
+    )
+}
+
+fn apply_named_template(
+    model: &LlamaModel,
+    chat: &[LlamaChatMessage],
+    name: &str,
+) -> Result<String, EngineError> {
+    let template = LlamaChatTemplate::new(name)
+        .map_err(|error| EngineError::internal(format!("build {name} chat template: {error}")))?;
     model
-        .apply_chat_template(&template, &chat, true)
-        .map_err(|error| EngineError::invalid(format!("apply {fallback} chat template: {error}")))
+        .apply_chat_template(&template, chat, true)
+        .map_err(|error| EngineError::invalid(format!("apply {name} chat template: {error}")))
 }
 
 fn fallback_template(architecture: Option<&str>) -> &'static str {
-    match architecture.map(str::to_ascii_lowercase) {
-        Some(architecture) if architecture.contains("llama") => "llama3",
-        _ => "chatml",
-    }
+    TemplateFixes::shipped().fallback_for(architecture)
 }
 
 #[cfg(test)]

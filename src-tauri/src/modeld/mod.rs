@@ -1,4 +1,6 @@
 pub mod auth;
+#[cfg_attr(not(feature = "modeld"), allow(dead_code))]
+mod chat_templates;
 pub mod cli;
 mod engine;
 mod http;

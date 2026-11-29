@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "default": "chatml",
+  "by_template_sha256": {},
+  "by_architecture": [
+    { "contains": "llama", "template": "llama3" }
+  ]
+}
