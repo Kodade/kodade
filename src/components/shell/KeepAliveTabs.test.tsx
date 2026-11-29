@@ -245,7 +245,7 @@ describe("KeepAliveTabs", () => {
     useEffect(() => {
       const container = hostsRef.current;
       if (!container) return;
-      registry.sync(container, sessionId, sessionId);
+      registry.sync(container, [sessionId], sessionId);
     }, [registry, sessionId]);
     return (
       <div

@@ -30,8 +30,8 @@ const TERMINAL_LEAF_HEADER_HEIGHT = 24;
 export type TerminalDisplayRegistry = RegistryLike & {
   sync(
     container: HTMLElement,
-    visible: string | string[] | null,
-    activeId?: string | null,
+    visible: string[],
+    activeId: string | null,
   ): void;
 };
 

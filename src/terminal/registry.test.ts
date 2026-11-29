@@ -7,12 +7,13 @@ function fakeFactory() {
   const disposed: string[] = [];
   const wrote: { id: string; data: string }[] = [];
   const themed: { id: string; theme: ITheme }[] = [];
+  const focused: string[] = [];
   const factory = ({ id }: { id: string; cwd: string }): TerminalHandle => {
     created.push(id);
     return {
       host: document.createElement("div"),
       ready: Promise.resolve(),
-      focus: vi.fn(),
+      focus: () => void focused.push(id),
       paste: async (data: string) => void wrote.push({ id, data }),
       write: async (data: string) => void wrote.push({ id, data }),
       bracketedPasteMode: () => false,
@@ -20,7 +21,7 @@ function fakeFactory() {
       dispose: async () => void disposed.push(id),
     };
   };
-  return { factory, created, disposed, wrote, themed };
+  return { factory, created, disposed, wrote, themed, focused };
 }
 
 describe("SessionRegistry", () => {
@@ -38,7 +39,7 @@ describe("SessionRegistry", () => {
     reg.open("a", "/x");
 
     const container = document.createElement("div");
-    reg.sync(container, "a");
+    reg.sync(container, ["a"], "a");
     expect(container.children).toHaveLength(1);
 
     await reg.close("a");
@@ -55,13 +56,13 @@ describe("SessionRegistry", () => {
     reg.open("b", "/y");
 
     const container = document.createElement("div");
-    reg.sync(container, "a");
+    reg.sync(container, ["a"], "a");
     expect(container.children).toHaveLength(2);
     const [hostA, hostB] = [...container.children] as HTMLElement[];
     expect(hostA.style.display).toBe("");
     expect(hostB.style.display).toBe("none");
 
-    reg.sync(container, "b");
+    reg.sync(container, ["b"], "b");
     expect(hostA.style.display).toBe("none");
     expect(hostB.style.display).toBe("");
     expect(container.children).toHaveLength(2);
@@ -83,6 +84,24 @@ describe("SessionRegistry", () => {
     expect(hostC.style.display).toBe("");
     expect(hostA.dataset.terminalSessionId).toBe("a");
     expect(hostC.dataset.terminalActive).toBe("true");
+  });
+
+  it("sync focuses only the explicit active id and nothing for null", () => {
+    const { factory, focused } = fakeFactory();
+    const reg = new SessionRegistry(factory);
+    reg.open("a", "/x");
+    reg.open("b", "/y");
+
+    const container = document.createElement("div");
+    reg.sync(container, ["a", "b"], "b");
+    expect(focused).toEqual(["b"]);
+    const [hostA, hostB] = [...container.children] as HTMLElement[];
+    expect(hostA.dataset.terminalActive).toBe("false");
+    expect(hostB.dataset.terminalActive).toBe("true");
+
+    reg.sync(container, ["a", "b"], null);
+    expect(focused).toEqual(["b"]);
+    expect(hostB.dataset.terminalActive).toBe("false");
   });
 
   it("write forwards commands and rejects unknown sessions", async () => {

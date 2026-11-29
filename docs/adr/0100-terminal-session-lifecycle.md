@@ -31,7 +31,7 @@ close-once, and show-only-active behavior tests without xterm.
   `paste` (file drops) behaves like user input: it queues while the shell
   starts and treats an already-gone session as a no-op.
 - `open` is a no-op for an id that already exists. `sync` attaches every host
-  into the container idempotently and shows one or more ids. Hidden hosts keep
+  into the container idempotently, shows the listed ids, and focuses the required active id (or none when it is null). Hidden hosts keep
   `display: none` but stay in the DOM so their shells run on.
 
 **Session state machine.** `TerminalSession` in `src/terminal/session.ts` moves

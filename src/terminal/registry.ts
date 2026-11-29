@@ -78,24 +78,16 @@ export class SessionRegistry {
 
   sync(
     container: HTMLElement,
-    visible: string | string[] | null,
-    activeId?: string | null,
+    visible: string[],
+    activeId: string | null,
   ): void {
-    const visibleIds = new Set(
-      Array.isArray(visible) ? visible : visible ? [visible] : [],
-    );
-    const focusedId =
-      activeId === undefined
-        ? Array.isArray(visible)
-          ? (visible[0] ?? null)
-          : visible
-        : activeId;
+    const visibleIds = new Set(visible);
     for (const [id, entry] of this.entries) {
       if (entry.host.parentElement !== container) container.appendChild(entry.host);
       entry.host.style.display = visibleIds.has(id) ? "" : "none";
-      entry.host.dataset.terminalActive = String(id === focusedId);
+      entry.host.dataset.terminalActive = String(id === activeId);
     }
-    if (focusedId) this.entries.get(focusedId)?.focus();
+    if (activeId) this.entries.get(activeId)?.focus();
   }
 
   async closeAll(): Promise<void> {

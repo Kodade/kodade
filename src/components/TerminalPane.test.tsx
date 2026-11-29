@@ -22,13 +22,11 @@ function fakeTerminalRegistry(): TerminalDisplayRegistry & {
       hosts.delete(id);
     }),
     write: async () => undefined,
-    sync: vi.fn((container: HTMLElement, visible: string | string[] | null) => {
+    sync: vi.fn((container: HTMLElement, visible: string[]) => {
       for (const host of hosts.values()) {
         if (host.parentElement !== container) container.appendChild(host);
       }
-      const visibleIds = new Set(
-        Array.isArray(visible) ? visible : visible ? [visible] : [],
-      );
+      const visibleIds = new Set(visible);
       for (const [id, host] of hosts) {
         host.style.display = visibleIds.has(id) ? "" : "none";
       }
