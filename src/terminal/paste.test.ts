@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pasteKindForShell, shellEscapePaths } from "./paste";
+import { frameBracketedPaste, pasteKindForShell, shellEscapePaths } from "./paste";
 
 describe("terminal path paste", () => {
   it("preserves POSIX quoting and a trailing paste separator", () => {
@@ -39,5 +39,9 @@ describe("terminal path paste", () => {
     );
     expect(shellEscapePaths(["bad\rcommand"], "cmd")).toBe("");
     expect(shellEscapePaths(["/tmp/evil\u0003rm -rf ~\n"])).toBe("");
+  });
+
+  it("wraps text in the bracketed-paste start and end sequences", () => {
+    expect(frameBracketedPaste("echo hi")).toBe("\x1b[200~echo hi\x1b[201~");
   });
 });

@@ -1,3 +1,5 @@
+const BRACKETED_PASTE_START = "\x1b[200~";
+const BRACKETED_PASTE_END = "\x1b[201~";
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 const CMD_EXPANSION_CHARS = /[%!]/;
 
@@ -26,4 +28,8 @@ export function shellEscapePaths(
     return `'${path.replace(/'/g, "'\\''")}'`;
   };
   return `${safe.map(quote).join(" ")} `;
+}
+
+export function frameBracketedPaste(text: string): string {
+  return `${BRACKETED_PASTE_START}${text}${BRACKETED_PASTE_END}`;
 }
