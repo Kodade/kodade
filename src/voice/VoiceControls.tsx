@@ -6,18 +6,8 @@ import type { StoreApi } from "zustand/vanilla";
 import { comboFor, labelForCombo } from "../shortcuts/bindings";
 import { isTextInsertionTarget } from "./insertion";
 
-// A stale pending voice command must not sit armed forever (M9f hardening
-// follow-up) — auto-dismiss (cancel, never confirm) if nobody responds.
 const COMMAND_CONFIRM_TIMEOUT_MS = 15_000;
 
-// M9f hardening follow-up: a global window Enter listener previously
-// confirmed/inserted regardless of what had focus — any Enter press anywhere
-// in the app (an unrelated dialog, an input, a PTY pane) silently ran a
-// state-changing voice action while the popover happened to be open. Enter
-// now only counts as confirm when the popover itself (or a child of it, e.g.
-// its autofocused button) holds focus, or when the key's target isn't an
-// element Enter is already spoken for (a text input, textarea/xterm helper
-// textarea, or contenteditable).
 function isSafeConfirmKey(dialogEl: HTMLElement | null, event: KeyboardEvent): boolean {
   const target = event.target;
   if (dialogEl && target instanceof Node && dialogEl.contains(target)) return true;
@@ -52,8 +42,6 @@ export function VoiceControls({
     <>
       <div className="absolute right-3 bottom-3 z-20 flex items-end gap-2">
         {voice.phase === "idle" && voice.notice && <Notice>{voice.notice}</Notice>}
-        {/* Mode indicator (M9f): make command captures unmistakable — a command
-            capture dictates nothing; it runs a guarded action on release. */}
         {(voice.phase === "capturing" || voice.phase === "transcribing") &&
           voice.mode === "command" && (
             <span
@@ -77,8 +65,6 @@ export function VoiceControls({
         <button
           type="button"
           data-voice-terminal-control
-          // WKWebView clicks can blur xterm even though buttons do not become
-          // document.activeElement, so preserve the terminal/text target.
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => void store.getState().toggle()}
           disabled={
@@ -111,11 +97,6 @@ export function VoiceControls({
   );
 }
 
-// The confirm guard (M9f): a recognized voice command never runs until the user
-// confirms it here. Enter confirms, Escape cancels — the same keys as review.
-// Hardened (M9f follow-up): Enter is scoped to focus (see isSafeConfirmKey),
-// an outside click dismisses instead of doing nothing, and a stale pending
-// command auto-cancels after COMMAND_CONFIRM_TIMEOUT_MS.
 function CommandConfirmPopover({ store }: { store: StoreApi<VoiceStoreState> }) {
   const voice = useStore(store, (state) => state.voice);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -145,7 +126,6 @@ function CommandConfirmPopover({ store }: { store: StoreApi<VoiceStoreState> }) 
     return () => window.removeEventListener("keydown", onKeydown, { capture: true });
   }, [store, voice.phase]);
 
-  // Click (or tap) outside dismisses — same as cancel, never confirm.
   useEffect(() => {
     if (voice.phase !== "command") return;
     const onPointerDown = (event: PointerEvent) => {
@@ -156,7 +136,6 @@ function CommandConfirmPopover({ store }: { store: StoreApi<VoiceStoreState> }) 
     return () => window.removeEventListener("pointerdown", onPointerDown);
   }, [store, voice.phase]);
 
-  // A pending confirm that nobody answers must not sit armed indefinitely.
   useEffect(() => {
     if (voice.phase !== "command") return;
     const timer = window.setTimeout(() => {
@@ -231,8 +210,6 @@ function VoicePrompt({ store }: { store: StoreApi<VoiceStoreState> }) {
   }
 
   if (voice.phase === "error") {
-    // friendlyError() in store.ts renders this exact phrase for a denied
-    // microphone permission on both macOS and Windows.
     const isPermissionDenied = /microphone access/i.test(voice.message);
     return (
       <div role="alert" className="w-72 rounded-md border border-border bg-surface p-3 text-xs shadow-lg">
@@ -262,8 +239,6 @@ function VoicePrompt({ store }: { store: StoreApi<VoiceStoreState> }) {
   return null;
 }
 
-// Hardened (M9f follow-up): same Enter-scoping and click-outside-dismiss
-// discipline as CommandConfirmPopover — see isSafeConfirmKey.
 function ReviewPopover({ store }: { store: StoreApi<VoiceStoreState> }) {
   const voice = useStore(store, (state) => state.voice);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -293,7 +268,6 @@ function ReviewPopover({ store }: { store: StoreApi<VoiceStoreState> }) {
     return () => window.removeEventListener("keydown", onKeydown, { capture: true });
   }, [store, voice.phase]);
 
-  // Click (or tap) outside dismisses — discards the transcript, never inserts.
   useEffect(() => {
     if (voice.phase !== "review") return;
     const onPointerDown = (event: PointerEvent) => {

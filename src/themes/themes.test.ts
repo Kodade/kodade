@@ -1,8 +1,3 @@
-// Token-schema completeness for both themes and applier output. These pin
-// the "a new theme is one fully-populated file" contract: every required key
-// present, valid hex, and the applier maps them onto CSS vars + an xterm ITheme
-// correctly.
-
 import { describe, expect, it } from "vitest";
 import { THEMES, THEMES_BY_ID, SYSTEM_DARK_THEME, SYSTEM_LIGHT_THEME } from "./index";
 import { ANSI_KEYS, CHROME_KEYS, SYNTAX_KEYS, TERMINAL_KEYS, UI_KEYS } from "./schema";
@@ -24,7 +19,7 @@ describe("theme registry", () => {
   it("ships exactly Light and Dark with unique ids (picker adds System)", () => {
     const ids = THEMES.map((t) => t.id);
     expect(ids).toEqual(["light", "dark"]);
-    expect(new Set(ids).size).toBe(ids.length); // no duplicates
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("system default pairing is Ködade Dark (dark) / Ködade Light (light)", () => {
@@ -52,8 +47,6 @@ describe("theme registry", () => {
   });
 });
 
-// The completeness contract: run the SAME assertions over every theme so a new
-// tokens file can't ship half-filled.
 describe.each(THEMES)("theme tokens: $id", (theme) => {
   it("has a name and a dark|light appearance", () => {
     expect(theme.name.length).toBeGreaterThan(0);
@@ -86,7 +79,6 @@ describe("applyCssVars", () => {
     for (const key of UI_KEYS) {
       expect(el.style.getPropertyValue(CSS_VARS[key])).toBe(theme.ui[key]);
     }
-    // color-scheme follows the appearance so native controls/scrollbars match.
     expect(el.style.getPropertyValue("color-scheme")).toBe("dark");
   });
 
@@ -129,7 +121,6 @@ describe("toXtermTheme", () => {
     expect(it.foreground).toBe(theme.terminal.foreground);
     expect(it.cursor).toBe(theme.terminal.cursor);
     expect(it.selectionBackground).toBe(theme.terminal.selection);
-    // Spot-check the ANSI mapping end to end.
     expect(it.red).toBe(theme.terminal.ansi.red);
     expect(it.brightWhite).toBe(theme.terminal.ansi.brightWhite);
   });
@@ -145,10 +136,7 @@ describe("toCodeMirrorTheme", () => {
   });
 });
 
-// The syntax-depth contract: the HighlightStyle must cover the key tag set and
-// every color it emits must come from the theme's own palette (no invented hues).
 describe.each(THEMES)("buildHighlightStyle: $id", (theme) => {
-  // Every distinct color the built style assigns, lowercased for comparison.
   const colors = new Set(
     buildHighlightStyle(theme)
       .specs.map((spec) => (spec as { color?: string }).color?.toLowerCase())
@@ -156,7 +144,6 @@ describe.each(THEMES)("buildHighlightStyle: $id", (theme) => {
   );
 
   it("emits every syntax palette color (each key is actually mapped onto a tag)", () => {
-    // commentItalic is a flag, not a color — SYNTAX_KEYS already excludes it.
     for (const key of SYNTAX_KEYS) {
       expect(colors).toContain(theme.syntax[key].toLowerCase());
     }
@@ -170,7 +157,6 @@ describe.each(THEMES)("buildHighlightStyle: $id", (theme) => {
   });
 
   it("covers the key highlight tags the editor relies on", () => {
-    // Flatten the tag(s) each spec targets into one set of tag objects.
     const covered = new Set(
       buildHighlightStyle(theme).specs.flatMap((spec) => {
         const tag = (spec as { tag: unknown }).tag;

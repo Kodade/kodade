@@ -1,6 +1,3 @@
-// Registry bookkeeping tests with a fake terminal factory — open-once,
-// close-once, and show-only-active DOM behavior. No xterm involved.
-
 import { describe, expect, it, vi } from "vitest";
 import type { ITheme } from "@xterm/xterm";
 import { SessionRegistry, type TerminalHandle } from "./registry";
@@ -45,7 +42,7 @@ describe("SessionRegistry", () => {
     expect(container.children).toHaveLength(1);
 
     await reg.close("a");
-    await reg.close("a"); // double-close is a no-op
+    await reg.close("a");
     expect(disposed).toEqual(["a"]);
     expect(container.children).toHaveLength(0);
     expect(reg.has("a")).toBe(false);
@@ -59,12 +56,11 @@ describe("SessionRegistry", () => {
 
     const container = document.createElement("div");
     reg.sync(container, "a");
-    expect(container.children).toHaveLength(2); // both in the DOM
+    expect(container.children).toHaveLength(2);
     const [hostA, hostB] = [...container.children] as HTMLElement[];
     expect(hostA.style.display).toBe("");
     expect(hostB.style.display).toBe("none");
 
-    // Switch: b becomes visible, a hides — neither is removed or rebuilt.
     reg.sync(container, "b");
     expect(hostA.style.display).toBe("none");
     expect(hostB.style.display).toBe("");
@@ -119,13 +115,11 @@ describe("SessionRegistry", () => {
 
     const t1: ITheme = { background: "#111111" };
     reg.setTheme(t1);
-    // Both live terminals get the theme.
     expect(themed).toEqual([
       { id: "a", theme: t1 },
       { id: "b", theme: t1 },
     ]);
 
-    // A terminal opened after a theme change adopts it immediately.
     reg.open("c", "/z");
     expect(themed.at(-1)).toEqual({ id: "c", theme: t1 });
   });

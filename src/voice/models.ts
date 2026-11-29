@@ -10,20 +10,13 @@ export type VoiceModel = {
   bytes: number;
   url: string;
   sha256: string;
-  // KödWhisper Pro tier (M9e): the model is only offered when `vox.streaming`
-  // is entitled. The free tiers (base.en/small.en) leave this false/absent, so
-  // free-tier behavior is untouched when entitlements are empty.
   pro?: boolean;
-  // Expert-matrix guidance (Settings → Advanced → KödWhisper). Novices never
-  // see these fields; the expert view renders them alongside the checksum.
   speed: string;
   accuracy: string;
   ramGuidance: string;
   language: string;
 };
 
-// SHA-256 values come from the Hugging Face LFS pointer metadata fetched from
-// ggerganov/whisper.cpp on 2026-07-14 (not from a mutable release page).
 export const VOICE_MODELS = [
   {
     id: "base.en",
@@ -69,27 +62,14 @@ export const VOICE_MODELS = [
   },
 ] as const satisfies readonly VoiceModel[];
 
-// Cores at/above which the turbo tier and streaming partials are worth
-// suggesting. Higher than small.en's bar — turbo is a 1.6 GB multilingual model
-// and streaming re-decodes the growing buffer, so both want real headroom.
 export const STREAMING_MIN_CORES = 8;
 
-// True when a model is Pro-gated (offered only with `vox.streaming`). Used by
-// the settings UI and the store's model-selection guard so a free session can
-// never land on a Pro model.
 export function isProModel(modelId: VoiceModelId): boolean {
   return MODEL_BY_ID[modelId]?.pro === true;
 }
 
-// Cores at/above this suggest hardware capable of small.en without a
-// noticeably slower transcribe-on-release turnaround. navigator.hardwareConcurrency
-// is the one capability signal available identically in both WKWebView
-// (macOS) and WebView2 (Windows) — deviceMemory is Chromium-only.
 export const CAPABLE_HARDWARE_CORES = 8;
 
-// Pure novice-polish heuristic: suggest the small.en upgrade only when the
-// user is still on base.en, hasn't already installed small.en, and the
-// machine looks capable. Kept pure/testable — no navigator access here.
 export function suggestsSmallEnUpgrade(
   cores: number,
   modelId: VoiceModelId,
@@ -112,25 +92,10 @@ export type VoicePreferences = {
   modelId: VoiceModelId;
   installedModelIds: VoiceModelId[];
   reviewBeforeInsert: boolean;
-  // Added in 1.3.1 so the old review-by-default value can migrate to the new
-  // one-step flow without erasing a future explicit review opt-in.
   reviewBeforeInsertConfigured: boolean;
-  // Expert storage-location override: an absolute directory models download
-  // into and load from. null keeps the default appDataDir()/models root.
-  // Changing it does not move already-downloaded files (see setModelsDir in
-  // store.ts), so it always pairs with clearing installedModelIds.
   modelsDir: string | null;
-  // Expert input-device override: a microphone name from listInputDevices().
-  // null keeps the host default; Rust falls back silently if the named
-  // device has disappeared since it was picked.
   inputDeviceId: string | null;
-  // KödWhisper Pro voice commands (M9f). When false (default) every recognized
-  // command shows the confirm guard before it runs. When true, an expert opts
-  // into skipping the prompt for SAFE (non-submitting) commands only — "send"
-  // is always guarded regardless. Free/unentitled sessions ignore this.
   commandAutoConfirm: boolean;
-  // null keeps KödWhisper's built-in hold-to-talk binding. Overrides must use
-  // Mod so they survive the terminal-focus shortcut gate.
   pushToTalkCombo: string | null;
   pushToTalkCommandCombo: string | null;
 };
@@ -185,8 +150,6 @@ export function normalizeVoicePreferences(value: unknown): VoicePreferences {
   if (pushToTalkCommandCombo && collidesWith(pushToTalkCommandCombo, otherBindingCombos)) {
     pushToTalkCommandCombo = null;
   }
-  // A sibling override replaces its default. On a mutual override collision,
-  // dictation wins and command mode is discarded below.
   if (
     pushToTalkCombo &&
     !pushToTalkCommandCombo &&
@@ -248,10 +211,6 @@ export class VoiceModelManager {
     private vox: Pick<VoxIpc, "downloadModel" | "deleteModel" | "modelPath">,
   ) {}
 
-  // modelsDir is the expert storage-location override (omitted/null = default
-  // appDataDir()/models). Every path/download/delete call takes it explicitly
-  // rather than caching it, since the store is the source of truth and the
-  // override can change between calls.
   async pathFor(modelId: VoiceModelId, modelsDir?: string | null): Promise<string> {
     return this.vox.modelPath(MODEL_BY_ID[modelId].fileName, modelsDir);
   }

@@ -23,9 +23,6 @@ import {
 } from "../shortcuts/bindings";
 import { canonicalKeyForCode, comboSignature, parseCombo } from "../shortcuts/match";
 
-// navigator.hardwareConcurrency is available identically in WKWebView (macOS)
-// and WebView2 (Windows) — the one cross-platform capability signal Tauri's
-// two webview engines share. Read once per render; cores never change at runtime.
 function hardwareCores(): number {
   return typeof navigator !== "undefined" && typeof navigator.hardwareConcurrency === "number"
     ? navigator.hardwareConcurrency
@@ -36,7 +33,6 @@ function truncatedSha(sha256: string): string {
   return `${sha256.slice(0, 12)}…`;
 }
 
-// Stable empty reference so the vocabulary selector doesn't churn re-renders.
 const NO_TERMS: readonly string[] = [];
 
 const MODIFIER_KEYS = new Set(["Meta", "Control", "Alt", "Shift"]);
@@ -58,16 +54,12 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
   const voice = useStore(store, (state) => state.voice);
   const inputDevices = useStore(store, (state) => state.inputDevices);
   const pickFolderCapable = useStore(capabilitiesStore, (state) => canPickFolder(state.capabilities));
-  // KödWhisper Pro gates (M9e). Reads the real offline license store so the
-  // panel shows Pro controls exactly when they're unlocked; free stays lean.
   const cleanupPro = useStore(licenseStore, (s) => s.hasFeature(FEATURES.voxCleanup));
   const vocabularyPro = useStore(licenseStore, (s) => s.hasFeature(FEATURES.voxVocabulary));
   const streamingPro = useStore(licenseStore, (s) => s.hasFeature(FEATURES.voxStreaming));
   const commandsPro = useStore(licenseStore, (s) => s.hasFeature(FEATURES.voxCommands));
   const commandShortcut = labelFor("push-to-talk-command");
-  // Turbo (a Pro model) is only offered when streaming/large models are unlocked.
   const models = VOICE_MODELS.filter((model) => !model.pro || streamingPro);
-  // Per-project vocabulary (Pro): terms live on the projects doc keyed by path.
   const activeProject = useStore(
     appStore,
     (s) => s.projects.find((p) => p.id === s.activeProjectId) ?? null,

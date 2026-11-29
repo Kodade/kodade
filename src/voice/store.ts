@@ -32,30 +32,17 @@ import {
 
 export const VOICE_IDLE_TEARDOWN_MS = 60_000;
 
-// The Pro intelligence context for one capture (M9e): the project's vocabulary
-// (for decode bias + identifier repair) and which agent CLI the focused terminal
-// is running (for the per-provider cleanup preset). Resolved once at press().
 export type VoiceContext = {
   vocabulary: Vocabulary;
   provider: CleanupProvider;
 };
 
-// The app-action surface KödWhisper Pro voice commands (M9f) drive. These map
-// one-to-one onto EXISTING app actions (the same ones behind keyboard shortcuts
-// and the sidebar) — voice never invents a parallel action path, so it inherits
-// every guard those actions already enforce. Injected so the store never
-// imports a live app store. Absent (free path / not wired) = commands disabled.
 export type VoiceCommandActions = {
-  // How many terminals the active project has — bounds "switch to terminal N".
   sessionCount(): number;
   newSession(): void;
-  // Focus the 1-based Nth terminal. Returns false when it doesn't exist, so an
-  // out-of-range command no-ops gracefully instead of mis-firing.
   switchTerminal(index: number): boolean;
   nextTerminal(): void;
   prevTerminal(): void;
-  // Submit the focused terminal (the "send" verb). Goes through the app's PTY
-  // write path — the same channel dictation uses — never a synthesized key.
   submit(): void | Promise<void>;
 };
 
@@ -65,20 +52,10 @@ export type VoiceStoreDeps = {
   resolveTarget(): VoiceTarget | null;
   insert(target: VoiceTarget, text: string): Promise<void>;
   savePreferences(preferences: VoicePreferences): void;
-  // Deep-links to the OS mic-privacy pane for the permission-denied guidance.
   openMicrophonePrivacySettings(): Promise<void>;
-  // Pro gating (M9e). All KödWhisper Pro behavior is fronted by this boolean —
-  // the store never imports a verifier. Defaults to the app-wide license gate;
-  // tests inject their own to exercise free vs Pro without a token.
   hasFeature?(feature: string): boolean;
-  // The project vocabulary + provider for the active capture. Null (the default)
-  // means no bias/cleanup context — the free-tier path.
   resolveContext?(): VoiceContext | null;
-  // Voice-command app actions (M9f, Pro). Absent = commands unavailable (a
-  // command-mode press then just dictates).
   commands?: VoiceCommandActions;
-  // Whether the hardware can keep up with streaming partials. Below this the
-  // feature auto-disables even for Pro. Defaults to a core-count check.
   streamingCapable?(): boolean;
   now?(): number;
   setTimeout?(callback: () => void, ms: number): ReturnType<typeof setTimeout>;
@@ -97,16 +74,10 @@ function defaultStreamingCapable(): boolean {
 export type VoiceStoreState = {
   voice: VoiceState;
   preferences: VoicePreferences;
-  // Expert input-device picker (Settings → Advanced → KödWhisper). Empty
-  // until refreshInputDevices() resolves; enumeration failing leaves it empty
-  // and the host default keeps working regardless.
   inputDevices: string[];
   start(): void;
   press(mode?: VoiceMode): Promise<void>;
-  // Start a command-mode capture (M9f, Pro). Downgrades to dictation when
-  // vox.commands is not entitled or command actions aren't wired.
   pressCommand(): Promise<void>;
-  // Confirm / cancel a pending voice command (the confirm guard).
   confirmCommand(): Promise<void>;
   cancelCommand(): void;
   release(): Promise<void>;
@@ -155,9 +126,6 @@ function friendlyError(message: string, isMac: boolean): string {
   return message || "Voice input stopped unexpectedly.";
 }
 
-// Owns the side effects around the pure reducer: Tauri calls, model download,
-// idle lifetime, and final insertion. Every capture has a generation so a late
-// native completion/event can never mutate a newer capture's state.
 export function createVoiceStore(
   deps: VoiceStoreDeps,
   initialPreferences: VoicePreferences = DEFAULT_VOICE_PREFERENCES,
@@ -176,12 +144,7 @@ export function createVoiceStore(
   let captureGeneration = 0;
   let pendingReleaseGeneration: number | null = null;
   let disposed = false;
-  // The Pro context resolved at press() and reused at stop(), so the vocabulary
-  // and provider that biased the decode are the same ones the cleanup uses.
   let captureContext: VoiceContext | null = null;
-  // Which intent this capture carries (M9f). Set at press(); read at stop() to
-  // decide whether the transcript is parsed as a command or dictated. Only ever
-  // "command" when vox.commands is entitled AND command actions are wired.
   let captureMode: VoiceMode = "dictation";
 
   return createStore<VoiceStoreState>((set, get) => {
@@ -238,8 +201,6 @@ export function createVoiceStore(
       }
     };
 
-    // Calls are issued before yielding, so a subsequent press cannot get a
-    // teardown command from this failed generation after it has started.
     const cancelAndTeardownNative = () => {
       void deps.vox.cancel().catch(() => undefined);
       void deps.vox.teardown().catch(() => undefined);
@@ -286,8 +247,6 @@ export function createVoiceStore(
           offError = off;
         })
         .catch(() => {
-          // Capture-scoped channels are a safety net. A failed subscription
-          // must not stop a capture that has otherwise started successfully.
         });
     };
 
@@ -302,9 +261,6 @@ export function createVoiceStore(
       transition({ type: "model-missing" });
     };
 
-    // Actually run a confirmed/auto-confirmed command against the injected app
-    // actions. Re-checks entitlement at the moment of execution (defense in
-    // depth) and always ends the capture at idle with a short notice.
     const executeCommand = async (generation: number, command: VoiceCommand) => {
       if (!isCurrentCapture(generation)) return;
       const commands = deps.commands;
@@ -345,10 +301,6 @@ export function createVoiceStore(
       clearErrorListener();
     };
 
-    // Route a recognized command through the confirm guard. Aborts run
-    // immediately (they touch no app state); "send" always confirms and can
-    // never auto-fire; other state-changing commands confirm by default and
-    // only skip the prompt when the user has opted into commandAutoConfirm.
     const routeCommand = async (generation: number, command: VoiceCommand) => {
       if (!isCurrentCapture(generation)) return;
       if (isAbortCommand(command)) {
@@ -383,20 +335,12 @@ export function createVoiceStore(
           voice.utteranceId !== utteranceId
         ) {
           await cancelCurrentCapture(generation);
-          // cancelCurrentCapture only sends cancel. A mismatched result means
-          // native state is untrustworthy, so release the engine as well.
           void deps.vox.teardown().catch(() => undefined);
           return;
         }
 
         const raw = result.text.trim();
 
-        // M9f: a command-mode capture (Pro) parses the RAW transcript against
-        // the closed grammar. A recognized command routes to the guarded
-        // executor; anything else — including near-misses — falls straight
-        // through to the dictation path below, so an unrecognized utterance is
-        // never guessed into an action. Double-gated: captureMode is only ever
-        // "command" when entitled, and we re-check the entitlement here.
         if (
           captureMode === "command" &&
           deps.commands &&
@@ -411,10 +355,6 @@ export function createVoiceStore(
           }
         }
 
-        // Free tier: raw trimmed transcript (byte-identical to before). Pro:
-        // run the deterministic cleanup pipeline with the capture's vocabulary
-        // and provider preset. Cleanup can legitimately empty an all-filler
-        // utterance, so re-check for empty afterwards.
         const text = hasFeature(FEATURES.voxCleanup)
           ? cleanTranscript(raw, {
               vocabulary: captureContext?.vocabulary,
@@ -459,17 +399,11 @@ export function createVoiceStore(
       inputDevices: [],
 
       start() {
-        // Error listeners are installed per capture below. A listener created
-        // at app boot cannot distinguish an old vox://error from a new press.
       },
 
       async press(mode: VoiceMode = "dictation") {
         const current = get().voice;
         if (current.phase !== "idle" && current.phase !== "error") return;
-        // Store-level command gating (M9f): command mode requires both the
-        // entitlement and wired command actions. Without either, the press
-        // silently becomes an ordinary dictation — free/non-opted behavior
-        // stays unchanged and no command grammar ever runs.
         const commandMode =
           mode === "command" && !!deps.commands && hasFeature(FEATURES.voxCommands);
         captureMode = commandMode ? "command" : "dictation";
@@ -478,12 +412,6 @@ export function createVoiceStore(
           transition({ type: "model-missing" });
           return;
         }
-        // Defense-in-depth: a Pro model (turbo) can be selected in preferences
-        // without a current entitlement — e.g. a lapsed Pro subscription that
-        // downloaded turbo while active, or a stale/tampered preferences doc.
-        // setModel() already blocks *selecting* an unentitled Pro model, but
-        // press() must independently refuse to *use* one, or a free session
-        // could keep transcribing with the paid model forever.
         if (isProModel(preferences.modelId) && !hasFeature(FEATURES.voxStreaming)) {
           transition({ type: "model-missing" });
           return;
@@ -506,9 +434,6 @@ export function createVoiceStore(
           await deps.vox.init({ modelPath, deviceName: preferences.inputDeviceId });
           if (!isCurrentCapture(generation)) return;
 
-          // Resolve the Pro intelligence context once for this capture. Only
-          // touched when cleanup or vocabulary is entitled — the free path
-          // leaves captureContext null and passes no bias/streaming flags.
           const wantsVocabulary = hasFeature(FEATURES.voxVocabulary);
           const wantsCleanup = hasFeature(FEATURES.voxCleanup);
           captureContext =
@@ -611,12 +536,6 @@ export function createVoiceStore(
 
       async cancelCapture() {
         const phase = get().voice.phase;
-        // A pending command confirm (M9f) must not survive the app losing
-        // focus/visibility — the dispatcher fires this same abandonment path
-        // on window blur and tab-hidden. Without this, a "send" awaiting
-        // confirm would linger indefinitely, and the confirm popover's global
-        // Enter listener would fire it on the next unrelated Enter keypress
-        // anywhere in the app once focus returns.
         if (phase === "command") {
           transition({ type: "command-resolved" });
           clearErrorListener();
@@ -633,9 +552,6 @@ export function createVoiceStore(
       async downloadModel(modelId: VoiceModelId) {
         const phase = get().voice.phase;
         if (phase !== "no-model" && phase !== "idle" && phase !== "error") return;
-        // Turbo is Pro-gated: block the download itself (not just selection),
-        // so a free session can't fetch the ~1.6 GB paid model via a direct
-        // store dispatch that bypasses the UI's entitlement filtering.
         if (isProModel(modelId) && !hasFeature(FEATURES.voxStreaming)) return;
         transition({ type: "download-started" });
         try {
@@ -689,7 +605,6 @@ export function createVoiceStore(
         } catch (error) {
           deletionError ??= error;
         } finally {
-          // A missing file is exactly when metadata needs to be forgotten.
           const current = get().preferences;
           if (current.installedModelIds.includes(modelId)) {
             savePreferences({
@@ -715,8 +630,6 @@ export function createVoiceStore(
           phase === "downloading"
         )
           return;
-        // Pro models (turbo) are only selectable with `vox.streaming` — keep a
-        // free session from ever landing on one, even via a stale preference.
         if (isProModel(modelId) && !hasFeature(FEATURES.voxStreaming)) return;
         if (preferences.modelId === modelId) return;
         savePreferences({ ...preferences, modelId });
@@ -759,8 +672,6 @@ export function createVoiceStore(
           const inputDevices = await deps.vox.listInputDevices();
           set({ inputDevices });
         } catch {
-          // Enumeration failing (unsupported platform, no permission yet)
-          // leaves the picker empty; the host default still works.
         }
       },
 
@@ -789,9 +700,6 @@ export function createVoiceStore(
         )
           return;
         if (preferences.modelsDir === modelsDir) return;
-        // Downloaded models live at the old location; moving them isn't
-        // automatic, so treat them as no-longer-installed rather than have
-        // the app believe a model is present where it no longer is.
         savePreferences({ ...preferences, modelsDir, installedModelIds: [] });
       },
 

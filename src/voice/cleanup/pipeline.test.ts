@@ -4,8 +4,6 @@ import type { Vocabulary } from "../vocabulary/types";
 
 const vocab = (...terms: string[]): Vocabulary => ({ terms });
 
-// Golden corpus: rambling dictation → expected clean prompt. Each row names the
-// behavior it pins so a regression points straight at the rule that broke.
 type Row = {
   name: string;
   raw: string;
@@ -15,7 +13,6 @@ type Row = {
 };
 
 const ROWS: Row[] = [
-  // --- edge cases ---------------------------------------------------------
   { name: "empty string", raw: "", expected: "" },
   { name: "whitespace only", raw: "   \n\t  ", expected: "" },
   {
@@ -24,7 +21,6 @@ const ROWS: Row[] = [
     expected: "",
   },
 
-  // --- filler strip -------------------------------------------------------
   {
     name: "strips leading and mid fillers",
     raw: "um can you basically add a test",
@@ -41,7 +37,6 @@ const ROWS: Row[] = [
     expected: "Run the linter",
   },
 
-  // --- self-correction ----------------------------------------------------
   {
     name: "no wait collapses the correction",
     raw: "run the tests no wait run the build",
@@ -58,7 +53,6 @@ const ROWS: Row[] = [
     expected: "Keep the config. The logs",
   },
 
-  // --- slash commands (provider-aware) ------------------------------------
   {
     name: "expands slash command for claude",
     raw: "slash plan add integration tests",
@@ -72,7 +66,6 @@ const ROWS: Row[] = [
     expected: "Slash plan",
   },
 
-  // --- spoken symbols & punctuation ---------------------------------------
   {
     name: "maps spoken parentheses",
     raw: "wrap open paren value close paren",
@@ -89,7 +82,6 @@ const ROWS: Row[] = [
     expected: "First line\nSecond line",
   },
 
-  // --- identifier / path repair against vocabulary ------------------------
   {
     name: "repairs camelCase, snake_case, and file paths",
     raw: "update the app store and call vox start in projects dot ts",
@@ -121,8 +113,6 @@ const ROWS: Row[] = [
     expected: "Call the app store helper",
   },
 
-  // --- correction cues must not fire across word boundaries ---------------
-  // or against a literal noun phrase that happens to reuse the cue words.
   {
     name: "no wait cue must not span two unrelated words",
     raw: "the piano waits for no one to arrive",
@@ -139,7 +129,6 @@ const ROWS: Row[] = [
     expected: "Keep the config. The logs",
   },
 
-  // --- unicode & code content --------------------------------------------
   {
     name: "preserves unicode content",
     raw: "add a note about café résumé and déjà vu",

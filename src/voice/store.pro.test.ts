@@ -167,10 +167,6 @@ describe("voice store — KodWhisper Pro gating (M9e)", () => {
     expect(vox.starts[0].streaming).toBeFalsy();
   });
 
-  // Turbo (large-v3-turbo) is a Pro model (vox.streaming). setModel() already
-  // refuses to *select* it without entitlement; these pin the two paths that
-  // previously bypassed that gate entirely — downloading it directly, and
-  // actually using an already-installed one.
   describe("turbo model gating can't be bypassed", () => {
     it("refuses to download the turbo model without vox.streaming", async () => {
       const { store, vox } = setup({ features: [] });
@@ -195,9 +191,6 @@ describe("voice store — KodWhisper Pro gating (M9e)", () => {
     });
 
     it("refuses to capture with an already-installed turbo model once entitlement lapses", async () => {
-      // A stale preferences doc: turbo was downloaded and selected while Pro,
-      // then the license lapsed (or the doc was hand-edited). press() must
-      // independently refuse to use it, not just block re-selecting it.
       const { store } = setup({
         features: [],
         modelId: "large-v3-turbo",

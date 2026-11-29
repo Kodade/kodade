@@ -35,7 +35,6 @@ describe("createSshStore", () => {
 
   it("treats a missing config file as an empty (not error) host list", async () => {
     const ssh = new MockSsh();
-    // No entry in ssh.configs for the main path -> readConfig resolves null.
     const store = createSshStore({ ssh });
 
     await store.getState().init();
@@ -126,14 +125,12 @@ describe("createSshStore", () => {
       { alias: "main", hostName: "9.9.9.9" },
       { alias: "good", hostName: "3.3.3.3" },
     ]);
-    // The non-matching fragment was never even read.
     expect(ssh.readQueries).toEqual([undefined, "conf.d/good.conf"]);
   });
 
   it("treats a globbed Include over a missing directory as no hosts, not an error", async () => {
     const ssh = new MockSsh();
     ssh.configs.set(undefined, "Include config.d/*\n\nHost main\n  HostName 9.9.9.9\n");
-    // No "config.d" entry in ssh.dirs -> listDir resolves null.
     const store = createSshStore({ ssh });
 
     await store.getState().init();
@@ -189,8 +186,6 @@ describe("createSshStore detectTarget", () => {
 
   it("moves each provider to ready/failed based on the remote probe", async () => {
     const ssh = new MockSsh();
-    // claude is installed; codex times out (rejected call); the rest default to
-    // exit 127 -> not found.
     ssh.execScript.set("claude", ready);
     ssh.execScript.set("codex", "reject");
     const store = createSshStore({ ssh });
@@ -202,7 +197,6 @@ describe("createSshStore detectTarget", () => {
     expect(d.codex.status).toBe("failed");
     expect(d.grok).toEqual({ status: "failed", reason: "not found" });
     expect(d.opencode).toEqual({ status: "failed", reason: "not found" });
-    // The probe went out as `command -v <bin>`, host passed separately.
     expect(ssh.execCalls.every((c) => c.host === "box")).toBe(true);
     expect(ssh.execCalls.some((c) => c.argv.join(" ").includes("claude"))).toBe(true);
   });
@@ -229,7 +223,6 @@ describe("createSshStore detectTarget", () => {
     const d = store.getState().detections["box; rm -rf /\0/x"];
     expect(d.claude.status).toBe("failed");
     expect(d.claude.status === "failed" && d.claude.reason).toMatch(/invalid host/);
-    // No ssh_exec ever went out for a rejected host.
     expect(ssh.execCalls).toHaveLength(0);
   });
 
@@ -262,15 +255,13 @@ describe("createSshStore detectTarget", () => {
   it("a stale in-flight probe can't clobber a newer run's result", async () => {
     const ssh = new MockSsh();
     ssh.execScript.set("claude", ready);
-    ssh.execLatencyMs = 20; // both runs are in flight together
+    ssh.execLatencyMs = 20;
     const store = createSshStore({ ssh });
 
     const first = store.getState().detectTarget(target);
     const second = store.getState().detectTarget(target);
     await Promise.all([first, second]);
 
-    // Whichever settled, the second run is the current generation; claude ready
-    // stands and nothing is left pending.
     expect(store.getState().detections[key].claude).toEqual({ status: "ready" });
   });
 
@@ -285,7 +276,6 @@ describe("createSshStore detectTarget", () => {
     store.getState().clearDetections(target);
     expect(store.getState().detections[key]).toBeUndefined();
 
-    // A fresh detect after the clear probes and populates again.
     await store.getState().detectTarget(target);
     expect(store.getState().detections[key].claude).toEqual({ status: "ready" });
   });
@@ -293,14 +283,13 @@ describe("createSshStore detectTarget", () => {
   it("clearDetections invalidates an in-flight probe so it can't resurrect the entry", async () => {
     const ssh = new MockSsh();
     ssh.execScript.set("claude", ready);
-    ssh.execLatencyMs = 20; // keep the probe in flight while we clear
+    ssh.execLatencyMs = 20;
     const store = createSshStore({ ssh });
 
     const inFlight = store.getState().detectTarget(target);
     store.getState().clearDetections(target);
     await inFlight;
 
-    // The stale run's results were discarded — the entry stays cleared.
     expect(store.getState().detections[key]).toBeUndefined();
   });
 });

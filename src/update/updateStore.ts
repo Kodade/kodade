@@ -1,13 +1,3 @@
-// In-app updater state (Zustand vanilla, headless-testable). Owns the
-// check -> available -> downloading -> ready-to-restart flow; the actual
-// GitHub Releases fetch, download, and relaunch are injected (see
-// updater.ts for the real Tauri plugin wiring), so this file's logic runs
-// under vitest with no Tauri runtime.
-//
-// #98: a launch-time check is always silent (offline/rate-limited never
-// surfaces anything); a manual "Check for updates…" click also reports
-// "up to date" or an error so the click isn't a no-op.
-
 import { createStore } from "zustand/vanilla";
 
 export type UpdateInfo = {
@@ -24,14 +14,11 @@ export type UpdateStatus =
   | { phase: "ready"; info: UpdateInfo }
   | { phase: "error"; message: string };
 
-// Mirrors @tauri-apps/plugin-updater's DownloadEvent without importing it,
-// so this file has zero Tauri dependency.
 export type DownloadEvent =
   | { event: "Started"; data: { contentLength?: number } }
   | { event: "Progress"; data: { chunkLength: number } }
   | { event: "Finished" };
 
-// The slice of `Update` (from @tauri-apps/plugin-updater) this store needs.
 export type PendingUpdate = {
   version: string;
   body?: string;
@@ -45,7 +32,6 @@ export type UpdateDeps = {
 
 export type UpdateState = {
   status: UpdateStatus;
-  // silent=true (launch check) never surfaces "up to date" or an error.
   checkForUpdate(options?: { silent?: boolean }): Promise<void>;
   install(): Promise<void>;
   restart(): Promise<void>;
@@ -57,8 +43,6 @@ function errorMessage(err: unknown): string {
 }
 
 export function createUpdateStore(deps: UpdateDeps) {
-  // Held outside state: the live `Update` resource isn't state, it's a handle
-  // install() needs. Cleared whenever the flow resets to idle/up-to-date.
   let pending: PendingUpdate | null = null;
 
   return createStore<UpdateState>((set, get) => ({
@@ -67,7 +51,6 @@ export function createUpdateStore(deps: UpdateDeps) {
     async checkForUpdate(options = {}) {
       const silent = options.silent ?? false;
       const phase = get().status.phase;
-      // Keep an installed update ready for restart and avoid overlapping operations.
       if (phase === "checking" || phase === "downloading" || phase === "ready") return;
 
       set({ status: { phase: "checking" } });

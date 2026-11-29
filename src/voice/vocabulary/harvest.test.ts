@@ -12,15 +12,11 @@ describe("harvestVocabulary", () => {
         "src/index.ts",
       ],
     });
-    // camelCase stem + full code file names survive.
     expect(terms).toContain("appStore");
     expect(terms).toContain("appStore.ts");
     expect(terms).toContain("vox_start");
-    // Plain lowercase stems whisper gets right are dropped, but the file name
-    // (dictated as "reducer dot ts") is still biased.
     expect(terms).not.toContain("reducer");
     expect(terms).toContain("reducer.ts");
-    // "index" is a stop stem; only the file name is kept.
     expect(terms).not.toContain("index");
   });
 
@@ -91,7 +87,6 @@ describe("buildInitialPrompt", () => {
     expect(prompt).not.toBeNull();
     expect(prompt!.length).toBeLessThanOrEqual(DEFAULT_PROMPT_MAX_CHARS);
     expect(prompt!.endsWith(".")).toBe(true);
-    // Never truncates mid-term: the last listed term is a whole input term.
     const lastTerm = prompt!.replace(/\.$/, "").split(", ").at(-1);
     expect(terms).toContain(lastTerm);
   });

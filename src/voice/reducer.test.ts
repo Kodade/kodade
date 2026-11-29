@@ -104,7 +104,6 @@ describe("voice reducer", () => {
     });
     expect(withPartial).toMatchObject({ phase: "capturing", partial: "add a focused" });
 
-    // A partial arriving outside capture is ignored (no phase to attach it to).
     expect(reduceVoice(initialVoiceState, { type: "partial", text: "late" })).toEqual(
       initialVoiceState,
     );

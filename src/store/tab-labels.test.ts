@@ -1,5 +1,3 @@
-// Pure tab-label tests (v1.1): basename display + parent-dir disambiguation.
-
 import { describe, expect, it } from "vitest";
 import { REVIEW_TAB_LABEL, tabLabels } from "./tab-labels";
 
@@ -24,11 +22,10 @@ describe("tabLabels", () => {
     ]);
     expect(labels["/repo/a/index.ts"]).toBe("index.ts — a");
     expect(labels["/repo/b/index.ts"]).toBe("index.ts — b");
-    expect(labels["/repo/main.rs"]).toBe("main.rs"); // unique — no suffix
+    expect(labels["/repo/main.rs"]).toBe("main.rs");
   });
 
   it("falls back to the bare basename when there's no parent to show", () => {
-    // A top-level file has no parent directory to disambiguate with.
     const labels = tabLabels(["/a.ts", "/sub/a.ts"]);
     expect(labels["/a.ts"]).toBe("a.ts");
     expect(labels["/sub/a.ts"]).toBe("a.ts — sub");

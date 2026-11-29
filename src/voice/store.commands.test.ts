@@ -91,7 +91,6 @@ describe("voice store — KodWhisper Pro voice commands (M9f)", () => {
     const voice = store.getState().voice;
     expect(voice.phase).toBe("command");
     expect(voice.phase === "command" && voice.label).toBe("New terminal");
-    // Nothing runs until confirmation.
     expect(commands.newSession).not.toHaveBeenCalled();
 
     await store.getState().confirmCommand();
@@ -105,8 +104,6 @@ describe("voice store — KodWhisper Pro voice commands (M9f)", () => {
     await captureCommand(store, now);
     expect(store.getState().voice.phase).toBe("command");
 
-    // A second Mod-Shift-K press must not start a new capture over the
-    // pending confirm — press() only re-arms from "idle"/"error".
     await store.getState().pressCommand();
     expect(store.getState().voice.phase).toBe("command");
     expect(commands.newSession).not.toHaveBeenCalled();
@@ -141,7 +138,6 @@ describe("voice store — KodWhisper Pro voice commands (M9f)", () => {
     await captureCommand(store, now);
     await store.getState().confirmCommand();
     expect(commands.switchTerminal).toHaveBeenCalledWith(9);
-    // Graceful: the store returns to idle with a "no terminal" notice, no throw.
     expect(store.getState().voice).toMatchObject({
       phase: "idle",
       notice: "No terminal 9.",
@@ -156,7 +152,6 @@ describe("voice store — KodWhisper Pro voice commands (M9f)", () => {
       now: () => now.t,
     });
     await captureCommand(store, now);
-    // Auto-confirm never applies to the submitting command.
     expect(store.getState().voice.phase).toBe("command");
     expect(commands.submit).not.toHaveBeenCalled();
 
@@ -172,7 +167,6 @@ describe("voice store — KodWhisper Pro voice commands (M9f)", () => {
       now: () => now.t,
     });
     await captureCommand(store, now);
-    // No confirm prompt — it ran straight through.
     expect(store.getState().voice.phase).toBe("idle");
     expect(commands.nextTerminal).toHaveBeenCalledOnce();
   });
@@ -193,7 +187,6 @@ describe("voice store — KodWhisper Pro voice commands (M9f)", () => {
       now: () => now.t,
     });
     await captureCommand(store, now);
-    // Not a command → normal review-before-insert dictation path.
     expect(store.getState().voice).toMatchObject({
       phase: "review",
       text: "add a test for the parser",
@@ -217,18 +210,16 @@ describe("voice store — KodWhisper Pro voice commands (M9f)", () => {
   it("downgrades command mode to dictation without the vox.commands entitlement", async () => {
     const now = { t: 1000 };
     const { store, commands } = setup({
-      features: [], // no entitlement
+      features: [],
       stopText: "new terminal",
       now: () => now.t,
     });
     await store.getState().pressCommand();
-    // Mode never becomes "command" when unentitled.
     const capturing = store.getState().voice;
     expect(capturing.phase === "capturing" && capturing.mode).toBe("dictation");
 
     now.t += MIN_CAPTURE_MS;
     await store.getState().release();
-    // The words are dictated, not run as a command.
     expect(store.getState().voice).toMatchObject({
       phase: "review",
       text: "new terminal",
@@ -236,23 +227,15 @@ describe("voice store — KodWhisper Pro voice commands (M9f)", () => {
     expect(commands.newSession).not.toHaveBeenCalled();
   });
 
-  // Regression: cancelCapture() is the same handler the shortcut dispatcher
-  // fires on window blur / tab-hidden ("capture abandoned"). Before this fix
-  // it only recognized "capturing"/"transcribing", so a pending confirm (the
-  // "command" phase) survived the app losing focus — it would linger until an
-  // unrelated Enter keypress anywhere in the app confirmed it later, since the
-  // confirm popover's Enter listener is a global window listener.
   it("a pending command confirm is dismissed when the app abandons the capture", async () => {
     const now = { t: 1000 };
     const { store, commands } = setup({ stopText: "send", now: () => now.t });
     await captureCommand(store, now);
     expect(store.getState().voice.phase).toBe("command");
 
-    // Simulate the dispatcher's abandonment path (window blur / tab hidden).
     await store.getState().cancelCapture();
 
     expect(store.getState().voice.phase).toBe("idle");
-    // A later, unrelated Enter press cannot resurrect and run the stale command.
     await store.getState().confirmCommand();
     expect(commands.submit).not.toHaveBeenCalled();
   });
