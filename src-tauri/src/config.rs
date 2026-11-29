@@ -1,12 +1,3 @@
-// Thin config-directory scanner for KödHarness. Like fs.rs, all product logic
-// (what an entry MEANS — skill vs subagent, enabled vs disabled) lives in the
-// TypeScript scan engine; this module only enumerates one directory level, does
-// a one-level recurse into subdirectories (so a skill dir's SKILL.md is
-// visible), and resolves symlinks into a via/target/orphan report per entry.
-//
-// Confinement is applied by the command layer (commands.rs) through configguard
-// BEFORE these run, so `scan_dir` takes an already-authorized canonical path.
-
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -15,10 +6,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::configguard::BACKUP_INFIX;
 
-// One directory entry. camelCase matches the ConfigDirEntry in the TS IPC
-// contract. A healthy symlink carries its canonical `target`; an orphan has no
-// resolved target and sets `orphaned`. `children` is the one-level recurse
-// (populated for directories, None for leaves and for the children themselves).
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigEntry {
@@ -31,9 +18,6 @@ pub struct ConfigEntry {
     pub children: Option<Vec<ConfigEntry>>,
 }
 
-// Result of scanning one location. Tagged `status` to mirror the TS ConfigScan
-// union. `missing` is a normal empty state (the dir isn't there); `unreadable`
-// carries the reason (guard rejection or a read failure).
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum ConfigScan {
@@ -52,9 +36,6 @@ pub enum ConfigScan {
     },
 }
 
-// Resolve one path into (is_dir, is_symlink, target, orphaned). metadata()
-// follows symlinks, so an Err on a symlink means the target is gone (orphaned);
-// symlink_metadata() detects the link itself without following it.
 fn probe(path: &Path) -> (bool, bool, Option<String>, bool) {
     let is_symlink = std::fs::symlink_metadata(path)
         .map(|m| m.file_type().is_symlink())
@@ -68,16 +49,12 @@ fn probe(path: &Path) -> (bool, bool, Option<String>, bool) {
     };
     match std::fs::metadata(path) {
         Ok(meta) => (meta.is_dir(), is_symlink, target, false),
-        // Only a symlink can be "orphaned"; a plain entry that fails to stat is
-        // just treated as a non-dir leaf.
         Err(_) => (false, is_symlink, target, is_symlink),
     }
 }
 
 fn entry_for(path: &Path, name: String, recurse: bool) -> ConfigEntry {
     let (is_dir, is_symlink, target, orphaned) = probe(path);
-    // Recurse one level into a directory so its manifest (SKILL.md) is visible.
-    // The children themselves never recurse, keeping the scan shallow and cheap.
     let children = if is_dir && recurse {
         list_level(path)
     } else {
@@ -94,9 +71,6 @@ fn entry_for(path: &Path, name: String, recurse: bool) -> ConfigEntry {
     }
 }
 
-// List one directory level (name-sorted, case-insensitive) without recursing.
-// Returns None when the directory can't be read (used for a symlinked dir whose
-// target vanished mid-scan — the parent entry still surfaces).
 fn list_level(dir: &Path) -> Option<Vec<ConfigEntry>> {
     let read = std::fs::read_dir(dir).ok()?;
     let mut entries: Vec<ConfigEntry> = read
@@ -113,9 +87,6 @@ fn list_level(dir: &Path) -> Option<Vec<ConfigEntry>> {
     Some(entries)
 }
 
-// Scan one already-authorized config directory: a shallow listing with a
-// one-level recurse into each subdirectory. Errors (permission denied) return
-// Err so the command maps them to ConfigScan::Unreadable.
 pub fn scan_dir(dir: &Path) -> Result<Vec<ConfigEntry>, String> {
     let read = std::fs::read_dir(dir).map_err(|e| format!("read_dir {}: {e}", dir.display()))?;
     let mut entries: Vec<ConfigEntry> = read
@@ -132,15 +103,6 @@ pub fn scan_dir(dir: &Path) -> Result<Vec<ConfigEntry>, String> {
     Ok(entries)
 }
 
-// --- Mutating writes (M10d) ---
-//
-// Every function here takes an ALREADY-AUTHORIZED path (commands.rs runs
-// configguard first). Writes are atomic (temp file + rename, never truncate),
-// reusing fs.rs's exclusive-temp + atomic-replace primitives so a failed write
-// can never corrupt the existing file.
-
-// SHA-256 of `bytes` as lowercase hex — the optimistic-concurrency fingerprint
-// config_write compares against the caller's `expected_hash`.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     let digest = Sha256::digest(bytes);
@@ -163,9 +125,6 @@ pub fn remove_config(target: &Path, expected_hash: &str) -> Result<(), String> {
     std::fs::remove_file(target).map_err(|error| format!("remove config: {error}"))
 }
 
-// Atomically write `bytes` to `target`: a uniquely-named exclusive temp in the
-// target's directory, fsync'd, then renamed over the target. Mirrors
-// fs::write_file's durability, at the byte level so backups are exact copies.
 fn atomic_write_bytes(
     target: &Path,
     bytes: &[u8],
@@ -250,8 +209,6 @@ fn copy_windows_dacl(source: &Path, destination: &Path) -> Result<(), String> {
             std::io::Error::last_os_error()
         ));
     }
-    // SECURITY_DESCRIPTOR requires pointer alignment; a usize buffer provides
-    // that while still reserving the exact byte capacity Windows requested.
     let words = (needed as usize).div_ceil(std::mem::size_of::<usize>());
     let mut descriptor = vec![0usize; words];
     let read = unsafe {
@@ -289,9 +246,6 @@ fn copy_windows_dacl(source: &Path, destination: &Path) -> Result<(), String> {
 fn copy_macos_acl(source: &File, destination: &File) -> Result<(), String> {
     use std::os::fd::AsRawFd;
 
-    // `fcopyfile` can preserve the access-control list without copying data.
-    // Mode bits are applied separately below so every supported platform keeps
-    // at least the same basic permissions.
     let state = unsafe { libc::copyfile_state_alloc() };
     if state.is_null() {
         return Err("allocate file security copy state failed".into());
@@ -315,15 +269,6 @@ fn copy_macos_acl(source: &File, destination: &File) -> Result<(), String> {
     }
 }
 
-// M10g: fail up front with a clear error when `path` exists and is read-only,
-// rather than writing a backup (or reading one for restore) only to discover
-// the actual replace is silently a no-op or — worse — quietly succeeds
-// because a Unix rename doesn't check the TARGET file's own permission bits,
-// only its directory's. Mirrors fs::write_file's identical guard for the
-// general editor path; config.rs needed its own copy since a config write's
-// backup step happens before the final replace and must never run at all if
-// the write is doomed (no orphan backup left behind for a write that was
-// always going to fail).
 fn assert_writable(path: &Path) -> Result<(), String> {
     if let Ok(meta) = std::fs::metadata(path) {
         if meta.permissions().readonly() {
@@ -333,9 +278,6 @@ fn assert_writable(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-// The timestamped backup sibling for `canonical` (e.g.
-// `CLAUDE.md.kodade-bak-2026-07-14T12-30-00-000Z`). Colons are illegal in
-// Windows filenames, so the ISO time uses dashes throughout.
 fn backup_path_for(canonical: &Path, now: SystemTime) -> PathBuf {
     let name = canonical
         .file_name()
@@ -348,12 +290,6 @@ fn backup_path_for(canonical: &Path, now: SystemTime) -> PathBuf {
     }
 }
 
-// Atomic write with optimistic concurrency (M10e/instruction editing consumes
-// this; the skills rename path does NOT). `expected_hash` is the SHA-256 the
-// caller computed from the bytes it last read: a mismatch means the file changed
-// under the editor, so we reject rather than clobber. The prior bytes are backed
-// up to a timestamped sibling first. A brand-new file (first save) passes an
-// empty `expected_hash` and gets no backup. Returns the backup path ("" if new).
 pub fn write_config(
     canonical: &Path,
     contents: &str,
@@ -387,8 +323,6 @@ pub fn write_config(
     Ok(backup)
 }
 
-// Copy `canonical`'s current bytes to a timestamped `.kodade-bak` sibling and
-// return its path — the explicit backup step of the receipt/restore flow.
 pub fn backup_config(canonical: &Path, now: SystemTime) -> Result<String, String> {
     let bytes =
         std::fs::read(canonical).map_err(|e| format!("read {}: {e}", canonical.display()))?;
@@ -397,8 +331,6 @@ pub fn backup_config(canonical: &Path, now: SystemTime) -> Result<String, String
     Ok(backup_path.to_string_lossy().to_string())
 }
 
-// Atomically restore `target` from `backup`'s bytes. Both are pre-authorized
-// (target as a WriteFile, backup as a ReadBackup) by the command layer.
 pub fn restore_config(target: &Path, backup: &Path) -> Result<(), String> {
     if target.exists() {
         assert_writable(target)?;
@@ -407,8 +339,6 @@ pub fn restore_config(target: &Path, backup: &Path) -> Result<(), String> {
         std::fs::read(backup).map_err(|e| format!("read backup {}: {e}", backup.display()))?;
     atomic_write_bytes(target, &bytes, Some(backup))
 }
-
-// --- KödSkills directory resources and reversible mutations (M15) ---
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -813,8 +743,6 @@ pub fn install_dir(
         None => {}
     }
     let stage = write_staged_dir(target, files, now)?;
-    // Staging can take long enough for another process to change the target.
-    // Recheck immediately before the rename that performs the mutation.
     let current_check = match expected {
         Some(hashes) => require_snapshot(target, hashes),
         None if std::fs::symlink_metadata(target).is_ok() => {
@@ -859,9 +787,6 @@ pub fn remove_dir(
 ) -> Result<String, String> {
     require_snapshot(target, expected)?;
     if !keep_backup {
-        // Move first, then recheck the moved tree before deleting it. This keeps
-        // a racing writer from turning an exact install rollback into a broader
-        // delete at the public target path.
         let displaced = unique_sibling(target, ".kodade-discard-", now)?;
         std::fs::rename(target, &displaced)
             .map_err(|error| format!("move installed skill {}: {error}", target.display()))?;
@@ -972,8 +897,6 @@ pub fn read_kodskills_pack(root: &Path) -> Result<KodSkillsPackBundle, String> {
     Ok(KodSkillsPackBundle { manifest, files })
 }
 
-// Filesystem-safe UTC ISO stamp (`YYYY-MM-DDTHH-MM-SS-mmmZ`) from a SystemTime.
-// Dependency-free: converts the Unix epoch to a civil date directly.
 pub fn iso_timestamp(now: SystemTime) -> String {
     let dur = now
         .duration_since(std::time::UNIX_EPOCH)
@@ -989,18 +912,16 @@ pub fn iso_timestamp(now: SystemTime) -> String {
     format!("{year:04}-{month:02}-{day:02}T{hour:02}-{minute:02}-{second:02}-{millis:03}Z")
 }
 
-// Howard Hinnant's civil-from-days: a count of days since the Unix epoch to a
-// (year, month, day) in the proleptic Gregorian calendar. Exact, no leap tables.
 fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = (z - era * 146_097) as u64; // [0, 146096]
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365; // [0, 399]
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
     let year = yoe as i64 + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); // [0, 365]
-    let mp = (5 * doy + 2) / 153; // [0, 11]
-    let day = (doy - (153 * mp + 2) / 5 + 1) as u32; // [1, 31]
-    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32; // [1, 12]
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
     (if month <= 2 { year + 1 } else { year }, month, day)
 }
 
@@ -1018,7 +939,6 @@ mod tests {
 
     #[test]
     fn sha256_matches_known_vector() {
-        // SHA-256("abc") — the canonical test vector.
         assert_eq!(
             sha256_hex(b"abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -1089,8 +1009,6 @@ mod tests {
 
     #[test]
     fn iso_timestamp_formats_a_known_epoch() {
-        // 2026-07-14T00:00:00Z is 1_784_000... let's use a fixed known instant:
-        // 1_700_000_000 = 2023-11-14T22:13:20Z.
         let t = std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
         assert_eq!(iso_timestamp(t), "2023-11-14T22-13-20-000Z");
     }
@@ -1211,7 +1129,6 @@ mod tests {
         let err = write_config(&target, "new", "deadbeef", SystemTime::now())
             .expect_err("a wrong expected hash must be rejected");
         assert!(err.contains("changed on disk"), "got: {err}");
-        // The file is untouched on rejection.
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "current bytes");
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -1292,19 +1209,11 @@ mod tests {
         let target = dir.join(".mcp.json");
         std::fs::write(&target, "{\"a\":1}").unwrap();
         let backup = backup_config(&target, SystemTime::now()).unwrap();
-        // Mutate, then restore from the backup.
         std::fs::write(&target, "{\"a\":2}").unwrap();
         restore_config(&target, Path::new(&backup)).unwrap();
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "{\"a\":1}");
         let _ = std::fs::remove_dir_all(dir);
     }
-
-    // --- M10g: permission-denied / read-only recovery ---
-    //
-    // POSIX permission bits and Windows file attributes / ACLs use separate
-    // platform-native fixtures. Both pin config.rs's write/backup/restore
-    // ordering: a doomed mutation leaves the target untouched and creates no
-    // orphan backup or temp file.
 
     #[cfg(unix)]
     #[test]
@@ -1320,8 +1229,6 @@ mod tests {
             .expect_err("a read-only target must be refused, not silently replaced");
         assert!(err.contains("read-only"), "got: {err}");
 
-        // No partial state: the target is untouched, and no backup was ever
-        // created (the check runs before the backup step).
         std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o644)).unwrap();
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "protected bytes");
         let backups: Vec<_> = std::fs::read_dir(&dir)
@@ -1337,10 +1244,6 @@ mod tests {
     #[test]
     fn write_config_surfaces_a_clean_error_when_the_directory_is_read_only() {
         use std::os::unix::fs::PermissionsExt;
-        // A writable target file inside a directory that has lost write
-        // permission (a common "read-only filesystem"/locked-folder QA
-        // scenario) — the temp-file creation itself must fail cleanly, and
-        // the original file must be provably untouched afterward.
         let dir = temp_dir("write-readonly-dir");
         let target = dir.join("CLAUDE.md");
         std::fs::write(&target, "original bytes").unwrap();
@@ -1348,9 +1251,6 @@ mod tests {
 
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
         let result = write_config(&target, "new bytes", &hash, SystemTime::now());
-        // Restore dir permissions BEFORE any assertion/cleanup that needs to
-        // touch the dir, so a failing assertion never leaves a locked temp
-        // dir behind.
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
 
         let err = result.expect_err("a read-only directory must surface a clean error");
@@ -1583,14 +1483,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn write_config_succeeds_when_only_the_file_is_read_only_is_no_longer_true() {
-        // Documents the INTENTIONAL change from the raw-rename default: a
-        // writable directory alone used to be enough for a config write to
-        // silently succeed over a read-only file (Unix rename doesn't check
-        // the target's own mode bits). M10g makes read-only mean something —
-        // see write_config_refuses_a_read_only_target_with_no_partial_state.
-        // This test just pins the underlying OS fact the guard exists to
-        // override, so a future refactor can't accidentally reintroduce the
-        // silent-bypass behavior without this test explaining why not to.
         use std::os::unix::fs::PermissionsExt;
         let dir = temp_dir("raw-rename-over-readonly-fact");
         let target = dir.join("raw.txt");
@@ -1605,11 +1497,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    // Windows' read-only file attribute is visible through
-    // Permissions::readonly(), while directory write denial is a DACL concern
-    // (a directory's read-only attribute does not prevent file creation).
-    // Use icacls directly on Windows CI so these tests exercise the real NTFS
-    // behavior instead of approximating it with Unix mode bits.
     #[cfg(windows)]
     struct WindowsReadOnlyFile {
         path: PathBuf,
@@ -1626,8 +1513,6 @@ mod tests {
             }
         }
 
-        // Clearing the Windows read-only attribute is the exact inverse of
-        // `new`; Clippy's Unix world-writable warning does not apply here.
         #[allow(clippy::permissions_set_readonly_false)]
         fn restore(&mut self) {
             let mut permissions = std::fs::metadata(&self.path).unwrap().permissions();
@@ -1638,8 +1523,6 @@ mod tests {
 
     #[cfg(windows)]
     impl Drop for WindowsReadOnlyFile {
-        // Best-effort Windows fixture cleanup. This code is never compiled on
-        // Unix, where clearing readonly could broaden mode bits.
         #[allow(clippy::permissions_set_readonly_false)]
         fn drop(&mut self) {
             if let Ok(metadata) = std::fs::metadata(&self.path) {

@@ -1,7 +1,3 @@
-// Build and stage KödLocal's native helpers before Tauri bundles resources.
-// Tauri copies `src-tauri/binaries/` to `kodade-local/bin/`; commands.rs resolves
-// that stable resource path in a packaged app while retaining dev fallbacks.
-
 import {
   chmodSync,
   copyFileSync,
@@ -82,8 +78,6 @@ execFileSync(
 if (process.platform === "win32") {
   console.log(`built Windows KödLocal ${windowsModeldVariant} variant`);
 }
-// The tool host and MCP adapter need neither native engine, so keep both off
-// their build graph as well.
 execFileSync(
   "cargo",
   [
@@ -97,9 +91,6 @@ execFileSync(
   ],
   { cwd: srcTauri, stdio: "inherit" },
 );
-// The development/QA package keeps the archived KödBrowser MCP subcommand
-// (#62); the public staging script builds this binary without the feature, so
-// a public kodade-mcp serves KödMem alone.
 execFileSync(
   "cargo",
   [
@@ -126,9 +117,6 @@ for (const binaryName of binaryNames) {
   if (!existsSync(stagedBinary)) {
     throw new Error(`failed to stage ${stagedBinary}`);
   }
-  // Tauri signs the app bundle later, but these helpers are copied as resources.
-  // Sign them before bundling so a release build retains their hardened-runtime
-  // signatures instead of leaving nested executable code for notarization to reject.
   if (process.platform === "darwin" && signingIdentity) {
     execFileSync(
       "codesign",

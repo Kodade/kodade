@@ -12,12 +12,6 @@ pub const EDITOR_BROWSER_ID: &str = "editor-browser";
 const MAX_AGENT_SCRIPT_BYTES: usize = 64 * 1024;
 const MAX_AGENT_RESULT_BYTES: usize = 512 * 1024;
 
-// Tauri's command bridge is never registered on a browser child. The guard also
-// makes that absence explicit to remote documents before their own scripts run.
-// On macOS creation removes Wry's inert `window.ipc` shim first. WebView2 does
-// not expose Wry's script registration id, so its shim remains on Windows.
-// Windows disables WebView2 messaging before the first remote load, so the shim
-// cannot cross the page/native boundary even when JavaScript sees a normal return.
 const IPC_GUARD_SCRIPT: &str = r#"
 Object.defineProperty(window, "__TAURI_INTERNALS__", {
   value: undefined,
@@ -108,8 +102,6 @@ mod platform {
     use super::{browser_download_allowed, http_url, BrowserBounds, IPC_GUARD_SCRIPT};
 
     thread_local! {
-        // Wry WebViews are main-thread objects. Keeping the registry thread-local
-        // makes that invariant structural and avoids unsafe Send wrappers.
         static BROWSERS: RefCell<HashMap<String, WebView>> = RefCell::new(HashMap::new());
     }
 
@@ -149,8 +141,6 @@ mod platform {
             MainThreadMarker::new().ok_or_else(|| "browser is not on main thread".to_owned())?;
         let manager = view.manager();
         unsafe {
-            // Wry's own script is non-configurable once it runs, so remove it
-            // before loading any URL and replace it with our immutable guard.
             manager.removeAllUserScripts();
             let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly(
                 WKUserScript::alloc(mtm),
@@ -217,10 +207,6 @@ mod platform {
     fn install_windows_policy(view: &WebView) -> Result<(), String> {
         let mut token = 0;
         let webview = view.webview();
-        // Wry registers an inert WebMessageReceived callback even without an
-        // IPC closure. Disable the WebView2 facility itself so arbitrary remote
-        // pages cannot send any page-to-native messages through
-        // window.chrome.webview or Wry's non-configurable window.ipc shim.
         let settings = unsafe { webview.Settings() }.map_err(|error| error.to_string())?;
         unsafe { settings.SetIsWebMessageEnabled(false) }.map_err(|error| error.to_string())?;
         unsafe {
@@ -302,8 +288,6 @@ mod platform {
             }
 
             let view = build_child(&window, bounds, on_navigated)?;
-            // Loading only after platform isolation setup guarantees no remote
-            // page can observe Tauri internals during its earliest page script.
             view.load_url(&url).map_err(|error| error.to_string())?;
             BROWSERS.with(|registry| registry.borrow_mut().insert(id, view));
             Ok(())
@@ -352,8 +336,6 @@ mod platform {
 
     #[cfg(target_os = "macos")]
     pub fn back(view: &WebView) -> Result<(), String> {
-        // Wry does not expose history at its cross-platform layer; this is the
-        // native WKWebView history API and does not evaluate page script.
         unsafe {
             let _ = view.webview().goBack();
         }
@@ -362,8 +344,6 @@ mod platform {
 
     #[cfg(target_os = "windows")]
     pub fn back(view: &WebView) -> Result<(), String> {
-        // Use WebView2 history directly; browser commands never evaluate code
-        // inside the remote page.
         unsafe { view.webview().GoBack() }.map_err(|error| error.to_string())
     }
 

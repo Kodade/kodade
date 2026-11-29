@@ -1,6 +1,3 @@
-// `kodade-modeld` — the shared KödLocal inference daemon entry point. Thin by
-// design: CLI parsing and server/engine logic live in src/modeld/.
-
 use kodade_lib::modeld::{self, cli};
 
 #[tokio::main]

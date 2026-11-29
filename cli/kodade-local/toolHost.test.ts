@@ -143,7 +143,6 @@ setInterval(() => undefined, 1_000);
           try {
             process.kill(hostPid, "SIGKILL");
           } catch {
-            // Already exited as required.
           }
         }
       }

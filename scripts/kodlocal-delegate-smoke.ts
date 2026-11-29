@@ -66,7 +66,6 @@ async function waitForDaemon(
       const response = await fetch("http://127.0.0.1:4470/kod/health");
       if (response.ok) return;
     } catch {
-      // The daemon binds only after the startup model has loaded.
     }
     await new Promise((resolveWait) => setTimeout(resolveWait, 250));
   }

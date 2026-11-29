@@ -289,7 +289,6 @@ function memoryContent(result: unknown, id: string): string {
   return `${title}\n${body}`.trim();
 }
 
-/** Resolve refs without direct filesystem or database access. Native hosts enforce scope. */
 export async function resolveDelegateContextRefs(
   refs: readonly string[],
   deps: {
@@ -384,8 +383,6 @@ export async function runDelegateLoop(
       autoApproveWrite: input.writeExecutionEnabled,
       suggestWrites: selected.has("write_file") && !input.writeExecutionEnabled,
     },
-    // Delegate mode is headless. Any tool that still reaches the confirmation
-    // seam fails closed; writes use suggestWrites unless both gates were met.
     confirm: async () => false,
     onToolOutcome: (tool, args, outcome) => {
       if (outcome.status !== "suggested") return;
@@ -452,7 +449,6 @@ function withMemoryWarning(
   };
 }
 
-/** Build the real MCP runner around the existing M14e loop and M14f client. */
 export function createDelegateRunner(
   runtime: DelegateServerRuntime,
 ): DelegateRunner {
@@ -655,7 +651,6 @@ async function handleMcpRequest(
   return rpcError(id ?? null, -32601, `method not found: ${method}`);
 }
 
-/** Minimal newline-delimited MCP stdio server. Stdout carries JSON-RPC only. */
 export async function serveDelegateMcp(options: {
   input: Readable;
   output: Writable;

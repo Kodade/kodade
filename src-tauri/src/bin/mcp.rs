@@ -3,9 +3,6 @@ use kodade_lib::mcp::{self, Cli};
 #[tokio::main]
 async fn main() {
     let mut args = std::env::args().skip(1).collect::<Vec<_>>();
-    // The embedded browser is archived (#62): only a development build serves
-    // the KödBrowser tools. A public kodade-mcp serves KödMem alone and says
-    // so instead of pretending the subcommand exists.
     if args.first().map(String::as_str) == Some("browser") {
         if args.len() != 1 {
             eprintln!("kodade-mcp: browser does not accept additional arguments");

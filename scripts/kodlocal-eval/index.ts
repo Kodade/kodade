@@ -145,7 +145,6 @@ async function startDaemon(modelPath: string, backend: OpenAIHttpBackend): Promi
       const models = await backend.listModels();
       if (models.length > 0 && models[0].loaded) return { process: child, log: () => log };
     } catch {
-      // Loading happens before bind; connection failures are expected here.
     }
     await delay(500);
   }

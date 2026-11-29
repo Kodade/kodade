@@ -65,13 +65,8 @@ jobs:
       - name: Check formatting
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
       - name: Test public native profile
-        # Cargo-only tests need Tauri metadata, not a staged frontend or bundle
-        # payload. Point at the checked-in root page and disable resources for
-        # this compile; the frontend job verifies the real public build config.
         env:
           TAURI_CONFIG: '{"build":{"frontendDist":".."},"bundle":{"resources":[]}}'
-        # Recovery tests spawn their own concurrent processes; serialize the
-        # outer harness so unrelated database tests cannot interfere.
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --all-targets -- --test-threads=1
 
   dco:

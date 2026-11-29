@@ -1,8 +1,5 @@
 name: Windows verification
 
-# Windows is still a development/QA platform rather than a supported public
-# release. Keep the expensive packaging proof manual until its physical QA and
-# signing gates close.
 on:
   workflow_dispatch:
 
@@ -17,9 +14,6 @@ jobs:
   verify:
     name: Windows 2025 / MSVC
     runs-on: windows-2025
-    # 90 (was 60): the voice and KödLocal matrices compile separate ggml
-    # engines, then the NSIS release build compiles whisper.cpp again outside
-    # the short test target dir. A cold Windows runner needs just over an hour.
     timeout-minutes: 90
     env:
       CARGO_TERM_COLOR: always
@@ -74,8 +68,6 @@ jobs:
         run: pnpm build
 
       - name: Build KödLocal CLI resource
-        # Tauri's build script validates every configured resource even during
-        # cargo check/clippy, so the bundled CLI must exist before Rust gates.
         run: pnpm build:cli
 
       - name: Check Rust formatting
@@ -96,16 +88,6 @@ jobs:
           cargo check --locked --manifest-path src-tauri/Cargo.toml --no-default-features --features modeld --all-targets
 
       - name: Test Rust and ConPTY lifecycle
-        # Cap the PATH bloat that broke child command resolution once whisper-rs
-        # linked in (issue #91): cargo prepends every native link-search dir to
-        # PATH for test binaries on Windows, and whisper-rs-sys emits one per
-        # cmake build-tree directory. A short CARGO_TARGET_DIR shrinks each
-        # injected entry, and Ninja flattens the cmake tree so fewer dirs are
-        # emitted, keeping PATH under cmd.exe's ~8 KiB per-variable limit.
-        # Scoped to this step only: the later NSIS/checksum steps read the
-        # default src-tauri/target paths, so this must not be job-wide. Trade-off
-        # is this step rebuilds native deps instead of sharing the rust-cache
-        # target dir.
         env:
           CARGO_TARGET_DIR: C:\ct
           CMAKE_GENERATOR: Ninja
@@ -116,10 +98,6 @@ jobs:
 
       - name: Test native browser-child policy lifecycle
         id: native-tests
-        # Share the ConPTY step's C:\ct build tree: with the default target dir
-        # this step recompiles the whisper.cpp/ggml native deps from scratch
-        # (the rust-cache snapshot predates them) and times out at 5 minutes
-        # before its one test can run.
         env:
           CARGO_TARGET_DIR: C:\ct
           CMAKE_GENERATOR: Ninja

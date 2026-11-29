@@ -1,13 +1,3 @@
-// KödPR's read-only `git` surface. Mirrors github.rs's discipline exactly: the
-// binary is resolved once through the login shell, the argv is validated against
-// a fixed allowlist of read-only command shapes here in Rust, and the shared
-// runner prepends fixed hermetic config and execs it directly (no shell) from
-// the project root with a 10s timeout and a 1 MiB output cap. KödPR NEVER writes
-// to the repository — there is no
-// add/commit/checkout/merge/push shape, and no shape can execute arbitrary code
-// (`-c`, `--exec-path`, `--upload-pack`, alias hooks are all rejected). Rust
-// never parses git output; TypeScript (M12b) does all the interpretation.
-
 use serde::Serialize;
 use std::path::Path;
 use std::sync::OnceLock;
@@ -17,11 +7,7 @@ use crate::exec::{run_exec, run_exec_allowing_exit_code, ExecEnvironment, ProcOu
 use crate::shell::ShellEnvironment;
 
 const GIT_TIMEOUT: Duration = Duration::from_secs(10);
-// The commit line format for `log`: hash, subject, author name, author date,
-// each field NUL-separated so TypeScript splits it faithfully.
 const LOG_FORMAT: &str = "--format=%H%x00%s%x00%an%x00%aI";
-// The longest ref/path we will hand to git. Well past any real branch name, but
-// a hard ceiling so a pathological argument can't balloon the command line.
 const MAX_ARG_LEN: usize = 256;
 static GIT_BINARY: OnceLock<Result<std::path::PathBuf, String>> = OnceLock::new();
 const HERMETIC_CONFIG: &[&str] = &[
@@ -76,10 +62,6 @@ fn validate_args(args: &[String]) -> Result<(), String> {
     }
 }
 
-// Working-tree/branch diffs. `--numstat -z` reports churn (optionally for a
-// `<base>...HEAD` branch range); `--no-color -- <path>` reads one file's diff
-// (optionally for the same range). No other flags, and the path is a single
-// validated relative path.
 fn validate_diff(rest: &[String]) -> Result<(), String> {
     match rest {
         [a, b] if a == "--numstat" && b == "-z" => Ok(()),
@@ -101,7 +83,6 @@ fn validate_diff(rest: &[String]) -> Result<(), String> {
     }
 }
 
-// Recent commits, optionally over a `<base>..HEAD` range. Fixed count and format.
 fn validate_log(rest: &[String]) -> Result<(), String> {
     match rest {
         [count, format] if count == "--max-count=50" && format == LOG_FORMAT => Ok(()),
@@ -112,7 +93,6 @@ fn validate_log(rest: &[String]) -> Result<(), String> {
     }
 }
 
-// A `<base>...HEAD` diff range: a validated base ref plus the literal `...HEAD`.
 fn validate_diff_range(range: &str) -> Result<(), String> {
     if range == "HEAD" {
         return Ok(());
@@ -123,7 +103,6 @@ fn validate_diff_range(range: &str) -> Result<(), String> {
     validate_ref(base)
 }
 
-// A `<base>..HEAD` log range: a validated base ref plus the literal `..HEAD`.
 fn validate_log_range(range: &str) -> Result<(), String> {
     let base = range
         .strip_suffix("..HEAD")
@@ -131,9 +110,6 @@ fn validate_log_range(range: &str) -> Result<(), String> {
     validate_ref(base)
 }
 
-// A ref name we will pass to git as a bare argument. It is never routed through
-// a shell, but the constraints keep it from acting as a flag (`-`), a range
-// (`..`), an option-injection, or an unbounded/control-laden string.
 fn validate_ref(reference: &str) -> Result<(), String> {
     if reference.is_empty() {
         return Err("git ref must not be empty".to_string());
@@ -153,8 +129,6 @@ fn validate_ref(reference: &str) -> Result<(), String> {
     Ok(())
 }
 
-// A single relative path inside the project. Rejects flags, absolute paths, and
-// any `..` traversal component so a diff can never read outside the repo root.
 fn validate_path(path: &str) -> Result<(), String> {
     if path.is_empty() {
         return Err("git path must not be empty".to_string());
@@ -165,22 +139,18 @@ fn validate_path(path: &str) -> Result<(), String> {
     if path.starts_with('-') {
         return Err(format!("git path must not start with '-': {path}"));
     }
-    // A leading ':' is git pathspec magic (e.g. ":(exclude)", ":/") — reject so
-    // a path arg can never widen/narrow the diff beyond the literal file.
     if path.starts_with(':') {
         return Err(format!("git path must not start with ':': {path}"));
     }
     if path.starts_with('/') || path.starts_with('\\') {
         return Err(format!("git path must be relative: {path}"));
     }
-    // Reject a Windows drive-absolute path (e.g. C:\...), which is not relative.
     if path.as_bytes().get(1) == Some(&b':') {
         return Err(format!("git path must be relative: {path}"));
     }
     if path.chars().any(|c| c.is_control()) {
         return Err(format!("git path has an invalid character: {path}"));
     }
-    // Any `..` component escapes the repo; check per-component on both separators.
     let traverses = path.split(['/', '\\']).any(|component| component == "..");
     if traverses {
         return Err(format!("git path must not traverse with '..': {path}"));
@@ -188,7 +158,6 @@ fn validate_path(path: &str) -> Result<(), String> {
     Ok(())
 }
 
-// rest matches the fixed token list exactly, in order, with no extras.
 fn exact(rest: &[String], expected: &[&str]) -> Result<(), String> {
     if rest.len() == expected.len() && rest.iter().zip(expected).all(|(a, b)| a == b) {
         Ok(())
@@ -227,9 +196,6 @@ pub fn run_git(
         })
         .as_ref()
         .map_err(Clone::clone)?;
-    // git was resolved once through the login-shell PATH and the argv already
-    // crossed the allowlist above, so the shared runner execs it directly with
-    // no shell in between.
     let no_index = matches!(args.as_slice(), [subcommand, flag, ..] if subcommand == "diff" && flag == "--no-index");
     let args = hardened_args(&args);
     let out = if no_index {
@@ -310,7 +276,6 @@ mod tests {
     #[test]
     fn rejects_writes_injection_and_traversal() {
         for args in [
-            // Write / mutating commands are absent from the allowlist entirely.
             vec!["push"],
             vec!["commit", "-m", "x"],
             vec!["add", "-A"],
@@ -318,29 +283,22 @@ mod tests {
             vec!["merge", "main"],
             vec!["reset", "--hard"],
             vec!["clean", "-fd"],
-            // Code-execution / option-injection vectors.
             vec!["-c", "core.pager=sh -c whoami", "status"],
             vec!["diff", "--no-color", "--ext-diff", "--", "x"],
             vec!["diff", "--no-index", "--no-color", "--", "/tmp/other", "x"],
             vec!["log", "--max-count=50", LOG_FORMAT, "--upload-pack=sh"],
-            // rev-parse with a ref that could act as a flag.
             vec!["rev-parse", "--verify", "-main"],
             vec!["merge-base", "--all", "HEAD"],
-            // A `..` slipped into a plain ref (not a range position).
             vec!["rev-parse", "--verify", "a..b"],
-            // Path traversal and absolute paths must be refused.
             vec!["diff", "--no-color", "--", "../secret"],
             vec!["diff", "--no-color", "--", "a/../../etc/passwd"],
             vec!["diff", "--no-color", "--", "/etc/passwd"],
             vec!["diff", "--no-color", "--", "-oops"],
-            // Leading ':' is git pathspec magic — reject it too.
             vec!["diff", "--no-color", "--", ":(exclude)src"],
             vec!["diff", "--no-color", "--", ":/x"],
-            // Malformed ranges.
             vec!["diff", "--numstat", "-z", "main..HEAD"],
             vec!["diff", "--numstat", "-z", "mainHEAD"],
             vec!["log", "--max-count=50", LOG_FORMAT, "mainHEAD"],
-            // Right family, wrong shape.
             vec!["status", "--porcelain=v2"],
             vec!["status", "-z", "--porcelain=v2"],
             vec!["branch", "--list"],
