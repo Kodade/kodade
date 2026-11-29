@@ -20,8 +20,6 @@ function shingleText(value: string): string {
   return secretScanText(value).replace(/\s+/g, " ").trim();
 }
 
-// FNV-1a is sufficient here: a collision only replaces a draft with the safe
-// generic checkpoint. It also avoids retaining raw file-derived shingles.
 function shingleHash(value: string): number {
   let hash = 0x811c9dc5;
   for (let index = 0; index < value.length; index += 1) {
@@ -36,7 +34,6 @@ export function containsLikelySecret(value: string): boolean {
   return SECRET_PATTERNS.some((pattern) => pattern.test(normalized));
 }
 
-/** Bounded session guard for model-authored durable checkpoint payloads. */
 export class CheckpointContentGuard {
   private readonly toolShingleHashes = new Set<number>();
   private readonly insertionOrder: number[] = [];

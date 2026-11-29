@@ -1,8 +1,3 @@
-// License store tests. Drives the store with the REAL verifier + dev-signed
-// fixtures and injected in-memory persistence + a controllable clock, so the
-// activation lifecycle (activate/refresh/deactivate/hydrate + graceful expiry)
-// is verified end-to-end without touching localStorage or the system clock.
-
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createLicenseStore } from "./licenseStore";
 import { verifyLicense } from "./verify";
@@ -23,7 +18,6 @@ function proToken(overrides: Partial<LicenseToken> = {}): string {
   });
 }
 
-// A store wired to in-memory persistence and a mutable clock the test controls.
 function makeStore(initial: string | null = null) {
   let stored = initial;
   let clock = NOW;
@@ -79,7 +73,7 @@ describe("licenseStore", () => {
 
     expect(result.status).toBe("invalid-signature");
     expect(store.getState().status).toBe("invalid-signature");
-    expect(store.getState().message).toBeTruthy(); // clear reason for the user
+    expect(store.getState().message).toBeTruthy();
     expect(store.getState().entitlements.tier).toBe("free");
     expect(save).not.toHaveBeenCalled();
     expect(mirror).toHaveBeenLastCalledWith(null);
@@ -92,10 +86,10 @@ describe("licenseStore", () => {
 
     expect(result.status).toBe("expired");
     expect(store.getState().status).toBe("expired");
-    expect(store.getState().entitlements.tier).toBe("free"); // features off
-    expect(store.getState().token).toMatchObject({ tier: "pro" }); // still shown
-    expect(save).toHaveBeenCalledWith(token); // persisted for graceful re-check
-    expect(mirror).toHaveBeenLastCalledWith(null); // never shared with headless CLI
+    expect(store.getState().entitlements.tier).toBe("free");
+    expect(store.getState().token).toMatchObject({ tier: "pro" });
+    expect(save).toHaveBeenCalledWith(token);
+    expect(mirror).toHaveBeenLastCalledWith(null);
   });
 
   it("refresh() degrades a license gracefully when it crosses its expiry", () => {
@@ -103,7 +97,6 @@ describe("licenseStore", () => {
     store.getState().activate(proToken({ expiry: new Date(NOW + DAY).toISOString() }));
     expect(store.getState().hasFeature("vox.cleanup")).toBe(true);
 
-    // Jump past the expiry and re-evaluate.
     setClock(NOW + 2 * DAY);
     store.getState().refresh();
 
@@ -140,9 +133,6 @@ describe("licenseStore", () => {
   });
 });
 
-// Re-verify the free-tier byte-identity promise at the selector boundary: no
-// combination of inputs to the store yields tier symbols the free path lacks —
-// the store only ever exposes entitlements, never a raw tier flag to Rust.
 describe("licenseStore isolation", () => {
   it("exposes only entitlements + display state (no IPC surface)", () => {
     const { store } = makeStore();

@@ -1,7 +1,3 @@
-// KödWork's output-ledger seam (#44). The store owns review policy; the real
-// implementation owns run-scoped filesystem observation, git diff loading,
-// and reversible non-git snapshots.
-
 import type { RiskBucket } from "../review/model";
 import type { FileDiff, NumstatEntry, ReviewComment } from "../review/model";
 import type { GitIpc, KodworkIpc } from "../ipc/contract";
@@ -10,11 +6,6 @@ import { compileFixPrompt } from "../review/prompt";
 import { rankFiles } from "../review/rank";
 import type { KodworkTask } from "./model";
 
-// Directory segments that are never reviewable: VCS internals and
-// dependency/build-cache output the agent only touches as a side effect of
-// reading or running the repo (git's own lockfile, vitest temp configs, …).
-// Conservative and hardcoded on purpose — no config surface for a
-// small-team internal tool (#101).
 const IGNORED_PATH_SEGMENTS = new Set([
   ".git",
   "node_modules",
@@ -23,8 +14,6 @@ const IGNORED_PATH_SEGMENTS = new Set([
   "target",
 ]);
 
-// True when a relative path falls under an ignored directory or is a known
-// junk file (.DS_Store), so it should never reach ranking/bucketing/review.
 function isIgnoredReviewPath(relativePath: string): boolean {
   const segments = relativePath.split("/");
   if (segments.some((segment) => IGNORED_PATH_SEGMENTS.has(segment))) return true;
@@ -133,7 +122,6 @@ export function createKodworkLedger({
               );
           }
         } catch {
-          // The byte ledger remains authoritative when status is unavailable.
         }
       }
       const rankInput: NumstatEntry[] = nativeFiles.map((file) => ({
@@ -157,7 +145,6 @@ export function createKodworkLedger({
           humanTouched: false,
           before: file.before,
           after: file.after,
-          // Deletion is never demoted or hidden, whatever the access level.
           bucket: file.change === "deleted" ? "risky" : (rank?.bucket ?? "routine"),
           reasons:
             file.change === "deleted"
@@ -179,7 +166,6 @@ export function createKodworkLedger({
             ]);
             diffs.push(...parseUnifiedDiff(output.stdout).items);
           } catch {
-            // The ledger remains reviewable as a stat/before-after row.
           }
         }
       }
@@ -251,9 +237,6 @@ export function createKodworkLedger({
       }
     },
 
-    // The native restore command already restores the pre-restore bytes when
-    // verification fails. This method exists so the store's transaction shape
-    // remains identical for real and injected test ledgers.
     async rollbackRestore() {},
   };
 }

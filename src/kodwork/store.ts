@@ -1,16 +1,3 @@
-// KödWork's task store (Zustand vanilla, headless-testable, #43). Owns the
-// task documents and the run lifecycle; every dependency is injected so tests
-// drive it with the IPC mocks. Copies KödChat's store discipline
-// (src/chat/store.ts): one run per turn with `<taskId>#<turn>` ids so a late
-// exit from a cancelled run can never be mistaken for the new one, run
-// bookkeeping outside React state, and debounced per-task persistence
-// serialized through a write chain.
-//
-// Privacy boundary (load-bearing): outcome text, plan text, tool details, and
-// the final summary never leave this store. The `activity` hooks receive ids,
-// a provider id, and a short fixed reason; the KödMem completion checkpoint
-// receives ids and counts only.
-
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { AgentStreamAdapter, AgentStreamEvent } from "../agents/contract";
 import { adapterFor } from "../agents/registry";
@@ -51,10 +38,8 @@ import {
   type KodworkRestorePlan,
 } from "./ledger";
 
-// New tasks default to Claude Code; the composer can pick any streaming CLI.
 export const DEFAULT_KODWORK_PROVIDER = "claude";
 
-// What a run without an explicit instruction resumes with.
 const RESUME_PROMPT = "Continue working toward the outcome.";
 const DOOM_LOOP_REJECTIONS = 3;
 const PERMISSION_TIMEOUT_MS = 60_000;
@@ -69,35 +54,21 @@ function addUsage(left: TokenUsage | null, right: TokenUsage | null): TokenUsage
   };
 }
 
-// The one narrow KödMem seam the store needs: resolve the task folder to a
-// workspace and write the completion checkpoint.
 export type KodworkMemory = Pick<MemoryIpc, "resolveWorkspace" | "checkpoint">;
 
-// Metadata-only hooks. Nothing here carries outcome, plan, or tool text.
 export type KodworkActivityHooks = {
-  // The task produced output (drives the "working" pulse).
   streamed?(projectId: string, taskId: string): void;
-  // The task started or stopped running. `process` is the provider id while
-  // running and null once settled — the same shape a terminal-foreground fact
-  // has, so the Activity module groups tasks working/settled itself.
   working?(projectId: string, taskId: string, process: string | null): void;
-  // The task wants the user: an auth failure, a crash, or nothing (cleared).
   attention?(projectId: string, taskId: string, reason: string | null): void;
 };
 
 export type KodworkDeps = {
   agent: AgentIpc;
   storage: StorageIpc;
-  // Absent memory (tests that don't care) simply skips the checkpoint.
   memory?: KodworkMemory;
-  // Resolved at task-creation and spawn time — projects are renameable.
   projectRoot(projectId: string): string | null;
-  // Ködade's background prompt (issue #63), read fresh at spawn time. Absent
-  // (or null) means no background prompt — the same argv as before the feature.
   ambientPrompt?: () => string | null;
   adapters?: (providerId: string) => AgentStreamAdapter | null;
-  // Respect the compiled release profile. When disabled the store refuses to
-  // register or run anything, matching the unavailable surface.
   enabled?: () => boolean;
   newId?: () => string;
   now?: () => number;
@@ -107,7 +78,6 @@ export type KodworkDeps = {
     list(projectRoot: string, providerId: string): Promise<KodworkTemplate[]>;
   };
   createScheduledSession?(projectId: string): string | null;
-  // Debounce for task-document writes; a streaming run reports many events.
   persistDebounceMs?: number;
   setTimeout?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
   clearTimeout?: (handle: ReturnType<typeof setTimeout>) => void;
@@ -119,19 +89,11 @@ export type KodworkState = {
   templatesLoading: boolean;
   templatesError: string | null;
   pendingRestore: KodworkRestorePlan | null;
-  // Tasks whose document has been read (or created), so opening twice doesn't
-  // re-read the disk.
   loaded: Record<string, boolean>;
 
-  // Begin listening for run events. Idempotent per call; returns a teardown.
   start(): Promise<Unlisten>;
-  // Register a task the projects store already created as a "work" session,
-  // then load its document from disk if it has one.
   openTask(taskId: string, projectId: string): Promise<void>;
-  // Draft edits (no-ops while the task is running).
   setOutcome(taskId: string, outcome: string): void;
-  // Override the auto-derived title (e.g. a persona launch titling from its
-  // own name rather than prompt text, #103). A no-op while running.
   setTitle(taskId: string, title: string): void;
   setFolder(taskId: string, folder: string): void;
   setProvider(taskId: string, providerId: string): void;
@@ -141,11 +103,7 @@ export type KodworkState = {
   setRecurrence(taskId: string, recurrence: KodworkRecurrenceInput | null): void;
   reconcileSchedules(at?: number): Promise<void>;
   tickSchedules(at?: number): Promise<void>;
-  // Run the task fresh. Resolves once the run has STARTED — progress arrives
-  // through the event stream.
   startTask(taskId: string): Promise<void>;
-  // Continue a settled/needs-user task on the CLI's saved session. Falls back
-  // to a fresh start when no resume id was captured.
   resumeTask(taskId: string, instruction?: string): Promise<void>;
   cancelTask(taskId: string): Promise<void>;
   setReviewFeedback(taskId: string, feedback: string): void;
@@ -157,21 +115,13 @@ export type KodworkState = {
   noteHumanChange(path: string): void;
   respondPermission(taskId: string, decision: "once" | "always" | "deny"): Promise<void>;
   steerTask(taskId: string, message: string): Promise<void>;
-  // Ask the agent about a settled task's output on the SAME provider session
-  // (#100). A "discuss" turn, not a "revise" one: it goes through the normal
-  // ledger so file edits still land in a review, but produces no new report —
-  // the reply is appended to `discussion` and `summary` is left untouched. A
-  // no-op when the task has no resume id (nothing to resume the CLI onto).
   discussTask(taskId: string, message: string): Promise<void>;
-  // Drop a task and its document (its session was closed).
   removeTask(taskId: string): Promise<void>;
-  // Flush any pending debounced document write.
   flush(taskId: string): Promise<void>;
 };
 
 const DEFAULT_PERSIST_DEBOUNCE_MS = 400;
 
-// `<taskId>#<turn>` — split back out when an event arrives.
 function taskIdOfRun(runId: string): string {
   const hash = runId.lastIndexOf("#");
   return hash === -1 ? runId : runId.slice(0, hash);
@@ -186,13 +136,10 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
   const clearTimer = deps.clearTimeout ?? ((handle) => clearTimeout(handle));
   const debounceMs = deps.persistDebounceMs ?? DEFAULT_PERSIST_DEBOUNCE_MS;
 
-  // Live run bookkeeping, outside React state.
   type Run = {
     runId: string;
     parser: ReturnType<AgentStreamAdapter["createParser"]>;
-    // Adapter callId → tool-line id, so completion marks the right line.
     toolLines: Map<string, string>;
-    // Accumulated answer/thinking text per adapter messageId.
     messageText: Map<string, string>;
     thinkingText: Map<string, string>;
     cancelled: boolean;
@@ -201,9 +148,6 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
     turn: number;
     interactive: boolean;
     permissionTimer: ReturnType<typeof setTimeout> | null;
-    // "discuss" (#100): a post-completion Q&A turn. Its reply lands in
-    // `discussion`, never in `summary` — a follow-up question must never
-    // overwrite the task's final report.
     kind: "task" | "discuss";
     previous: Pick<KodworkTask, "state" | "error" | "needsLogin" | "startedAt" | "settledAt" | "review" | "reviewOutcomeState"> | null;
     starting: boolean;
@@ -211,12 +155,10 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
     discussionError: string | null;
   };
   const runs = new Map<string, Run>();
-  const runByRunId = new Map<string, string>(); // runId → taskId
+  const runByRunId = new Map<string, string>();
   const turns = new Map<string, number>();
   const humanChanges = new Map<string, Set<string>>();
 
-  // Per-task debounced write handles, plus a chain so two writes for one task
-  // can never land out of order.
   const pending = new Map<string, ReturnType<typeof setTimeout>>();
   let writeChain: Promise<void> = Promise.resolve();
 
@@ -248,8 +190,6 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
       );
     };
 
-    // Mutate one task, stamping updatedAt. Missing tasks are ignored — a late
-    // event for a removed task must not resurrect it.
     const patch = (taskId: string, change: (task: KodworkTask) => KodworkTask) => {
       set((state) => {
         const task = state.tasks[taskId];
@@ -262,7 +202,6 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
       });
     };
 
-    // Route one normalized adapter event into the task's progress projection.
     const applyEvent = (taskId: string, run: Run, event: AgentStreamEvent) => {
       const task = get().tasks[taskId];
       if (!task) return;
@@ -273,9 +212,6 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
         case "message-delta": {
           const text = (run.messageText.get(event.messageId) ?? "") + event.text;
           run.messageText.set(event.messageId, text);
-          // A discuss turn's reply is not the task's report — leave `summary`
-          // (the last WORK pass's final output) alone and stitch the finished
-          // reply into `discussion` once the turn settles.
           if (run.kind !== "discuss") {
             patch(taskId, (current) => ({ ...current, summary: clampSummary(text) }));
           }
@@ -385,8 +321,6 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
       }
     };
 
-    // Close out a run: decide the terminal state, notify the inbox, persist,
-    // and (on success only) write the KödMem completion checkpoint.
     const settle = (taskId: string, run: Run) => {
       if (runs.get(taskId) !== run || run.settling) return;
       run.settling = true;
@@ -414,8 +348,6 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
           ? task.review
           : { ...task.review, status: "accepted" as const },
       }));
-      // A discuss turn's reply joins the conversation, never the report — do
-      // this before the ledger branch so it lands regardless of outcome.
       if (run.kind === "discuss" && !run.cancelled) {
         const reply = [...run.messageText.values()].join("\n\n").trim();
         if (reply) {
@@ -463,8 +395,6 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
               ? "the agent failed"
               : null,
         );
-        // Success is the only outcome worth remembering; a failed or cancelled
-        // run left nothing done.
         if (task.state === "done" && run.kind !== "discuss") void checkpoint(task, run.turn);
       }
       void persistNow(taskId);
@@ -540,8 +470,6 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
       }
     };
 
-    // The KödMem completion checkpoint. Ids and counts ONLY — the outcome,
-    // plan, and summary text never leave this store. Failures are non-fatal.
     const checkpoint = async (task: KodworkTask, turn: number) => {
       if (!deps.memory) return;
       try {
@@ -572,7 +500,7 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
     const onLine = (runId: string, line: string) => {
       const taskId = runByRunId.get(runId) ?? taskIdOfRun(runId);
       const run = runs.get(taskId);
-      if (!run || run.runId !== runId || run.settling) return; // a stale/settled run
+      if (!run || run.runId !== runId || run.settling) return;
       for (const event of run.parser.line(line)) applyEvent(taskId, run, event);
       persistDebounced(taskId);
     };
@@ -582,12 +510,9 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
       const run = runs.get(taskId);
       if (!run || run.runId !== runId || run.settling) return;
       for (const event of run.parser.end(code, stderr)) applyEvent(taskId, run, event);
-      // `end` always yields a `done`, but settle defensively — a task must
-      // never be stuck "running" after its process is gone.
       settle(taskId, run);
     };
 
-    // Shared spawn path for startTask, resumeTask, and discussTask.
     const spawnRun = async (
       taskId: string,
       prompt: string,
@@ -749,8 +674,6 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
           await deps.agent.send({ id: runId, data: spawn.initialInput });
         }
       } catch (error) {
-        // The CLI is missing, or the run id collided. Record it and settle so
-        // the task is startable again.
         applyEvent(taskId, run, {
           type: "error",
           message: error instanceof Error ? error.message : String(error),
@@ -806,7 +729,6 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
         if (!raw) return;
         const doc = parsePersistedTask(raw);
         if (!doc) return;
-        // A run started while the read was in flight owns the task now.
         if (runs.has(taskId)) return;
         patch(taskId, (task) => ({
           ...task,
@@ -848,7 +770,6 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
             : {
                 ...task,
                 outcome,
-                // Drafts re-title live; a started task keeps its name.
                 title: task.state === "draft" ? titleFromOutcome(outcome) : task.title,
               },
         );
@@ -874,7 +795,7 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
         patch(taskId, (task) =>
           task.providerId === providerId
             ? task
-            : // Another CLI cannot resume this one's session.
+            :
               { ...task, providerId, resumeId: null },
         );
         persistDebounced(taskId);
@@ -1035,7 +956,6 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
       async startTask(taskId: string) {
         const task = get().tasks[taskId];
         if (!task) return;
-        // A fresh run starts a new CLI session and a fresh progress view.
         await spawnRun(taskId, task.outcome, null, true);
       },
 
@@ -1043,7 +963,6 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
         const task = get().tasks[taskId];
         if (!task) return;
         if (!task.resumeId) return get().startTask(taskId);
-        // A resumed run keeps the progress it already earned.
         await spawnRun(
           taskId,
           instruction?.trim() || RESUME_PROMPT,
@@ -1061,7 +980,6 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
         } catch (error) {
           console.error(`kodade: KödWork cancel failed (${taskId}):`, error);
         }
-        // The exit event still arrives and settles the task as cancelled.
       },
 
       setReviewFeedback(taskId: string, feedback: string) {
@@ -1230,9 +1148,6 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
       async discussTask(taskId: string, message: string) {
         const task = get().tasks[taskId];
         const trimmed = message.trim();
-        // No resume id means no provider session to resume onto — the caller
-        // (KodworkPane) shows a disabled composer explaining this rather than
-        // calling in first place, but guard here too for direct callers.
         if (!task || !trimmed || !task.resumeId || runs.has(taskId) ||
           task.state === "running" || task.review.status === "pending") return;
         await spawnRun(taskId, trimmed, task.resumeId, false, "discuss");
@@ -1251,14 +1166,12 @@ export function createKodworkStore(deps: KodworkDeps): StoreApi<KodworkState> {
           try {
             await deps.agent.cancel({ id: run.runId });
           } catch {
-            // Already gone: removal must still complete.
           }
         }
         if (deps.ledger) {
           try {
             await deps.ledger.accept(taskId);
           } catch {
-            // Drafts and already-finalized tasks have no active ledger.
           }
         }
         turns.delete(taskId);

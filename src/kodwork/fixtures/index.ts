@@ -1,11 +1,3 @@
-// Recorded migration fixtures for the Phase 4 standing guard (#64). Each entry
-// pairs a realistic on-disk KödWork task document (`*.input.json`) with the
-// exact `parsePersistedTask` output recorded once and frozen (`*.expected.json`).
-// Loaded as JSON modules so the guard needs no Node filesystem access.
-//
-// These pairs are frozen: never edit an expected file to make a later change
-// pass. See migration-fixtures.test.ts for the full rule.
-
 import draftInput from "./draft.input.json";
 import draftExpected from "./draft.expected.json";
 import runningInput from "./running-at-shutdown.input.json";
@@ -53,7 +45,6 @@ export const MIGRATION_FIXTURES: MigrationFixture[] = [
   { name: "unknown-fields", input: unknownFieldsInput, expected: unknownFieldsExpected },
   { name: "out-of-bounds", input: outOfBoundsInput, expected: outOfBoundsExpected },
   { name: "review-bounds", input: reviewBoundsInput, expected: reviewBoundsExpected },
-  // parsePersistedTask null paths: an unreadable doc loads as "no saved task".
   { name: "version-mismatch", input: versionMismatchInput, expected: versionMismatchExpected },
   { name: "missing-id", input: missingIdInput, expected: missingIdExpected },
   { name: "non-object", input: nonObjectInput, expected: nonObjectExpected },

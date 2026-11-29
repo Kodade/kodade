@@ -1,8 +1,3 @@
-// KödWork task store (#43): run lifecycle, the settle discipline, the KödMem
-// completion checkpoint, persistence, gating, and the privacy boundary.
-// Driven with the real adapters against the real IPC mocks — only the process
-// is fake.
-
 import { describe, expect, it, vi } from "vitest";
 import { MockAgentIpc, MockStorage } from "../ipc/mock";
 import { CLAUDE_TOOL_TURN } from "../agents/fixtures";
@@ -15,7 +10,6 @@ import {
 } from "./model";
 import { createKodworkStore, type KodworkDeps, type KodworkMemory } from "./store";
 
-// Records checkpoints; resolves every folder to one workspace unless told not to.
 function fakeMemory(resolves = true) {
   const checkpoints: NewCheckpoint[] = [];
   const resolved: string[] = [];
@@ -47,7 +41,6 @@ function setup(overrides: Partial<KodworkDeps> = {}) {
     enabled: () => true,
     newId: () => `id-${++seq}`,
     now: () => 1_000,
-    // Write on the next tick instead of on a timer, so tests stay synchronous.
     persistDebounceMs: 0,
     setTimeout: (fn) => setTimeout(fn, 0),
     clearTimeout: (handle) => clearTimeout(handle),
@@ -56,13 +49,11 @@ function setup(overrides: Partial<KodworkDeps> = {}) {
   return { agent, storage, store, checkpoints, resolved };
 }
 
-// A drafted, described task ready to start.
 async function draftTask(store: ReturnType<typeof setup>["store"], outcome = "tidy the docs folder") {
   await store.getState().openTask("t1", "p1");
   store.getState().setOutcome("t1", outcome);
 }
 
-// One synthetic TodoWrite frame in the claude dialect (see adapters.test.ts).
 const CLAUDE_PLAN_LINE = JSON.stringify({
   type: "assistant",
   message: {
@@ -143,7 +134,6 @@ describe("a task run", () => {
     expect(task.summary).toContain("The file contains");
     expect(task.usage).toEqual({ promptTokens: 18, completionTokens: 152, totalTokens: 170 });
     expect(task.resumeId).toBe("11111111-2222-3333-4444-555555555555");
-    // Settled: the live status line is cleared.
     expect(task.statusText).toBeNull();
     expect(task.settledAt).not.toBeNull();
   });
@@ -170,7 +160,7 @@ describe("a task run", () => {
     const { agent, store } = setup();
     await store.getState().start();
     await store.getState().openTask("t1", "p1");
-    await store.getState().startTask("t1"); // no outcome yet
+    await store.getState().startTask("t1");
     expect(agent.starts).toHaveLength(0);
 
     store.getState().setOutcome("t1", "do the thing");
@@ -205,7 +195,6 @@ describe("a task run", () => {
     agent.exit("t1#1", 0);
     await store.getState().startTask("t1");
 
-    // A late line from the finished first run must not touch run two.
     agent.emit("t1#1", CLAUDE_PLAN_LINE);
     expect(store.getState().tasks.t1.plan).toEqual([]);
   });
@@ -237,7 +226,6 @@ describe("settling", () => {
     await store.getState().cancelTask("t1");
 
     expect(agent.cancels).toEqual([{ id: "t1#1" }]);
-    // Still running until the process actually dies.
     expect(store.getState().tasks.t1.state).toBe("running");
     agent.exit("t1#1", 143, "");
     expect(store.getState().tasks.t1.state).toBe("cancelled");
@@ -301,7 +289,6 @@ describe("the completion checkpoint", () => {
     await vi.waitFor(() => expect(checkpoints).toHaveLength(1));
 
     expect(resolved).toEqual(["/repo"]);
-    // 2 tool calls: the TodoWrite that carried the plan, plus the Read.
     expect(checkpoints[0]).toEqual({
       workspaceId: "ws-1",
       summary: "KödWork task completed: 1/2 plan items, 2 tool calls.",
@@ -350,7 +337,6 @@ describe("resume", () => {
       "--resume 11111111-2222-3333-4444-555555555555",
     );
     expect(agent.sends[1]?.data).toContain("also update the README");
-    // The plan from the first run survives a resume.
     expect(store.getState().tasks.t1.plan).toHaveLength(2);
     expect(store.getState().tasks.t1.state).toBe("running");
   });
@@ -368,9 +354,6 @@ describe("resume", () => {
   });
 });
 
-// Post-run conversation (#100): "discuss" resumes the SAME provider session
-// like "Resume"/"Reject & continue" do, but its reply must never overwrite
-// the task's final report — that is the whole distinction from "revise".
 describe("discuss", () => {
   it("resumes the CLI's saved session, records the exchange, and leaves the report untouched", async () => {
     const { agent, store } = setup();
@@ -390,9 +373,7 @@ describe("discuss", () => {
     agent.emitLines("t1#2", CLAUDE_TOOL_TURN);
     agent.exit("t1#2", 0);
 
-    // The original report survives the discuss turn unchanged...
     expect(store.getState().tasks.t1.summary).toBe(report);
-    // ...and the exchange is readable as a conversation, not folded into it.
     const discussion = store.getState().tasks.t1.discussion;
     expect(discussion[0]).toMatchObject({ role: "user", text: "Why did that happen?" });
     expect(discussion[1]).toMatchObject({ role: "agent" });
@@ -452,11 +433,11 @@ describe("discuss", () => {
     await store.getState().start();
     await draftTask(store);
     await store.getState().startTask("t1");
-    agent.exit("t1#1", 1, "boom"); // no session line ⇒ no resumeId
+    agent.exit("t1#1", 1, "boom");
     expect(store.getState().tasks.t1.resumeId).toBeNull();
 
     await store.getState().discussTask("t1", "Any thoughts?");
-    expect(agent.starts).toHaveLength(1); // no second run was spawned
+    expect(agent.starts).toHaveLength(1);
     expect(store.getState().tasks.t1.discussion).toHaveLength(0);
   });
 
@@ -541,7 +522,6 @@ describe("task persistence", () => {
     agent.exit("t1#1", 0);
     await store.getState().flush("t1");
 
-    // Task documents live OUTSIDE the main document, in their own namespace.
     expect(storage.doc).toBeNull();
     const raw = storage.docs.get(kodworkDocName("t1"));
     expect(raw).toBeTruthy();
@@ -553,7 +533,6 @@ describe("task persistence", () => {
       resumeId: "11111111-2222-3333-4444-555555555555",
     });
 
-    // A fresh store reading the same disk sees the same task.
     const reopened = createKodworkStore({
       agent: new MockAgentIpc(),
       storage,
@@ -617,7 +596,6 @@ describe("task persistence", () => {
     expect(storage.docs.has(kodworkDocName("t1"))).toBe(false);
     expect(store.getState().tasks.t1).toBeUndefined();
 
-    // The late exit for the cancelled run must not resurrect the task.
     agent.exit("t1#1", 143, "");
     expect(store.getState().tasks.t1).toBeUndefined();
   });
@@ -651,8 +629,6 @@ describe("the activity boundary receives metadata only", () => {
     expect(streamed).toHaveBeenCalledWith("p1", "t1");
     expect(working).toHaveBeenCalledWith("p1", "t1", "claude");
     expect(working).toHaveBeenLastCalledWith("p1", "t1", null);
-    // Every argument, across every call, is an id, a provider id, or a fixed
-    // short reason.
     const args = [
       ...streamed.mock.calls,
       ...working.mock.calls,
@@ -661,7 +637,6 @@ describe("the activity boundary receives metadata only", () => {
     for (const value of args) {
       expect(["p1", "t1", "claude", null, "needs login", "the agent failed"]).toContain(value);
     }
-    // The settled run clears attention rather than reporting content.
     expect(attention).toHaveBeenLastCalledWith("p1", "t1", null);
   });
 

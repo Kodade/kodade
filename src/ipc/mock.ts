@@ -1,6 +1,3 @@
-// In-memory mock of the PtyIpc contract for tests. Records calls and lets a
-// test script output/exit events back to whatever subscribed via onOutput/onExit.
-
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
@@ -110,20 +107,14 @@ export class MockLocalIpc implements LocalIpc {
 }
 
 export class MockPtyIpc implements PtyIpc {
-  // Recorded calls, so tests can assert what the frontend sent.
   spawns: SpawnArgs[] = [];
   writes: WriteArgs[] = [];
   resizes: ResizeArgs[] = [];
   kills: KillArgs[] = [];
 
-  // When true, spawn() stays pending until resolveSpawn() — lets tests race
-  // dispose/exit against an in-flight spawn.
   deferSpawn = false;
-  // When set, spawn() rejects with this error (missing cwd, duplicate id...).
   failSpawnWith: unknown = null;
 
-  // Every output event emitted, in order — lets MockWebIpc replay "what the PTY
-  // produced" per session (mirrors the server's ring buffer).
   emitted: OutputEvent[] = [];
 
   private outputHandlers = new Set<(e: OutputEvent) => void>();
@@ -158,7 +149,6 @@ export class MockPtyIpc implements PtyIpc {
     return () => this.exitHandlers.delete(handler);
   }
 
-  // --- Test drivers: push events as if Rust emitted them ---
   emitOutput(e: OutputEvent) {
     this.emitted.push(e);
     for (const h of this.outputHandlers) h(e);
@@ -166,14 +156,11 @@ export class MockPtyIpc implements PtyIpc {
   emitExit(e: ExitEvent) {
     for (const h of this.exitHandlers) h(e);
   }
-  // Release the oldest pending deferred spawn.
   resolveSpawn() {
     this.spawnResolvers.shift()?.();
   }
 }
 
-// Scriptable native voice adapter. Capture/download events are delivered
-// synchronously to keep feature tests deterministic and free of Tauri itself.
 export class MockVoxIpc implements VoxIpc {
   inits: VoxInitArgs[] = [];
   starts: VoxStartArgs[] = [];
@@ -305,18 +292,12 @@ export class MockVoxIpc implements VoxIpc {
   }
 }
 
-// In-memory mock of the StorageIpc contract: one main string document plus the
-// named side documents KödChat transcripts use.
 export class MockStorage implements StorageIpc {
   doc: string | null = null;
-  writes = 0; // how many times write() was called, for persistence assertions
-  // Named side documents by name ("chats/<threadId>.json"), and a per-name
-  // write count so transcript-persistence tests can assert debouncing.
+  writes = 0;
   docs = new Map<string, string>();
   docWrites = 0;
 
-  // When true, read() stays pending until resolveRead() — lets tests race
-  // mutations against an in-flight hydration.
   deferRead = false;
   private readResolvers: ((doc: string | null) => void)[] = [];
 
@@ -341,20 +322,16 @@ export class MockStorage implements StorageIpc {
     this.docs.delete(name);
     return Promise.resolve();
   }
-  // Release the oldest pending deferred read with the current doc.
   resolveRead() {
     this.readResolvers.shift()?.(this.doc);
   }
 }
 
-// In-memory mock of the AgentIpc contract. Tests script a run's stdout by
-// calling emit()/exit(); nothing here parses a dialect, exactly like Rust.
 export class MockAgentIpc implements AgentIpc {
   starts: AgentStartArgs[] = [];
   sends: AgentSendArgs[] = [];
   ends: AgentCancelArgs[] = [];
   cancels: AgentCancelArgs[] = [];
-  // When set, start() rejects with this error (CLI missing, duplicate id...).
   failStartWith: unknown = null;
   liveRunIds: string[] = [];
   deferListLive = false;
@@ -396,11 +373,9 @@ export class MockAgentIpc implements AgentIpc {
     return () => this.exitHandlers.delete(handler);
   }
 
-  // Deliver one raw stdout line for a run, as Rust would.
   emit(id: string, line: string): void {
     for (const handler of this.eventHandlers) handler({ id, line });
   }
-  // Deliver several lines in order (a fixture NDJSON stream).
   emitLines(id: string, lines: readonly string[]): void {
     for (const line of lines) this.emit(id, line);
   }
@@ -446,11 +421,10 @@ export class MockKodworkIpc implements KodworkIpc {
   }
 }
 
-// Mock of the PlatformIpc contract: scriptable picker/drop/isDir answers.
 export class MockPlatform implements PlatformIpc {
   nextPickedFolder: string | null = null;
   nextProjectSkill: ProjectSkillSourceBundle | null = null;
-  dirs = new Set<string>(); // paths isDir() answers true for
+  dirs = new Set<string>();
   shell = "zsh";
 
   private dropHandlers = new Set<(drop: FileDropEvent) => void>();
@@ -468,8 +442,6 @@ export class MockPlatform implements PlatformIpc {
   isDir(path: string): Promise<boolean> {
     return Promise.resolve(this.dirs.has(path));
   }
-  // Scriptable canonical paths (e.g. "/tmp/x" → "/private/tmp/x"); identity
-  // for anything not in the map, matching the Rust fallback.
   canonicalMap = new Map<string, string>();
   canonicalize(path: string): Promise<string> {
     return Promise.resolve(this.canonicalMap.get(path) ?? path);
@@ -478,17 +450,14 @@ export class MockPlatform implements PlatformIpc {
     return Promise.resolve(this.shell);
   }
 
-  // Test driver: simulate a drag-and-drop of paths onto the window.
   emitDrop(paths: string[], position = { x: 0, y: 0 }) {
     for (const h of this.dropHandlers) h({ paths, position });
   }
 }
 
-// Mock of the ProviderIpc contract: a scriptable bin → version-string map.
-// A bin absent from `versions` (or mapped to null) reads as "not installed".
 export class MockProvider implements ProviderIpc {
   versions = new Map<string, string | null>();
-  detected: string[] = []; // bins queried, for refresh/ordering assertions
+  detected: string[] = [];
 
   detect(bin: string): Promise<string | null> {
     this.detected.push(bin);
@@ -496,9 +465,6 @@ export class MockProvider implements ProviderIpc {
   }
 }
 
-// Mock of the ForegroundIpc contract: a scriptable session id → foreground name
-// map. Absent ids read as null (unknown/exited). Records queries so poller tests
-// can assert which sessions were polled (and, crucially, which were NOT).
 export class MockForeground implements ForegroundIpc {
   names = new Map<string, string | null>();
   queries: string[] = [];
@@ -509,34 +475,21 @@ export class MockForeground implements ForegroundIpc {
   }
 }
 
-// In-memory mock of the FilesIpc contract: a scriptable directory tree and
-// file contents, plus watch/unwatch recording and a change-event driver.
 export class MockFiles implements FilesIpc {
-  // dir path -> its immediate children (what listDir returns).
   tree = new Map<string, DirEntry[]>();
-  // file path -> what readFile returns.
   fileReads = new Map<string, FileRead>();
 
-  // Recorded lifecycle, so tests can assert the watcher followed project switches.
   watchCalls: string[] = [];
   unwatchCalls = 0;
   currentRoot: string | null = null;
   private currentGeneration = 0;
 
-  // Recorded readFile paths, so tests can assert a directory click never reads.
   reads: string[] = [];
-  // Recorded writes (path, contents), so save tests can assert what hit disk.
   writes: { path: string; contents: string }[] = [];
-  // When set, writeFile() rejects with this error (read-only file, missing dir).
   failWriteWith: string | null = null;
-  // Paths readFile() should reject for (simulates a delete under the editor).
   readFailPaths = new Set<string>();
-  // When set, writeFile() stays pending until resolveWrite() — lets tests land
-  // an external change while a save is in flight (status === "saving").
   deferWrite = false;
   private writeResolvers: { resolve: () => void; reject: (e: unknown) => void }[] = [];
-  // When true, readFile() stays pending until resolveRead() — lets tests pause a
-  // restore/reconcile mid-read to race a project switch or live tab activity.
   deferRead = false;
   private readResolvers: (() => void)[] = [];
 
@@ -554,15 +507,10 @@ export class MockFiles implements FilesIpc {
     if (!this.deferRead) return Promise.resolve(result);
     return new Promise((resolve) => this.readResolvers.push(() => resolve(result)));
   }
-  // Release the oldest pending deferred read with its captured result.
   resolveRead() {
     this.readResolvers.shift()?.();
   }
-  // Mimics the atomic Rust write: on success, the new contents become what a
-  // later readFile returns (so external-change/reload tests see fresh disk). On
-  // a scripted failure the "disk" is left untouched — never truncated.
   writeFile(path: string, contents: string): Promise<void> {
-    // An immediate (non-deferred) scripted failure rejects before touching disk.
     if (this.failWriteWith !== null && !this.deferWrite) {
       return Promise.reject(new Error(this.failWriteWith));
     }
@@ -571,9 +519,6 @@ export class MockFiles implements FilesIpc {
       this.fileReads.set(path, { kind: "text", content: contents });
       return Promise.resolve();
     }
-    // Deferred: hold until resolveWrite()/rejectWrite(). Only record the write to
-    // disk when it actually succeeds (resolveWrite), so a rejected in-flight
-    // write never truncates — matching the atomic Rust write.
     return new Promise((resolve, reject) => {
       this.writeResolvers.push({
         resolve: () => {
@@ -585,11 +530,9 @@ export class MockFiles implements FilesIpc {
       });
     });
   }
-  // Release the oldest pending deferred write (it commits to disk).
   resolveWrite() {
     this.writeResolvers.shift()?.resolve();
   }
-  // Fail the oldest pending deferred write (nothing hits disk).
   rejectWrite(message = "write failed") {
     this.writeResolvers.shift()?.reject(new Error(message));
   }
@@ -614,36 +557,25 @@ export class MockFiles implements FilesIpc {
     return () => this.changedHandlers.delete(handler);
   }
 
-  // Test driver: emit a filesystem-change batch as if Rust's watcher fired.
   emitChanged(paths: string[]) {
     for (const h of this.changedHandlers) h({ paths });
   }
-
-  // --- File-manager mutations (v1.1) ---
-  // Recorded op calls so store tests can assert what hit the IPC seam, plus a
-  // scriptable failure per op. Each success mutates the in-memory `tree` so a
-  // follow-up relist (the store's optimistic/watcher refresh) sees the change.
 
   createFileCalls: { root: string; path: string }[] = [];
   createDirCalls: { root: string; path: string }[] = [];
   renameCalls: { root: string; from: string; to: string }[] = [];
   trashCalls: { root: string; path: string }[] = [];
   revealCalls: { root: string; path: string }[] = [];
-  // When set, the matching op rejects with this error (collision, escape, etc.).
   failCreateFileWith: string | null = null;
   failCreateDirWith: string | null = null;
   failRenameWith: string | null = null;
   failTrashWith: string | null = null;
   failRevealWith: string | null = null;
-  // When true, rename()/trash() stay pending until resolveRename()/resolveTrash()
-  // — lets tests land a watcher-driven reconcile while the op is in flight.
   deferRename = false;
   deferTrash = false;
   private renameResolvers: (() => void)[] = [];
   private trashResolvers: (() => void)[] = [];
 
-  // Add an entry to a parent dir's listing (kept sorted dirs-first then name,
-  // matching Rust's list_dir order) so a relist reflects a create/rename.
   private addEntry(entry: DirEntry) {
     const parent = parentOf(entry.path);
     const list = this.tree.get(parent) ?? [];
@@ -655,9 +587,6 @@ export class MockFiles implements FilesIpc {
     });
     this.tree.set(parent, next);
   }
-  // Remove an entry (and, for a dir, its subtree listings) from the mock fs.
-  // A removed file also starts rejecting readFile (as a real deleted file would),
-  // so the store's deleted-on-disk reconciliation fires in tests.
   private removeEntry(path: string) {
     const parent = parentOf(path);
     const list = this.tree.get(parent);
@@ -687,7 +616,6 @@ export class MockFiles implements FilesIpc {
     this.renameCalls.push({ root, from, to });
     if (this.failRenameWith !== null)
       return Promise.reject(new Error(this.failRenameWith));
-    // Carry the entry's kind and any file content across the rename.
     const wasDir = (this.tree.get(parentOf(from)) ?? []).find((e) => e.path === from)?.isDir
       ?? this.tree.has(from);
     const content = this.fileReads.get(from);
@@ -698,7 +626,6 @@ export class MockFiles implements FilesIpc {
     if (!this.deferRename) return Promise.resolve();
     return new Promise((resolve) => this.renameResolvers.push(resolve));
   }
-  // Release the oldest pending deferred rename.
   resolveRename() {
     this.renameResolvers.shift()?.();
   }
@@ -709,7 +636,6 @@ export class MockFiles implements FilesIpc {
     if (!this.deferTrash) return Promise.resolve();
     return new Promise((resolve) => this.trashResolvers.push(resolve));
   }
-  // Release the oldest pending deferred trash.
   resolveTrash() {
     this.trashResolvers.shift()?.();
   }
@@ -720,20 +646,10 @@ export class MockFiles implements FilesIpc {
   }
 }
 
-// In-memory mock of the GitIpc contract: scriptable per-command output keyed by
-// the leading argv tokens (e.g. "status", "diff --numstat"), records every call
-// so the M12 review store can assert exactly which git shapes it ran, and injects
-// a failure per key to exercise the store's error paths. A key absent from
-// `responses` (with no scripted failure) returns empty stdout, standing in for a
-// clean/empty repo state. Mirrors Rust's GitOutput shape; no parsing happens here.
 export class MockGit implements GitIpc {
-  // argv-prefix -> the GitOutput (or Error) the guarded run_git would return.
   responses = new Map<string, GitOutput | Error>();
-  // Recorded argv of every run(), for "which git shapes were run" assertions.
   calls: string[][] = [];
 
-  // Longest-prefix match so a caller can key on "diff --numstat" or a bare
-  // "diff" without listing every trailing range/path variant.
   private lookup(args: string[]): GitOutput | Error | undefined {
     for (let take = args.length; take >= 1; take--) {
       const hit = this.responses.get(args.slice(0, take).join(" "));
@@ -750,27 +666,15 @@ export class MockGit implements GitIpc {
   }
 }
 
-// In-memory mock of the ConfigIpc contract: scriptable per-path scan results
-// and file reads, so harness scan/adapter tests replay fixtures without Tauri.
-// A path absent from `scans` reads as "missing" (a normal, no-artifacts state);
-// a path absent from `reads` (with no scripted failure) rejects like a missing
-// file. Records queries so tests can assert exactly which locations were probed.
 export class MockConfig implements ConfigIpc {
-  // root path -> the scan result the guarded config_scan would return.
   scans = new Map<string, ConfigScan>();
-  // file path -> the FileRead the guarded config_read would return.
   reads = new Map<string, FileRead>();
-  // Paths read() should reject for (guard rejection / genuine read failure).
   readFailPaths = new Set<string>();
 
-  // Recorded queries, for "which locations were scanned/read" assertions.
   scanQueries: { root: string; projectRoot: string }[] = [];
   readQueries: { path: string; projectRoot: string }[] = [];
   envQueries = 0;
 
-  // --- Write surface (M10d) ---
-  // Recorded mutating calls plus per-op failure injection, and an in-memory
-  // apply so a rescan after a rename reflects the change (drives verify).
   renameCalls: { path: string; newPath: string; projectRoot: string }[] = [];
   writeCalls: { path: string; contents: string; expectedHash: string; projectRoot: string }[] = [];
   removeFileCalls: { path: string; expectedHash: string; projectRoot: string }[] = [];
@@ -801,14 +705,9 @@ export class MockConfig implements ConfigIpc {
     expectedFiles: ConfigFileHash[] | null;
     projectRoot: string;
   }[] = [];
-  // When true, rename() applies the mutation but stays pending until
-  // resolveRename() — lets a store test race a rescan against an in-flight apply.
   deferConfigRename = false;
   private configRenameResolvers: (() => void)[] = [];
 
-  // The env() result a test scripts (M10c global scope). Defaults to a mac
-  // fixture home so a test that never touches this still gets a plausible,
-  // realistic ScanContext rather than a blank one.
   envResult: ConfigEnv = {
     home: "/Users/keith",
     platform: "mac",
@@ -859,7 +758,6 @@ export class MockConfig implements ConfigIpc {
       await new Promise<void>((resolve) => this.configRenameResolvers.push(resolve));
     }
   }
-  // Release the oldest pending deferred rename.
   resolveRename() {
     this.configRenameResolvers.shift()?.();
   }
@@ -967,9 +865,6 @@ export class MockConfig implements ConfigIpc {
     return Promise.resolve();
   }
 
-  // Move an entry in the in-memory model so a rescan reflects the rename: the
-  // file content follows the path, and the containing dir's listing entry gets
-  // its name/path rewritten (so scan.ts recomputes enabled from the suffix).
   private applyRename(from: string, to: string) {
     if (this.reads.has(from)) {
       this.reads.set(to, this.reads.get(from)!);
@@ -993,42 +888,22 @@ export class MockConfig implements ConfigIpc {
   }
 }
 
-// In-memory mock of the SshIpc contract (M11a): a scriptable detect() result
-// and a path -> file-contents map for readConfig(). A path absent from
-// `configs` (and not in `readFailPaths`) resolves to null — the normal
-// "file doesn't exist" state the store treats as "no hosts here".
 export class MockSsh implements SshIpc {
-  // When null, detect() rejects with detectFailure (ssh not found).
   detectResult: SshDetectResult | null = { path: "/usr/bin/ssh", version: "OpenSSH_9.6" };
   detectFailure = "ssh: not found";
 
-  // path -> file contents readConfig() returns (undefined path key = "~/.ssh/config").
   configs = new Map<string | undefined, string>();
-  // Paths readConfig() should reject for (guard rejection / genuine read failure).
   readFailPaths = new Set<string | undefined>();
-  // dir path -> the file names listDir() returns (undefined key = "~/.ssh").
-  // A dir absent from the map resolves null, like a missing directory.
   dirs = new Map<string | undefined, string[]>();
-  // Dirs listDir() should reject for (guard rejection).
   listFailPaths = new Set<string | undefined>();
 
-  // Recorded queries, for "which paths were read/listed" assertions.
   readQueries: (string | undefined)[] = [];
   listQueries: (string | undefined)[] = [];
   detectQueries = 0;
 
-  // --- exec (M11c) ---
-  // Recorded ssh_exec calls, plus a substring-keyed script so a test can set a
-  // per-provider outcome without knowing how command.ts quotes argv: the store
-  // probes `command -v <bin>`, so keying on the bare bin name (which survives
-  // POSIX single-quoting) is the natural seam. "reject" simulates a hard
-  // timeout / unsupported remote (the IPC call rejects). Unmatched argv default
-  // to exit 127 / empty stdout — a clean "not installed on the remote".
   execCalls: { host: string; argv: string[]; timeoutMs: number }[] = [];
   execScript = new Map<string, SshExecResult | "reject">();
   execRejectReason = "ssh_exec timed out";
-  // Optional per-call latency so a test can race a re-detect against an
-  // in-flight probe (out-of-order guard).
   execLatencyMs = 0;
 
   async exec(host: string, argv: string[], timeoutMs: number): Promise<SshExecResult> {
@@ -1069,11 +944,9 @@ export class MockSsh implements SshIpc {
   }
 }
 
-// Parent dir of an absolute native path (mirrors the store's parentDir).
 function parentOf(path: string): string {
   return nativeDirname(path) ?? path;
 }
-// Final path component.
 function baseName(path: string): string {
   return nativeBasename(path);
 }

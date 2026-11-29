@@ -10,11 +10,6 @@ export class ContextBudgetError extends Error {
   }
 }
 
-/**
- * Cheap v1 estimate: approximately four UTF-16 characters per token. This is
- * intentionally conservative and deterministic; tokenizer-specific counting
- * and model-based summarization are deferred to M14f.
- */
 export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
@@ -32,15 +27,12 @@ export type ContextAssembly = {
   budgetTokens: number;
   estimatedTokens: number;
   elided: boolean;
-  /** The oldest messages omitted from this request, in chronological order. */
   elidedTurns: ChatMessage[];
 };
 
 export type ContextOptions = {
   systemPrompt: string;
-  /** Optional durable KödMem context. It yields budget before harness and goal. */
   memoryContext?: string;
-  /** Earlier complete turns were checkpointed and removed from local history. */
   durableElision?: boolean;
   pinnedGoal: ChatMessage | null;
   turns: readonly ChatMessage[];
@@ -49,11 +41,6 @@ export type ContextOptions = {
   marginTokens?: number;
 };
 
-/**
- * Expand an elided message prefix to complete retained turns. Active-turn and
- * repair messages are intentionally absent from this input, so callers can
- * never checkpoint a fragment that is still being generated.
- */
 export function selectOldestCompleteTurns(
   retainedTurns: readonly (readonly ChatMessage[])[],
   elidedMessageCount: number,
@@ -82,7 +69,6 @@ function truncateToTokens(
   return `${value.slice(0, availableCharacters - 1).trimEnd()}…`;
 }
 
-/** Assemble system + separately pinned goal + the newest contiguous turns that fit. */
 export function assembleContext(options: ContextOptions): ContextAssembly {
   const margin = options.marginTokens ?? 128;
   const budgetTokens = Math.floor(
@@ -99,8 +85,6 @@ export function assembleContext(options: ContextOptions): ContextAssembly {
   const durableElision = options.durableElision
     ? ({ role: "system", content: ELISION } satisfies ChatMessage)
     : null;
-  // Harness + the first user goal are non-negotiable. KödMem is useful but
-  // intentionally yields its budget before either one when a model is tight.
   const required = [
     system,
     ...(durableElision ? [durableElision] : []),
@@ -147,8 +131,6 @@ export function assembleContext(options: ContextOptions): ContextAssembly {
     used = completeTokens;
   }
 
-  // Memory gets only the space left after the harness, pinned goal, and
-  // recent turns. It is therefore truncated before we evict local history.
   const memory = options.memoryContext
     ? truncateToTokens(options.memoryContext, budgetTokens - used)
     : null;

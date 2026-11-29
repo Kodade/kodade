@@ -43,16 +43,11 @@ export type LocalAgentOptions = {
   policy: ToolExecutionPolicy;
   confirm: (preview: string) => Promise<boolean>;
   maxTokens?: number;
-  /** May narrow, but never raise, the fixed six-turn tool ceiling. */
   maxToolTurns?: number;
-  /** A narrowed subset of the fixed M14e definitions; answer must remain present. */
   tools?: readonly ToolDefinition[];
   marginTokens?: number;
-  /** Bounded separately because checkpoint summaries must never stall the loop. */
   summaryTimeoutMs?: number;
-  /** Pre-rendered KödMem context, budgeted separately by the context manager. */
   memoryContext?: string;
-  /** Available only in the Pro agent session that successfully opened KödMCP. */
   memory?: {
     client: MemoryCheckpointClient;
     workspaceRoot: string;
@@ -177,7 +172,6 @@ function checkpointDraft(content: string): CheckpointDraft | null {
         );
       }
     } catch {
-      // Plain-text summaries are an acceptable best-effort response from weak local models.
     }
   }
   summary = truncateText(
@@ -347,8 +341,6 @@ export class LocalAgentLoop {
     this.activeTurn = null;
     if (!completed || completed.length === 0) return;
     this.retainedTurns.push(completed);
-    // Without KödMCP, or after its first failure, retain the M14e bounded
-    // fallback for the rest of the session.
     if (!this.memory) this.applyLocalRetentionCap(false);
     else if (this.memoryOffloadFailed) this.applyLocalRetentionCap(true);
   }
@@ -675,7 +667,6 @@ Tool activity summary: ${summary}`;
     }
   }
 
-  /** Write one idempotent handoff checkpoint when the user cleanly ends the session. */
   async checkpointSession(): Promise<SessionCheckpointResult> {
     if (!this.memory)
       return { status: "skipped", reason: "KödMem is unavailable" };

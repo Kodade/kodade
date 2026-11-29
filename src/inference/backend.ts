@@ -1,7 +1,3 @@
-// Provider-neutral inference types and OpenAI-compatible HTTP transport.
-// Public chat providers and KödLocal share this wire seam without sharing
-// product identity, settings, tool loops, or feature gates.
-
 export type ChatRole = "system" | "user" | "assistant" | "tool";
 
 export type ChatMessage = {
@@ -54,14 +50,9 @@ export type ChatDelta = {
   model?: string;
   role?: string;
   content?: string;
-  // OpenAI-compatible servers such as Ollama may stream reasoning separately
-  // from visible content. Keeping it generic lets chat-only providers reuse
-  // this transport without borrowing KödLocal's tool runtime.
   reasoning?: string;
   toolCalls?: ToolCallDelta[];
   finishReason?: string;
-  // modeld includes this on its final streaming delta so terminal and manager
-  // surfaces can report measured decode speed rather than a marketing guess.
   tokensPerSecond?: number;
 };
 

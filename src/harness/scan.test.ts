@@ -1,7 +1,3 @@
-// Headless scan tests: replay raw config listings (ConfigScan/FileRead) through
-// the pure scanners and assert the resulting HarnessInventory. No Tauri, no
-// React — exactly the M10a "done" bar.
-
 import { describe, expect, it } from "vitest";
 import type { ConfigDirEntry, ConfigScan, FileRead } from "../ipc/contract";
 import type { ArtifactLocation } from "./contract";
@@ -12,8 +8,6 @@ import {
   scanSkills,
   scanSubagents,
 } from "./scan";
-
-// --- fixtures ---
 
 const ROOT = "/Users/keith/proj";
 
@@ -56,7 +50,6 @@ describe("scanSkills", () => {
           path: `${base}/x-post.disabled`,
           children: manifest(`${base}/x-post.disabled`),
         }),
-        // A dotfiles-symlinked skill dir: source is the link, target resolved.
         dirEntry({
           name: "orchestration",
           path: `${base}/orchestration`,
@@ -64,7 +57,6 @@ describe("scanSkills", () => {
           target: "/Users/keith/dotfiles/skills/orchestration",
           children: manifest("/Users/keith/dotfiles/skills/orchestration"),
         }),
-        // A broken dotfiles link: target gone, so it resolves to a non-dir.
         dirEntry({
           name: "stale",
           path: `${base}/stale`,
@@ -73,7 +65,6 @@ describe("scanSkills", () => {
           target: "/Users/keith/dotfiles/skills/stale",
           orphaned: true,
         }),
-        // Editor cruft is skipped, never surfaced as a skill.
         dirEntry({ name: ".DS_Store", path: `${base}/.DS_Store`, isDir: false }),
       ],
     };
@@ -84,7 +75,6 @@ describe("scanSkills", () => {
 
     const byName = Object.fromEntries(artifacts.map((a) => [a.name, a]));
 
-    // Real, enabled skill with a resolved manifest.
     expect(byName["code-review"]).toMatchObject({
       id: "claude:project:skill:code-review",
       enabled: true,
@@ -93,8 +83,6 @@ describe("scanSkills", () => {
       detail: { kind: "skill", manifestPath: `${base}/code-review/SKILL.md` },
     });
 
-    // `.disabled` suffix → enabled:false, display name stripped, id uses the
-    // stripped name (so re-enabling keeps a stable identity).
     expect(byName["x-post"]).toMatchObject({
       id: "claude:project:skill:x-post",
       enabled: false,
@@ -102,14 +90,12 @@ describe("scanSkills", () => {
       path: `${base}/x-post.disabled`,
     });
 
-    // Symlinked skill: first-class source with the resolved dotfiles target.
     expect(byName["orchestration"].source).toEqual({
       via: "symlink",
       target: "/Users/keith/dotfiles/skills/orchestration",
     });
     expect(byName["orchestration"].status).toBe("ok");
 
-    // Orphaned symlink: explicit status, never a silent empty row.
     expect(byName["stale"]).toMatchObject({
       status: "orphaned-symlink",
       source: { via: "symlink", target: "/Users/keith/dotfiles/skills/stale" },
@@ -167,7 +153,6 @@ describe("scanSubagents", () => {
           target: "/Users/keith/dotfiles/agents/Linked.md",
           orphaned: true,
         }),
-        // A nested directory is not a subagent.
         dirEntry({ name: "helpers", path: `${base}/helpers` }),
       ],
     });
