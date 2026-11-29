@@ -1,25 +1,3 @@
-// Format-preserving MCP config merge (M10e) — the heart of the safe-merge path.
-// Pure and headless: given a config file's current text plus one server to add,
-// it produces the merged text, the exact key touched, and a preview diff, WITHOUT
-// re-serializing the whole file. Comments, key ordering, and whitespace of every
-// entry KödHarness did not touch survive byte-for-byte. This module is imported
-// by the adapter (shared.ts) and, later, by M8's KödMCP client setup — one merge
-// engine, not two.
-//
-// Two format strategies, both non-destructive by construction:
-//   • json / jsonc → jsonc-parser's `modify`/`applyEdits`, which returns a
-//     minimal, localized text edit (VS Code's own editor engine — handles
-//     comments and trailing commas without reformatting the document).
-//   • toml → APPEND a freshly-serialized `[key.name]` table to the end of the
-//     file. TOML tables may appear in any order, so appending leaves every prior
-//     byte untouched (`after` literally starts with `before`).
-//
-// Whatever the strategy, `mergeMcpServer` re-parses the result and asserts the
-// single-key-changed invariant: exactly one server key was added or one
-// Ködade-owned entry was updated, every other server is deep-equal, and nothing
-// outside the server map changed. A merge that can't prove that — or a source
-// file that doesn't parse — throws before any bytes are written.
-
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from "jsonc-parser";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import type { DiffHunk } from "./contract";
@@ -27,19 +5,11 @@ import type { DiffHunk } from "./contract";
 export type McpFormat = "json" | "jsonc" | "toml";
 export type McpKeyPath = string | readonly string[];
 
-// The server a user wants to register: a key name plus an opaque config object
-// (command/args/env, or type/url for a remote transport). We deliberately don't
-// constrain the config shape — different CLIs accept different keys — beyond it
-// being a JSON-ish object that each format can serialize.
 export type McpServerSpec = {
   name: string;
   config: Record<string, unknown>;
 };
 
-// The result of a successful merge. `touchedKey` is the dotted path proved to be
-// the ONLY addition or update (e.g. "mcp_servers.bridgememory"); `isNewFile` is
-// true when the config file didn't exist yet (so the caller writes with an empty
-// optimistic-concurrency hash and knows restore can't roll back to "absent").
 export type McpMerge = {
   before: string;
   after: string;
@@ -49,11 +19,6 @@ export type McpMerge = {
   operation: "add" | "update" | "remove";
 };
 
-// Build the merge for adding one server to a config file's current text. `before`
-// is "" (or whitespace) when the file doesn't exist yet. An existing server is
-// only updated when its command path matches the proposed one, or when an exact
-// KödBrowser config uses a known obsolete helper location in the same app bundle.
-// Other duplicates still refuse.
 export function mergeMcpServer(
   before: string,
   format: McpFormat,
@@ -70,12 +35,6 @@ export function mergeMcpServer(
 
   if (!isNewFile) {
     const rootBefore = parseByFormat(before, format);
-    // M10g fuzzing found: if `keyPath` already holds a non-object value (a
-    // string/number/array — e.g. `mcp_servers = [1,2,3]`), jsonc-parser's
-    // `modify` throws a raw, unwrapped internal error ("Can not add index to
-    // parent of type array") instead of our friendly refusal, and the TOML
-    // append path produces invalid TOML that only fails on re-parse. Catch it
-    // here, before either format-specific merge runs, with one clear message.
     assertKeyPathIsObjectOrAbsent(rootBefore, keyPath, format);
     const existing = serverMapOf(rootBefore, keyPath);
     if (Object.prototype.hasOwnProperty.call(existing, name)) {
@@ -131,8 +90,6 @@ export function removeMcpServer(
   };
 }
 
-// --- JSON / JSONC ---
-
 function mergeJsonc(
   before: string,
   keyPath: McpKeyPath,
@@ -141,21 +98,12 @@ function mergeJsonc(
   isNewFile: boolean,
 ): string {
   if (isNewFile) {
-    // A brand-new file: build the minimal well-formed document. jsonc-parser's
-    // `modify` needs a root object to insert into, so we author the first one.
     const doc = nestByPath(keyPath, name, config);
     return `${JSON.stringify(doc, null, 2)}\n`;
   }
-  // No `formattingOptions`: with them, jsonc-parser reflows the WHOLE enclosing
-  // object to a canonical shape, which would mangle a hand-tuned neighbor (an
-  // inline `{ "command": … }` gets expanded). Omitting them keeps the edit
-  // minimal and localized — every existing line stays byte-identical, the new
-  // value is inserted compactly. Neighbor fidelity beats a pretty insert.
   const edits = modify(before, [...keySegments(keyPath), name], config, {});
   return applyEdits(before, edits);
 }
-
-// --- TOML (append-only) ---
 
 function mergeTomlAppend(
   before: string,
@@ -164,29 +112,16 @@ function mergeTomlAppend(
   config: Record<string, unknown>,
   isNewFile: boolean,
 ): string {
-  // Serialize ONLY the new table, then append it. smol-toml renders a nested
-  // object as `[key.name]` with its sub-keys — exactly the block we want — and
-  // we never restringify the existing document, so prior bytes are untouched.
   let block = stringifyToml(nestByPath(keyPath, name, config)).trimEnd();
   if (isNewFile) {
     return `${block}\n`;
   }
-  // Match the existing file's line ending (CRLF configs are common from
-  // Windows editors) so the appended hunk doesn't mix EOL styles — smol-toml
-  // always serializes with bare "\n".
   const eol = before.includes("\r\n") ? "\r\n" : "\n";
   if (eol === "\r\n") block = block.replace(/\n/g, eol);
-  // Guarantee exactly one blank line between the prior content and the new table
-  // so the append is a clean, self-contained hunk regardless of the file's
-  // trailing whitespace.
   const base = before.replace(/\s*$/, "");
   return `${base}${eol}${eol}${block}${eol}`;
 }
 
-// TOML has no edit primitive and defining the same table twice is invalid, so a
-// proven Ködade-owned entry is replaced as one self-contained table block. The
-// generated name is a bare TOML key; anything else is refused rather than
-// guessing at quoted-key or inline-table source syntax.
 function updateTomlServer(
   before: string,
   keyPath: McpKeyPath,
@@ -248,9 +183,6 @@ function removeTomlServer(before: string, keyPath: McpKeyPath, name: string): st
   return `${left}${eol}${eol}${right}`;
 }
 
-// Comments and blank lines immediately before the next table may document that
-// neighbor. Keep them byte-for-byte instead of treating them as part of the
-// managed server block merely because TOML has no explicit table terminator.
 function preservedTomlSuffixStart(
   lines: readonly string[],
   headerIndex: number,
@@ -265,13 +197,6 @@ function preservedTomlSuffixStart(
   return index;
 }
 
-// --- The single-key-changed invariant ---
-
-// Re-parse `before` and `after` and prove the merge added exactly `name` to the
-// server map and changed nothing else — anywhere in the document. This is the
-// gate the plan calls the "single-key-changed invariant": it rejects any
-// over-broad diff (a reformatted neighbor, a dropped comment-bearing key, a
-// change outside the server map) before the caller writes.
 function assertSingleServerAdded(
   before: string,
   after: string,
@@ -280,12 +205,6 @@ function assertSingleServerAdded(
   name: string,
 ): void {
   const rootBefore = before.trim().length === 0 ? {} : parseByFormat(before, format);
-  // `after` is our own output, so it "must" parse — except one TOML case: a
-  // `keyPath` written as an INLINE table (`mcp_servers = { … }`) is frozen by
-  // the TOML spec, so appending a `[mcp_servers.name]` header to extend it is
-  // invalid TOML that only fails on this re-parse (found via the M10g fuzz
-  // corpus). Re-wrap that failure with a message that names the real cause
-  // instead of the confusing raw parser error.
   let rootAfter: unknown;
   try {
     rootAfter = parseByFormat(after, format);
@@ -313,13 +232,11 @@ function assertSingleServerAdded(
       `refusing to write: merge touched more than the intended key (added: ${added.join(", ") || "none"})`,
     );
   }
-  // Every OTHER server must be deep-equal — no neighbor mangled by the rewrite.
   for (const key of beforeKeys) {
     if (!deepEqual(mapBefore[key], mapAfter[key])) {
       throw new Error(`refusing to write: merge altered the existing server "${key}"`);
     }
   }
-  // Nothing OUTSIDE the server map may change (other top-level tables/keys).
   if (!deepEqual(withoutKey(rootBefore, keyPath), withoutKey(rootAfter, keyPath))) {
     throw new Error(`refusing to write: merge changed config outside "${displayKeyPath(keyPath)}"`);
   }
@@ -383,20 +300,6 @@ function assertSingleServerRemoved(
   }
 }
 
-// --- Parsing helpers (strict: any error throws) ---
-
-// Parse text as the given format, throwing on ANY error. A tolerant parse is the
-// wrong tool here — a config we can't fully trust must abort the merge, never be
-// silently "repaired". jsonc-parser is fault-tolerant by default, so we collect
-// its errors and reject if any were reported.
-//
-// A leading UTF-8 BOM (common in files Windows tools like PowerShell's
-// `Out-File` or Notepad write) is harmless — every mainstream JSON/TOML
-// consumer skips it — but both jsonc-parser's strict-error scan and smol-toml's
-// parser treat it as an invalid character and would otherwise flag an
-// unmodified, perfectly valid config as "corrupt". Stripped here for parsing
-// only: `mergeJsonc`/`mergeTomlAppend` still edit/append against the ORIGINAL
-// `before` text, so the BOM byte survives untouched in `after`.
 function stripBom(text: string): string {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 }
@@ -418,17 +321,10 @@ export function parseByFormat(text: string, format: McpFormat): unknown {
   return value;
 }
 
-// Walk `keyPath` through the parsed document and throw a clear, friendly error
-// if any segment along the way is already a non-object value (a string,
-// number, boolean, or array). An ABSENT segment is fine — the merge will
-// create it — only an EXISTING non-object value is a refusal. Without this
-// up-front check, a config like `mcp_servers = [1,2,3]` (valid TOML/JSON on
-// its own) would otherwise crash jsonc-parser with a raw internal error, or
-// silently build an invalid TOML document that only fails when re-parsed.
 function assertKeyPathIsObjectOrAbsent(root: unknown, keyPath: McpKeyPath, format: McpFormat): void {
   let node: unknown = root;
   for (const segment of keySegments(keyPath)) {
-    if (node === undefined || node === null) return; // absent — will be created
+    if (node === undefined || node === null) return;
     if (!isObject(node)) {
       throw new Error(
         `refusing to write: "${displayKeyPath(keyPath)}" is not an object in this ${format.toUpperCase()} config — cannot add a server under it`,
@@ -443,8 +339,6 @@ function assertKeyPathIsObjectOrAbsent(root: unknown, keyPath: McpKeyPath, forma
   }
 }
 
-// The server map at `keyPath` (dot-separated), or {} when the path is absent or
-// isn't an object. Never throws — an absent map just means "no servers yet".
 function serverMapOf(root: unknown, keyPath: McpKeyPath): Record<string, unknown> {
   let node: unknown = root;
   for (const segment of keySegments(keyPath)) {
@@ -454,9 +348,6 @@ function serverMapOf(root: unknown, keyPath: McpKeyPath): Record<string, unknown
   return isObject(node) ? node : {};
 }
 
-// A shallow clone of `root` with the top segment of `keyPath` removed, so the
-// "everything outside the server map" comparison ignores the map itself. Only the
-// first segment matters for the configs we handle (single-level keys).
 function withoutKey(root: unknown, keyPath: McpKeyPath): unknown {
   if (!isObject(root)) return root;
   const segments = keySegments(keyPath);
@@ -478,9 +369,6 @@ function withoutKey(root: unknown, keyPath: McpKeyPath): unknown {
   return remove(root, 0);
 }
 
-// Build a nested object `{ a: { b: value } }` from a dotted `keyPath` plus a
-// final `name` segment. Used to author a new file and to serialize a lone TOML
-// table for the append.
 function nestByPath(keyPath: McpKeyPath, name: string, value: unknown): Record<string, unknown> {
   const segments = [...keySegments(keyPath), name];
   const root: Record<string, unknown> = {};
@@ -513,8 +401,6 @@ function tomlKeyPath(keyPath: McpKeyPath): string {
   }
   return segments.join(".");
 }
-
-// --- Small pure utilities ---
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -554,9 +440,6 @@ const LEGACY_MACOS_BROWSER_HELPER_SUFFIXES = [
 ] as const;
 const STABLE_MACOS_BROWSER_HELPER_SUFFIX = "/Contents/MacOS/kodade-mcp";
 
-// A path change is ownership evidence only for the exact shapes Ködade writes
-// and only within the same Ködade .app bundle. This heals profile
-// switches without turning a same-name user server into a replaceable entry.
 function isLegacyBrowserHelperMigration(
   existing: unknown,
   proposed: Record<string, unknown>,
@@ -594,11 +477,6 @@ function browserHelperPath(value: unknown): string | null {
   return null;
 }
 
-// Ködade shipped this bundle as "kodade.app" before the macOS app identity
-// rename and as "Kodade.app" after it, so an upgraded install proposes the same
-// helper under a differently cased bundle name. Only that one known segment is
-// case-normalized; every other part of a user-supplied path stays byte-exact,
-// so a genuinely different directory or bundle name is still a different path.
 const KODADE_BUNDLE_SEGMENT = /\/kodade\.app(?=\/|$)/i;
 const KODADE_BUNDLE_NAME = "/Kodade.app";
 
@@ -612,8 +490,6 @@ function browserBundleRoot(path: string, suffix: string): string | null {
   return root.endsWith(KODADE_BUNDLE_NAME) ? root : null;
 }
 
-// Structural equality over JSON-ish values (objects, arrays, primitives). Used to
-// prove neighbor servers and out-of-map config survived the merge unchanged.
 export function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== typeof b) return false;
@@ -632,9 +508,6 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   return false;
 }
 
-// A minimal line-level diff (common-prefix/suffix trim) for the preview surface.
-// One hunk capturing the changed middle region — enough to render "N lines added"
-// and show the new table, and enough for a test to assert an addition-only edit.
 export function lineDiff(before: string, after: string): DiffHunk[] {
   const a = before.length === 0 ? [] : before.split("\n");
   const b = after.split("\n");

@@ -1,7 +1,3 @@
-// The v2 Workspaces sidebar (issue #62, slice b): one list, one row per
-// workspace (project), and every chat, terminal, and task inside it. No
-// branded section headings survive into v2.
-
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createStore, type StoreApi } from "zustand/vanilla";
@@ -140,8 +136,6 @@ describe("WorkspacesSection", () => {
     );
 
     expect(host.querySelectorAll("[data-workspace-project]")).toHaveLength(2);
-    // The chrome title already says "workspaces"; the section itself renders
-    // no visible heading (a11y keeps the aria-label).
     expect(host.textContent).not.toContain("Workspaces");
     expect(host.querySelector('[aria-label="Workspaces"]')).not.toBeNull();
     expect(host.textContent).not.toContain("KödChat");
@@ -149,9 +143,6 @@ describe("WorkspacesSection", () => {
   });
 
   it("highlights the remembered session only in the active project", () => {
-    // Every project remembers its own selection, but only the active
-    // project's session is on screen — a highlighted row under every expanded
-    // project reads as several open windows at once.
     const { projects, work } = projectsWithEverything();
     projects.setState({
       expandedProjects: { p1: true, p2: true },
@@ -194,7 +185,6 @@ describe("WorkspacesSection", () => {
     expect(open.querySelector("button[data-task-group]")?.textContent).toContain(
       "Ship the sidebar",
     );
-    // A collapsed workspace lists nothing.
     expect(host.querySelector('[data-workspace-sessions="p2"]')).toBeNull();
   });
 
@@ -234,7 +224,6 @@ describe("WorkspacesSection", () => {
 
     expect(host.querySelectorAll("button[data-task-group]")).toHaveLength(0);
     expect(host.textContent).not.toContain("Ship the sidebar");
-    // 1 chat + 1 terminal + 1 split; the work session is not counted.
     const count = host.querySelector(
       '[data-workspace-project="p1"] button[aria-label="Open kodade project"] span:last-child',
     );
@@ -261,8 +250,6 @@ describe("WorkspacesSection", () => {
     expect(host.querySelector("[data-workspace-sessions]")).toBeNull();
   });
 
-  // Regression for #97: clicking a KödWork task opens the dedicated Task tab
-  // instead of hijacking whatever project/workspace is already on screen.
   it("opens a task on the dedicated Task tab without touching the active project", async () => {
     agentsStore.getState().selectRun(null);
     const setActiveProject = vi.fn(async () => {});
@@ -271,8 +258,6 @@ describe("WorkspacesSection", () => {
         { id: "p1", name: "kodade", path: "/repo" },
         { id: "p2", name: "docs", path: "/docs" },
       ],
-      // The task belongs to p2, a BACKGROUND project — p1 is what's active and
-      // open on the Code tab right now.
       sessions: [
         { id: "c1", projectId: "p1", name: "claude 1", kind: "chat" as const, nameLocked: true },
         { id: "task1", projectId: "p2", name: "work 1", kind: "work" as const },
@@ -312,8 +297,6 @@ describe("WorkspacesSection", () => {
       await Promise.resolve();
     });
 
-    // The whole point of a dedicated task surface: viewing it is a read, never
-    // a "go to this project" gesture, and it never opens a files-store tab.
     expect(setActiveProject).not.toHaveBeenCalled();
     expect(projects.getState().activeProjectId).toBe("p1");
     expect(projects.getState().shellLayout.activeTab).toBe("task");
@@ -321,8 +304,6 @@ describe("WorkspacesSection", () => {
   });
 });
 
-// Minimal stand-in for the terminal registry: this suite never inspects PTY
-// I/O, it only needs addProject()'s auto-open to resolve.
 function fakeRegistry() {
   return {
     open: () => {},
@@ -343,8 +324,6 @@ async function setupLiveSection() {
   await projectsStore.getState().hydrate();
   await projectsStore.getState().addProject("/repo-a");
   await projectsStore.getState().addProject("/repo-b");
-  // addProject() force-expands the project it activates; force /repo-a closed
-  // so its row exercises a real closed -> open transition.
   const project = projectsStore
     .getState()
     .projects.find((p) => p.path === "/repo-a")!;
@@ -395,8 +374,6 @@ describe("workspace row click expands (#60, carried into v2)", () => {
     });
     expect(projectsStore.getState().expandedProjects[project.id]).toBe(true);
 
-    // setActiveProject force-expands on every call, so the collapse path has
-    // to reconcile after it resolves — the async race #60 fixed.
     await act(async () => {
       nameButton.click();
     });

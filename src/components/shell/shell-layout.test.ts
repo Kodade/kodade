@@ -1,6 +1,3 @@
-// Pure model tests for the v2 shell layout: defaults, v1 migration, per-field
-// fallback, and "never throws" on junk from disk.
-
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SIZES,
@@ -15,7 +12,6 @@ import {
   migrateShellLayout,
 } from "./shell-layout";
 
-// v1 files share of the editor area: 16 / (16 + 30) * 100.
 const FILES_PCT = 34.78;
 
 describe("defaultShellLayout", () => {
@@ -63,7 +59,6 @@ describe("migrateShellLayout from real v1 shapes", () => {
   });
 
   it("migrates a user-dragged v1 map, keeping the sidebar width", () => {
-    // A real drag: sidebar widened to 22, remaining panes summing to ~100.
     const v1 = sizesToLayout([22, 34, 16, 28]);
     expect(v1).toEqual({ sidebar: 22, terminal: 34, editor: 28, files: 16 });
     const migrated = migrateShellLayout(v1);
@@ -73,15 +68,12 @@ describe("migrateShellLayout from real v1 shapes", () => {
   });
 
   it("migrates the persisted v1 array the projects store writes", () => {
-    // The store persists PaneSizes: [sidebar, terminal, files, editor].
     const sizes = layoutToSizes(sizesToLayout([22, 34, 16, 28]));
     expect(sizes).toEqual([22, 34, 16, 28]);
     expect(migrateShellLayout(sizes).sidebarPct).toBe(22);
   });
 
   it("uses the default width when the persisted sidebar was collapsed", () => {
-    // Dragging the sidebar to 0 does persist (shouldPersistLayout only gates
-    // rail mode), so a saved zero must not become a 0%-wide v2 sidebar.
     expect(migrateShellLayout(sizesToLayout([0, 54, 16, 30])).sidebarPct).toBe(
       14,
     );
@@ -97,15 +89,12 @@ describe("migrateShellLayout from real v1 shapes", () => {
   });
 
   it("migrates a files-collapsed v1 map (files rail never persists a width)", () => {
-    // shouldPersistLayout(_, "full", true) is false, so only pre-rail docs can
-    // hold a zero files pane; the sidebar still carries over.
     const migrated = migrateShellLayout(sizesToLayout([14, 56, 0, 30]));
     expect(migrated.sidebarPct).toBe(14);
     expect(migrated.editor.filesPct).toBe(FILES_PCT);
   });
 
   it("carries the user's files/editor ratio into filesPct", () => {
-    // Files dragged wide: 25 / (25 + 21) * 100 = 54.35 of the editor area.
     expect(migrateShellLayout([14, 40, 25, 21]).editor.filesPct).toBe(54.35);
     expect(
       migrateShellLayout(sizesToLayout([14, 40, 25, 21])).editor.filesPct,
@@ -120,7 +109,6 @@ describe("migrateShellLayout from real v1 shapes", () => {
     const restored = sizesToRestoredLayout([0, 54, 16, 30], ["sidebar"]);
     const migrated = migrateShellLayout(restored);
     expect(migrated.sidebarPct).toBe(14);
-    // files 13.76 / (13.76 + 25.8) * 100
     expect(migrated.editor.filesPct).toBeCloseTo(34.78, 1);
   });
 
@@ -136,8 +124,8 @@ describe("migrateShellLayout from real v1 shapes", () => {
 
   it("ignores 4-number arrays that fail the persisted sanity check", () => {
     expect(migrateShellLayout([-14, 40, 46, 28])).toEqual(defaultShellLayout());
-    expect(migrateShellLayout([1, 2, 3, 4])).toEqual(defaultShellLayout()); // sum too low
-    expect(migrateShellLayout([50, 50, 50, 50])).toEqual(defaultShellLayout()); // sum too high
+    expect(migrateShellLayout([1, 2, 3, 4])).toEqual(defaultShellLayout());
+    expect(migrateShellLayout([50, 50, 50, 50])).toEqual(defaultShellLayout());
     expect(migrateShellLayout([0, 0, 0, 0])).toEqual(defaultShellLayout());
   });
 
@@ -175,12 +163,10 @@ describe("migrateShellLayout with v2 documents", () => {
 
   it("never restores an expanded pane (booting into a full-app pane traps the user)", () => {
     for (const expanded of ["chat", "terminal"] as const) {
-      // Valid v2 fast path...
       expect(
         migrateShellLayout({ ...valid, code: { ...valid.code, expanded } }).code
           .expanded,
       ).toBeNull();
-      // ...and the damaged-document path.
       expect(
         migrateShellLayout({ version: 2, code: { expanded } }).code.expanded,
       ).toBeNull();
@@ -231,7 +217,6 @@ describe("migrateShellLayout with v2 documents", () => {
     });
     expect(migrated.sidebarPct).toBe(14);
     expect(migrated.code.chatPct).toBe(50);
-    // Untouched fields survive the per-field fallback.
     expect(migrated.activeTab).toBe("editor");
     expect(migrated.code.mode).toBe("terminal");
   });
@@ -282,7 +267,6 @@ describe("migrateShellLayout with v2 documents", () => {
   });
 
   it("treats a wrong version number as a damaged v2 document", () => {
-    // Fields still readable are kept; the version is normalized to 2.
     const migrated = migrateShellLayout({ ...valid, version: 99 });
     expect(migrated.version).toBe(2);
     expect(migrated.activeTab).toBe("editor");

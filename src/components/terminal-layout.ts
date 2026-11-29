@@ -27,9 +27,6 @@ export function terminalLeafIds(node: TerminalLayoutNode | null): string[] {
   return [...terminalLeafIds(node.first), ...terminalLeafIds(node.second)];
 }
 
-// Replace only the requested leaf. Existing parents stay intact, so a vertical
-// split inside the top half of a horizontal split produces two top panes and
-// one bottom pane instead of re-laying out all terminals.
 export function splitTerminalLeaf(
   node: TerminalLayoutNode,
   sessionId: string,
@@ -61,8 +58,6 @@ export function splitTerminalLeaf(
   return second === node.second ? node : { ...node, second };
 }
 
-// Removing a leaf promotes its sibling into the vacated parent. No empty split
-// containers remain, so the surviving panes automatically consume the space.
 export function removeTerminalLeaf(
   node: TerminalLayoutNode | null,
   sessionId: string,

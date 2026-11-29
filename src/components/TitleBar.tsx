@@ -15,10 +15,6 @@ import {
   ReviewIcon,
 } from "./TabStrip";
 
-// The v2 shell's tabs, in the order they read across the title bar. Task sits
-// between Code and Editor: it is a dedicated KödWork task surface (#95, #97),
-// not a mode of either neighbor, and it is ALWAYS in this list — the switcher
-// must stay visible and complete whether or not a task is running.
 const SHELL_TABS: readonly { id: ShellTabId; label: string }[] = [
   { id: "agents", label: "Agents" },
   { id: "code", label: "Code" },
@@ -26,15 +22,10 @@ const SHELL_TABS: readonly { id: ShellTabId; label: string }[] = [
   { id: "editor", label: "Editor" },
 ];
 
-// Matches the native title-bar height while leaving room for macOS traffic lights.
 export function TitleBar() {
-  // Archived embedded browser (#62): compiled out of public builds, and still
-  // hidden on any platform that cannot host the native child view.
   const browserPaneCapable = useStore(capabilitiesStore, (state) =>
     browserPaneAvailable(state.capabilities),
   );
-  // v2 shell (issues #62/#65): shipped and on by default; the title-bar
-  // action below is the escape hatch back to the classic v1 layout.
   const shellFeature = RELEASE_MANIFEST.features.shell;
   const shellV2Enabled = useStore(appStore, (s) => s.shellV2Enabled);
   const activeTab = useStore(appStore, (s) => s.shellLayout.activeTab);
@@ -43,8 +34,6 @@ export function TitleBar() {
   return (
     <header
       data-tauri-drag-region
-      // `relative` only when the pills need a positioning context, so a build
-      // without them keeps the exact class list it always had.
       className={`${showShellTabs ? "relative " : ""}flex h-[34px] shrink-0 items-center justify-between border-b border-border bg-surface pl-[78px] text-text`}
     >
       <div data-tauri-drag-region className="flex items-center gap-1.5">
@@ -62,13 +51,6 @@ export function TitleBar() {
       )}
       <div className="flex h-full items-stretch">
         {shellFeature && (
-          // v2.0.0 escape hatch back to the classic v1 shell: always visible,
-          // in both states, so either layout is one click away. Planned for
-          // retirement one release after v2.0.0.
-          //
-          // Deliberately fenced off from the tab-opening cluster on its right
-          // (own divider plus a gap): this button reparents the whole workspace,
-          // so it must not sit flush against "open github".
           <div
             data-shell-switch
             className="mr-2 flex h-full items-stretch border-r border-border"
@@ -112,11 +94,6 @@ export function TitleBar() {
   );
 }
 
-// Centered segmented control for the v2 shell's tabs. Absolutely centered on
-// the title bar so it stays put no matter how many right-hand actions show.
-// None of these elements carry data-tauri-drag-region: only elements that have
-// the attribute start a window drag, so the buttons stay clickable — the same
-// way the TitleAction buttons do.
 function ShellTabPills({
   activeTab,
   onSelect,
@@ -126,9 +103,6 @@ function ShellTabPills({
 }) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
 
-  // Roving focus with automatic activation: only the selected pill is in the
-  // tab order, and Left/Right move selection AND focus together. Enter/Space
-  // need no handling — these are real buttons, so the browser fires onClick.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step =
       event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -177,8 +151,6 @@ function ShellTabPills({
   );
 }
 
-// Simple state-carrying glyph for the layout switch: filled when the tabbed
-// shell is on, outlined while the classic layout is in use.
 function ShellToggleIcon({ active }: { active: boolean }) {
   return (
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">

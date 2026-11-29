@@ -1,9 +1,3 @@
-// Full-mode sidebar frame and its PTY workspace projection.
-//
-// Extracted verbatim from ProjectsSidebar.tsx (issue #62) so the v1 sidebar and
-// the v2 Workspaces sidebar can share one frame. ProjectsSidebar re-exports
-// everything here, so existing importers and tests are unaffected.
-
 import { useEffect, useState, type ReactNode } from "react";
 import {
   isChatSession,
@@ -28,22 +22,16 @@ import { WorkspaceWorkList } from "./WorkspaceWorkList";
 import type { WorkspaceActions } from "./WorkspaceCard";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 
-// Injectable full-mode seam for component tests. The production sidebar
-// owns store subscriptions; this boundary receives the already-projected view.
 export type FullWorkspaceSidebarProps = {
   view: WorkspaceView;
   projects: Project[];
   appearance: "dark" | "light";
   activeProjectId: string | null;
   actions: WorkspaceActions;
-  // Rendered above the workspace cards (the KödChat project/thread tree).
   lead?: ReactNode;
   supplemental?: ReactNode;
   footer?: ReactNode;
-  // The former terminal work shelf is retained only as an injectable legacy
-  // seam for its isolated projection tests. The production sidebar is chat-only.
   showTerminalShelf?: boolean;
-  // Store-connected agent quick-launch button, injected past the pure seam.
   launcher?: ReactNode;
 };
 
@@ -133,9 +121,6 @@ export function projectWorkspaceView(
   const projectedById = new Map(
     view.groups.flatMap((group) => group.sessions).map((session) => [session.sessionId, session]),
   );
-  // Workspace cards are for PTY sessions only. KödChat threads and KödWork
-  // tasks are sessions too, but they belong to their own sections — without
-  // this they would also appear here as empty "Workspace N" cards.
   const ptySessions = sessions.filter(
     (session) =>
       !isChatSession(session) &&
@@ -231,14 +216,10 @@ export function projectWorkspaceView(
   };
 }
 
-// Projection output is scalar metadata in a fixed order. Keeping the previous
-// value when it is identical avoids a sidebar rerender for every clock tick.
 function sameWorkspaceView(left: WorkspaceView, right: WorkspaceView): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-// The projection owns all activity policy. This hook only refreshes the clock
-// boundary and overlays live display names owned by the projects store.
 function useWorkspaceView(
   activity: ActivityModule,
   sessions: SessionMeta[],
@@ -265,8 +246,6 @@ type FullWorkspaceProjectionProps = Omit<FullWorkspaceSidebarProps, "view"> & {
   sessions: SessionMeta[];
 };
 
-// This is mounted only in full mode so the compact rail never starts a
-// workspace projection clock.
 export function FullWorkspaceProjection({
   activity,
   sessions,

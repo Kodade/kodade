@@ -1,19 +1,12 @@
-// v2 shell frame (issue #62). The panes are mocked: what matters here is that
-// the Code tab keeps its content mounted across tab switches, since the real
-// panes host terminals that live outside React.
-
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// State shared with the mocks (hoisted alongside them): a ChatPane mount
-// counter, and every layout the Code tab's Group was imperatively given.
 const mocks = vi.hoisted(() => ({
   chatMounts: 0,
   setLayouts: [] as Record<string, number>[],
   resizes: [] as string[],
   panelRef: { current: null } as { current: unknown },
-  // Every onLayoutChanged handler a Group registered, in mount order.
   layoutHandlers: [] as ((
     layout: Record<string, number>,
     meta: { isUserInteraction: boolean },
@@ -21,8 +14,6 @@ const mocks = vi.hoisted(() => ({
   files: null as unknown,
 }));
 
-// The REAL files store (over the MockFiles IPC) stands in for the app's, so
-// the shell's auto-switch is validated against the actions the app calls.
 vi.mock("../../store/appStore", async () => {
   const { createStore } = await import("zustand/vanilla");
   const { createFilesStore } = await import("../../store/files");
@@ -44,13 +35,11 @@ vi.mock("../../store/appStore", async () => {
       layout: [14, 40, 16, 30],
       sidebarMode: "full",
       filesCollapsed: false,
-      // The Agents tab reads these; an empty workspace list is enough here.
       projects: [],
       activeProjectId: null,
       setShellLayout: (shellLayout: unknown) => set({ shellLayout }),
     })),
     filesStore: createFilesStore({ files }),
-    // The Agents tab's real dependencies, wired against in-memory mocks.
     agentsStore: createAgentsStore({
       store: createPersonaStore({ storage: new MockStorage() }),
     }),
@@ -150,7 +139,6 @@ import { ShellV2 } from "./ShellV2";
 
 const files = () => filesStore.getState();
 
-// A user-initiated return to the Code tab.
 const backToCode = () =>
   appStore.getState().setShellLayout({
     ...appStore.getState().shellLayout,
@@ -167,8 +155,6 @@ describe("ShellV2", () => {
     mocks.resizes = [];
     mocks.panelRef = { current: null };
     mocks.layoutHandlers = [];
-    // The files store is module-level: drop the test root's tab closure so
-    // each case starts from an empty workspace.
     filesStore.getState().dropTabsForRoot("/repo");
     filesStore.setState({ openTabs: [], activeTab: null, selectedPath: null });
     appStore.setState({
@@ -188,12 +174,9 @@ describe("ShellV2", () => {
     container.remove();
   });
 
-  // Geometry written by the editor group alone (the sidebar group shares the
-  // same mock recorder).
   const editorSetLayouts = () =>
     mocks.setLayouts.filter((layout) => "editor" in layout);
 
-  // Let the next-frame reassert run (jsdom's rAF is real here).
   const nextFrame = () =>
     act(
       async () =>
@@ -211,11 +194,8 @@ describe("ShellV2", () => {
     for (const id of ["chat", "terminal"]) {
       expect(code.querySelector(`[data-panel="${id}"]`)).not.toBeNull();
     }
-    // The sidebar is not one of the Code tab's resizable panels in v2, and the
-    // editor moved to its own tab.
     expect(code.querySelector('[data-panel="sidebar"]')).toBeNull();
     expect(code.querySelector('[data-panel="editor"]')).toBeNull();
-    // Panels are paired with the title bar's pills for screen readers.
     expect(code.getAttribute("id")).toBe("shell-panel-code");
     expect(code.getAttribute("aria-labelledby")).toBe("shell-tab-code");
   });
@@ -229,7 +209,6 @@ describe("ShellV2", () => {
     const editor = container.querySelector('[data-tab-id="editor"]')!;
     expect(editor.querySelector("[data-editor]")).not.toBeNull();
     expect(editor.querySelector("[data-files]")).not.toBeNull();
-    // Read-only geometry in this slice: the saved files ratio, rendered.
     const group = editor.querySelector("[data-group]")!;
     expect(JSON.parse(group.getAttribute("data-default-layout")!)).toEqual({
       editor: 65.22,
@@ -237,18 +216,12 @@ describe("ShellV2", () => {
     });
   });
 
-  // Same hazard the v1 shell documents: the rail's fixed 44px constraint is
-  // reconciled after this parent effect, so the saved ratio has to be
-  // reasserted on the next frame or the files pane stays stranded. jsdom can't
-  // reproduce the clamp, so the mechanism itself is what's asserted.
   it("reasserts the editor split on the next frame when the files rail expands", async () => {
     appStore.setState({
       shellLayout: { ...defaultShellLayout(), activeTab: "editor" },
       filesCollapsed: true,
     });
     act(() => root.render(<ShellV2 />));
-    // Two groups write geometry now (the sidebar's and the editor's), and the
-    // mocks share one recorder: this case is about the editor split alone.
     expect(editorSetLayouts()).toEqual([{ editor: 65.22, files: 34.78 }]);
     await nextFrame();
     expect(editorSetLayouts()).toHaveLength(1);
@@ -267,12 +240,8 @@ describe("ShellV2", () => {
     expect(mocks.resizes).toContain("34.78%");
   });
 
-  // The sidebar is a resizable panel in the v2 shell, not a fixed width: its
-  // drag persists through the same clamped path as the editor split, so a
-  // fresh install isn't pinned at the default 14% forever (#65).
   it("writes the sidebar width back on a user drag, clamped", () => {
     act(() => root.render(<ShellV2 />));
-    // The shell group mounts with the saved sidebar width.
     const group = container.querySelector("[data-group]")!;
     expect(JSON.parse(group.getAttribute("data-default-layout")!)).toEqual({
       sidebar: 14,
@@ -289,7 +258,6 @@ describe("ShellV2", () => {
     drag(21.436);
     expect(appStore.getState().shellLayout.sidebarPct).toBe(21.44);
 
-    // Beyond the persisted contract's bounds: clamped, never rejected.
     drag(64);
     expect(appStore.getState().shellLayout.sidebarPct).toBe(40);
     drag(1);
@@ -307,7 +275,6 @@ describe("ShellV2", () => {
     );
     expect(appStore.getState().shellLayout.sidebarPct).toBe(14);
 
-    // Programmatic setLayout reports isUserInteraction=false.
     act(() => appStore.setState({ sidebarMode: "full" }));
     act(() =>
       mocks.layoutHandlers[0]!({ sidebar: 30, tabs: 70 }, {
@@ -332,7 +299,6 @@ describe("ShellV2", () => {
     drag(52.126);
     expect(appStore.getState().shellLayout.editor.filesPct).toBe(52.13);
 
-    // Beyond the persisted contract's bounds: clamped, never rejected.
     drag(97);
     expect(appStore.getState().shellLayout.editor.filesPct).toBe(90);
     drag(2);
@@ -346,7 +312,6 @@ describe("ShellV2", () => {
     });
     act(() => root.render(<ShellV2 />));
 
-    // The rail's fixed 44px is not a width the user chose.
     act(() =>
       mocks.layoutHandlers.at(-1)!({ editor: 95, files: 5 }, {
         isUserInteraction: true,
@@ -354,7 +319,6 @@ describe("ShellV2", () => {
     );
     expect(appStore.getState().shellLayout.editor.filesPct).toBe(34.78);
 
-    // Programmatic setLayout reports isUserInteraction=false.
     act(() => appStore.setState({ filesCollapsed: false }));
     act(() =>
       mocks.layoutHandlers.at(-1)!({ editor: 20, files: 80 }, {
@@ -369,16 +333,13 @@ describe("ShellV2", () => {
     act(() => root.render(<ShellV2 />));
     expect(appStore.getState().shellLayout.activeTab).toBe("code");
 
-    // The title bar's github action.
     act(() => files().openGithubTab());
     expect(appStore.getState().shellLayout.activeTab).toBe("editor");
 
-    // Back to Code by hand, then KödChat's review handoff.
     act(() => backToCode());
     act(() => files().openReviewTab());
     expect(appStore.getState().shellLayout.activeTab).toBe("editor");
 
-    // A file opened from the tree counts too.
     act(() => backToCode());
     await act(async () => void (await files().selectFile("/repo/a.ts")));
     expect(appStore.getState().shellLayout.activeTab).toBe("editor");
@@ -390,8 +351,6 @@ describe("ShellV2", () => {
     act(() => files().openBrowserTab());
     act(() => backToCode());
 
-    // In-page navigation, a close picking a neighbor, and the cycle shortcut
-    // are not requests to look at the editor.
     act(() => files().setBrowserUrl("https://kodade.com"));
     act(() => files().openGithubTab());
     act(() => backToCode());
@@ -404,14 +363,11 @@ describe("ShellV2", () => {
     await act(async () => void (await files().setRoot("/repo")));
     act(() => root.render(<ShellV2 />));
 
-    // Nothing about a chat message or a PTY touches the files store's tabs.
     act(() => files().setFilter("a"));
     act(() => appStore.setState({ sidebarMode: "full" }));
     expect(appStore.getState().shellLayout.activeTab).toBe("code");
   });
 
-  // The subscription lives and dies with this component, and this component
-  // only ever mounts under the v2 shell — v1 and public builds never install it.
   it("stops switching once the v2 shell is gone", async () => {
     await act(async () => void (await files().setRoot("/repo")));
     act(() => root.render(<ShellV2 />));
@@ -420,7 +376,6 @@ describe("ShellV2", () => {
     act(() => files().openGithubTab());
     expect(appStore.getState().shellLayout.activeTab).toBe("code");
 
-    // afterEach unmounts again; make that a no-op safely.
     root = createRoot(document.createElement("div"));
   });
 
@@ -439,7 +394,6 @@ describe("ShellV2", () => {
       review: true,
     });
 
-    // Closing from the tab strip clears the flag; nothing reopens it.
     act(() => files().closeTab({ kind: "github" }));
     expect(appStore.getState().shellLayout.editor.panels).toEqual({
       github: false,
@@ -475,10 +429,6 @@ describe("ShellV2", () => {
     ).toBe("");
   });
 
-  // The dedicated KödWork task surface (#95, #97): a task is its own tab, not
-  // a mode of Agents or Code, and switching to it must never unmount the
-  // Code tab's live chat/terminal (the same keep-alive invariant every other
-  // tab already honors).
   describe("Task tab (#95, #97)", () => {
     it("renders as its own tab and keeps Code mounted underneath it", () => {
       act(() => root.render(<ShellV2 />));
@@ -494,7 +444,6 @@ describe("ShellV2", () => {
       const code = container.querySelector<HTMLElement>('[data-tab-id="code"]')!;
       expect(code.style.display).toBe("none");
       expect(container.querySelector('[data-tab-id="task"]')).not.toBeNull();
-      // Code's live chat/terminal never remounted just because Task took over.
       expect(mocks.chatMounts).toBe(1);
     });
 
@@ -508,11 +457,8 @@ describe("ShellV2", () => {
         });
       });
       const task = container.querySelector<HTMLElement>('[data-tab-id="task"]')!;
-      // The mocked kodworkStore has no "task-1" doc, so KodworkPane's own
-      // "no longer open" placeholder proves it mounted with the right id.
       expect(task.textContent).toContain("no longer open");
 
-      // Leave for Code, then come back: the selection survived untouched.
       act(() => backToCode());
       expect(task.style.display).toBe("none");
       act(() => {

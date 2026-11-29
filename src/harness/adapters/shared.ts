@@ -1,7 +1,3 @@
-// The generic adapter engine. Detection, scanning, and mutation are driven by
-// the catalog's HarnessLocations plus the pure scan/merge modules, so adding a
-// CLI is a catalog change rather than another pass-through adapter module.
-
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import type { ConfigIpc } from "../../ipc/contract";
@@ -20,21 +16,12 @@ import { lineDiff, mergeMcpServer, removeMcpServer, type McpFormat } from "../me
 import { nativeDirname } from "../../platform/native-path";
 import { harnessReadHalf } from "./read";
 
-// sha-256 of a string as lowercase hex — the same fingerprint Rust's config_write
-// compares against for optimistic concurrency (sha256_hex there). Reuses the
-// @noble/hashes already vendored for M9d licensing, so no new dependency.
 function sha256Hex(text: string): string {
   return bytesToHex(sha256(utf8ToBytes(text)));
 }
 
-// KödHarness's portable disable mechanic: a reversible `.disabled` suffix on the
-// skill/subagent entry (no CLI ships a disable switch). The same constant the
-// pure scanner uses to detect a disabled entry.
 const DISABLED_SUFFIX = ".disabled";
 
-// The enable/disable target path: add the suffix to disable, strip it to enable.
-// Idempotent — disabling an already-disabled path (or enabling an enabled one)
-// returns the path unchanged, and plan() guards against that no-op.
 function togglePath(before: string, action: "enable" | "disable"): string {
   if (action === "disable") {
     return before.endsWith(DISABLED_SUFFIX) ? before : `${before}${DISABLED_SUFFIX}`;
@@ -44,11 +31,6 @@ function togglePath(before: string, action: "enable" | "disable"): string {
     : before;
 }
 
-// A cheap, dependency-free content fingerprint (FNV-1a, 32-bit hex). Only used
-// to confirm a single-file skill's bytes survived a rename — an equality check,
-// not a security boundary (the Rust config_write uses real sha-256 for the
-// optimistic-concurrency guard). Keeping it here avoids a Web Crypto / async
-// dependency in the headless store path.
 function fingerprint(text: string): string {
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
@@ -69,9 +51,6 @@ async function readOptionalText(
   return { exists: text !== null, text: text ?? "" };
 }
 
-// Read one artifact's current text (for the pre-rename fingerprint), or null for
-// a directory skill / unreadable path. A guard rejection or dir read resolves to
-// null, so apply treats it as "no byte fingerprint" (a dir rename).
 async function readText(
   config: ConfigIpc,
   path: string,
@@ -85,9 +64,6 @@ async function readText(
   }
 }
 
-// Build an adapter for one CLI over the injected ConfigIpc. detect() reads the
-// CLI's catalog templates; scan() dispatches each location to the matching pure
-// scanner; mutations use the shared reversible plan/apply/verify flow below.
 export function createHarnessAdapter(
   cli: string,
   config: ConfigIpc,
@@ -95,15 +71,6 @@ export function createHarnessAdapter(
 ): HarnessAdapter {
   return {
     ...harnessReadHalf(cli, config),
-
-    // --- Reversible mutation half (M10d dir-rename + M10e byte writes) ---
-    //
-    // Three change kinds, one discipline: plan never touches disk; apply is the
-    // sole writer; verify rescans/re-reads; restore inverts. A `dir-rename`
-    // (M10d skills enable/disable) toggles a `.disabled` suffix. A `markdown`
-    // (M10e instruction edit) or structured `json`/`jsonc`/`toml` (M10e MCP
-    // safe-merge) change writes bytes through the guarded config_write, backing
-    // up the prior file first.
 
     async plan(change: HarnessChangeRequest): Promise<ConfigChange> {
       switch (change.action) {
@@ -154,14 +121,7 @@ export function createHarnessAdapter(
           change,
         };
       }
-      // A dir-rename is the M10d path: no bytes written, the inverse rename is the
-      // restore. A byte write (markdown edit / structured merge) goes through the
-      // guarded config_write, which backs up the prior file and enforces the
-      // optimistic-concurrency hash.
       if (change.format === "dir-rename") {
-        // Fingerprint the current bytes BEFORE renaming so verify can confirm a
-        // single-file skill survived byte-for-byte. A directory skill reads as
-        // null and carries an empty fingerprint.
         const priorText = await readText(config, change.before, change.projectRoot);
         const hash = priorText === null ? "" : fingerprint(priorText);
         await config.rename(change.before, change.after, change.projectRoot);
@@ -188,8 +148,6 @@ export function createHarnessAdapter(
         change.expectedHash ?? "",
         change.projectRoot,
       );
-      // The receipt's hash fingerprints the bytes we wrote, so verify can confirm
-      // the file on disk still matches the merge result (nothing raced the write).
       return {
         path: change.path,
         backupPath,
@@ -229,9 +187,6 @@ export function createHarnessAdapter(
             return { ok: false, reason: "the removed file state could not be verified" };
           }
         }
-        // A byte write verifies by re-reading: the file must still be exactly the
-        // bytes we merged. Any drift (a racing writer, a truncated write) fails,
-        // and the store auto-restores from the backup the receipt carries.
         const text = await readText(config, receipt.path, receipt.change.projectRoot);
         if (text === null) {
           return { ok: false, reason: "the written config could not be re-read" };
@@ -256,9 +211,6 @@ export function createHarnessAdapter(
       if (!originalGone) {
         return { ok: false, reason: "the original entry still exists after apply" };
       }
-      // Content survival: a single-file skill must hash identically after the
-      // strip/add. A directory skill has no byte fingerprint — its presence at
-      // the new path (with the source gone) is the survival evidence.
       if (hash) {
         const afterText = await readText(config, change.after, change.projectRoot);
         if (afterText === null) {
@@ -295,8 +247,6 @@ export function createHarnessAdapter(
           );
           return;
         }
-        // A byte write restores from the prior backup. A brand-new file has no
-        // backup, so remove only the exact bytes this receipt wrote.
         if (!receipt.backupPath) {
           await config.removeFile(
             receipt.path,
@@ -308,8 +258,6 @@ export function createHarnessAdapter(
         await config.restore(receipt.path, receipt.backupPath, receipt.change.projectRoot);
         return;
       }
-      // Invert the rename: the reverse direction is itself a valid ± ".disabled"
-      // rename, so the same guarded primitive restores the prior state.
       const { change } = receipt;
       await config.rename(change.after, change.before, change.projectRoot);
     },
@@ -329,10 +277,6 @@ function sameFileHashes(
   );
 }
 
-// --- M10d/M10e plan builders (pure over the injected ConfigIpc) ---
-
-// M10d: the reversible `.disabled` toggle for a skill/subagent. Reads no disk —
-// the rename target is derived from the artifact path.
 function planToggle(change: HarnessChangeRequest): ConfigChange {
   const artifact = change.artifact;
   if (!artifact) {
@@ -344,8 +288,6 @@ function planToggle(change: HarnessChangeRequest): ConfigChange {
   if (artifact.kind !== "skill" && artifact.kind !== "subagent") {
     throw new Error(`only skills and subagents can be toggled, not ${artifact.kind}`);
   }
-  // artifact.path is the entry itself — the LINK for a symlinked skill — so the
-  // rename operates on the link, never writing through into a dotfiles target.
   const before = artifact.path;
   const after = togglePath(before, change.action);
   if (before === after) {
@@ -359,7 +301,7 @@ function planToggle(change: HarnessChangeRequest): ConfigChange {
     before,
     after,
     diff: [{ before, after, context: `${verb} ${artifact.name}${via}` }],
-    backupPath: "", // the inverse rename IS the restore — no byte backup
+    backupPath: "",
     projectRoot: change.projectRoot,
   };
 }
@@ -406,11 +348,6 @@ function planSkillDir(change: HarnessChangeRequest): ConfigChange {
   };
 }
 
-// M10e: whole-file instruction edit through the guarded write surface. `plan`
-// reads the CURRENT bytes to build the diff and the optimistic-concurrency hash,
-// so a file that changed between read and apply is rejected by config_write. A
-// full replace is safe here — it is the user's own instruction file, not a
-// third-party structured config (those go through planAddMcpServer's merge).
 async function planEdit(config: ConfigIpc, change: HarnessChangeRequest): Promise<ConfigChange> {
   const payload = change.payload as InstructionEditPayload | undefined;
   if (!payload || typeof payload.path !== "string" || typeof payload.newText !== "string") {
@@ -437,7 +374,7 @@ async function planEdit(config: ConfigIpc, change: HarnessChangeRequest): Promis
     before,
     after: payload.newText,
     diff: lineDiff(before, payload.newText),
-    backupPath: "", // config_write takes the backup at apply time
+    backupPath: "",
     projectRoot: change.projectRoot,
     expectedHash: isNewFile ? "" : sha256Hex(before),
     isNewFile,
@@ -475,10 +412,6 @@ async function planRemoveFile(config: ConfigIpc, change: HarnessChangeRequest): 
   };
 }
 
-// M10e: the format-preserving MCP safe-merge. Reads the target config, delegates
-// the single-key merge + invariant assertion to merge.ts, and packages the result
-// as a ConfigChange the shared preview/apply surface consumes. A corrupt source or
-// a duplicate/over-broad merge throws here, before anything is staged for apply.
 async function planAddMcpServer(
   config: ConfigIpc,
   change: HarnessChangeRequest,
@@ -502,7 +435,7 @@ async function planAddMcpServer(
     before,
     after: merge.after,
     diff: merge.diff,
-    backupPath: "", // config_write takes the backup at apply time
+    backupPath: "",
     projectRoot: change.projectRoot,
     touchedKeys: [merge.touchedKey],
     mcpOperation: merge.operation,

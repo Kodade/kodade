@@ -1,7 +1,3 @@
-// Pure projection tests: the matrix groups artifacts sharing one (kind, path)
-// across CLIs into a single row, and falls back to per-artifact rows when
-// paths differ — no React, no store, just plain data in and out.
-
 import { describe, expect, it } from "vitest";
 import type { HarnessArtifact } from "./model";
 import { projectMatrix } from "./matrix";

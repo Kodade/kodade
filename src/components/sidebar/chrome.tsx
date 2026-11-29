@@ -1,10 +1,3 @@
-// Shared sidebar chrome: the Pane frame, the collapse toggle, the compact-rail
-// branch, the project color menu, and the store-backed WorkspaceActions.
-//
-// Extracted from ProjectsSidebar.tsx (issue #62) so the v1 sidebar and the v2
-// Workspaces sidebar render the same frame and only differ in full-mode
-// content. Behavior is unchanged from the v1 original.
-
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { Pane } from "../Pane";
@@ -17,7 +10,6 @@ import { RemoteHostsSection } from "../RemoteHostsSection";
 import { ProjectRail } from "../ProjectRail";
 import type { WorkspaceActions } from "../workspace/WorkspaceCard";
 
-// What the full-mode renderer needs from the chrome's store subscriptions.
 export type SidebarChromeContext = {
   projects: Project[];
   appearance: "dark" | "light";
@@ -40,8 +32,6 @@ export function SidebarChrome({
   const [colorMenu, setColorMenu] = useState<ProjectColorMenuState | null>(
     null,
   );
-  // Click-away dismisses without moving focus away from the clicked control.
-  // The focused menu owns its Escape contract and focus return below.
   useEffect(() => {
     if (!colorMenu) return;
     const dismiss = () => setColorMenu(null);
@@ -127,10 +117,6 @@ export function SidebarChrome({
   );
 }
 
-// Remote host management lives in Settings → Advanced → KödSSH (the canonical
-// surface). The sidebar's Remote section is the saved remote-project tree.
-// Plain/ad-hoc SSH sessions remain ordinary workspace cards; host discovery and
-// connection management live in Settings → Advanced → KödSSH.
 export function SidebarRemoteSection() {
   const hasRemoteWork = useStore(
     appStore,
@@ -140,8 +126,6 @@ export function SidebarRemoteSection() {
   return <RemoteHostsSection projectTree />;
 }
 
-// The header control never moves: whether it expands the rail or collapses the
-// full list, it remains in the 38px projects header for muscle memory.
 function SidebarToggle({ sidebarMode }: { sidebarMode: "full" | "rail" }) {
   const rail = sidebarMode === "rail";
   const action = rail ? "Expand projects sidebar" : "Collapse projects sidebar";
@@ -176,8 +160,6 @@ type ProjectColorMenuState = {
   opener: HTMLButtonElement;
 };
 
-// Compact project identity picker: palette paint lives only in colors.ts;
-// chrome is semantic so it re-skins with every app theme.
 function ProjectColorPicker({
   menu,
   appearance,

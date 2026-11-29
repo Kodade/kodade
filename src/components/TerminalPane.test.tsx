@@ -56,8 +56,6 @@ describe("TerminalPane splits", () => {
     const projectsStore = createProjectsStore({
       storage: new MockStorage(),
       registry: terminalRegistry,
-      // The public runtime passes autoStartTerminal: false (chat-first); leave
-      // it unset elsewhere so the older tests keep their exact behaviour.
       ...(chatFirst ? { autoStartTerminal: false } : {}),
       newId: (() => {
         let id = 0;
@@ -66,8 +64,6 @@ describe("TerminalPane splits", () => {
     });
     await projectsStore.getState().hydrate();
     await projectsStore.getState().addProject("/repo");
-    // Chat-first: adding a project auto-spawns no terminal, so there is no
-    // initial session to record.
     let initialTerminalId = projectsStore.getState().sessions[0]?.id ?? "";
     let workspaceId: string | undefined;
     if (workspaceTerminal) {
@@ -102,8 +98,6 @@ describe("TerminalPane splits", () => {
       projectsStore,
       terminalRegistry,
       initialTerminalId,
-      // Re-render the same pane with a new focus nonce (the v2 shell's
-      // tab-reactivation path); the pane is never remounted.
       async bumpFocusNonce(focusNonce: number) {
         await act(async () =>
           root?.render(
@@ -129,8 +123,6 @@ describe("TerminalPane splits", () => {
 
     const calls = terminalRegistry.sync.mock.calls;
     expect(calls.length).toBeGreaterThan(before);
-    // sync(container, visible, activeId) — the third argument is what the
-    // registry focuses.
     expect(calls.at(-1)?.[2]).toBe(initialTerminalId);
   });
 
@@ -215,10 +207,6 @@ describe("TerminalPane splits", () => {
   });
 
   it("opens a terminal from the empty state in the chat-first runtime (v2 Code tab)", async () => {
-    // The public runtime disables terminal auto-spawn (autoStartTerminal:
-    // false). An explicit click on "New terminal" must still work — it is the
-    // v2 Code tab's primary way to open one — via the project-scoped escape
-    // hatch, not the refused implicit path.
     const { projectsStore } = await renderPane({ chatFirst: true });
     expect(projectsStore.getState().sessions).toHaveLength(0);
 
@@ -231,14 +219,10 @@ describe("TerminalPane splits", () => {
 
     const sessions = projectsStore.getState().sessions;
     expect(sessions).toHaveLength(1);
-    expect(sessions[0].kind).toBeUndefined(); // a real terminal, not a chat
+    expect(sessions[0].kind).toBeUndefined();
   });
 
   it("embeds the new terminal in the selected chat instead of a second workspace", async () => {
-    // v2 Code tab with a chat on screen: "New terminal" joins that chat's
-    // workspace (same rule as launchInSession's chat-first path) and keeps the
-    // chat selected, so the sidebar never grows a second row for what the user
-    // sees as one workspace.
     const { projectsStore } = await renderPane({
       chatFirst: true,
       selectChat: true,
@@ -263,7 +247,6 @@ describe("TerminalPane splits", () => {
     expect(projectsStore.getState().activeSessionByProject[projectId]).toBe(
       chatId,
     );
-    // ...and the pane displays the chat-owned terminal it just made.
     expect(
       container!.querySelector(`[data-terminal-leaf-id="${terminal!.id}"]`),
     ).not.toBeNull();
@@ -280,8 +263,6 @@ describe("TerminalPane splits", () => {
     let owned = "";
     await act(async () => {
       owned = projectsStore.getState().addTerminal(projectId, chatId)!;
-      // A later standalone terminal in the same project must not displace the
-      // selected chat's own shell.
       projectsStore.getState().addSession(projectId, undefined, undefined, {
         projectScopedTerminal: true,
       });

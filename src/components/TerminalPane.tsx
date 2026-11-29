@@ -35,9 +35,6 @@ export type TerminalDisplayRegistry = RegistryLike & {
   ): void;
 };
 
-// Thin view over the session registry. A recursive split tree positions the
-// registry-owned terminal hosts without rebuilding or reparenting xterm, so a
-// split affects only the active leaf and never loses shell state or scrollback.
 export function TerminalPane({
   projectsStore = appStore,
   terminalRegistry = registry,
@@ -49,16 +46,11 @@ export function TerminalPane({
   terminalRegistry?: TerminalDisplayRegistry;
   voiceControls?: ReactNode;
   workspaceId?: string;
-  // Bump to re-assert the active terminal's focus without touching the DOM
-  // (the v2 shell uses it when its Code tab becomes visible again). Optional:
-  // callers that never change it get exactly the old behaviour.
   focusNonce?: number;
 }) {
   const hostsRef = useRef<HTMLDivElement>(null);
   const activeProjectId = useStore(projectsStore, (s) => s.activeProjectId);
   const sessions = useStore(projectsStore, (s) => s.sessions);
-  // A KödChat thread is a session too, but it owns no PTY host — selecting one
-  // must never make this pane try to display a terminal that doesn't exist.
   const selectedSessionId = useStore(projectsStore, (s) =>
     s.activeProjectId ? (s.activeSessionByProject[s.activeProjectId] ?? null) : null,
   );
@@ -71,9 +63,6 @@ export function TerminalPane({
         (session) => terminalInScope(session, activeProjectId, workspaceId),
       )
       .at(-1)?.id ?? null;
-  // When a chat thread is selected (the v2 Code tab's normal state), its own
-  // embedded terminal wins over the project's latest, so switching chats swaps
-  // this pane to that thread's shell instead of whichever PTY opened last.
   const chatOwnedTerminalId =
     selectedSession && isChatSession(selectedSession)
       ? (sessions
@@ -155,19 +144,12 @@ export function TerminalPane({
   const displayedLayout =
     renderedTree?.kind === "split" ? renderedTree.direction : "single";
 
-  // A project switch returns to one terminal. Sessions in the old project keep
-  // running and remain available from their workspace cards.
   useEffect(() => {
     setLayoutTree(activeSessionId ? terminalLeaf(activeSessionId) : null);
     setMaximizedSessionId(null);
     setEmbeddedSessionId(null);
-    // activeSessionId is intentionally read only at the project boundary.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeProjectId, workspaceId]);
 
-  // Sidebar selection focuses an existing split leaf. Selecting a different
-  // workspace starts that workspace in one-pane view; its other shells keep
-  // running and can be reintroduced with future persisted-layout work.
   useEffect(() => {
     if (!activeSessionId) {
       setLayoutTree((current) => pruneTerminalLayout(current, projectSessionIds));
@@ -217,8 +199,6 @@ export function TerminalPane({
     visibleKey,
   ]);
 
-  // The native drop listener is app-wide, so register this content host for
-  // position hit-testing instead of adding a competing DOM drag listener.
   useEffect(() => {
     const host = hostsRef.current;
     if (!host) return;
@@ -387,11 +367,6 @@ export function TerminalPane({
                     if (!activeProjectId) return;
                     if (!workspaceId) {
                       const state = projectsStore.getState();
-                      // With a chat selected, the terminal belongs to that
-                      // thread: embed it (same as launchInSession's chat-first
-                      // path) and keep the chat selected, so the chat window
-                      // stays populated and the sidebar doesn't grow a second
-                      // workspace row for what the user sees as one workspace.
                       if (selectedSession && isChatSession(selectedSession)) {
                         const newId = state.addTerminal(
                           activeProjectId,
@@ -405,12 +380,6 @@ export function TerminalPane({
                         }
                         return;
                       }
-                      // No chat selected: an explicit click is a project-scoped
-                      // terminal request. Without the flag the chat-first
-                      // runtime's addSession gate refuses (returns null)
-                      // whenever no chat workspace is selected — which made
-                      // this button dead in the v2 Code tab, where it is the
-                      // primary way to open one.
                       state.addSession(activeProjectId, undefined, undefined, {
                         projectScopedTerminal: true,
                       });

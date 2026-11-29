@@ -1,10 +1,3 @@
-// Keep-alive tab primitive (issue #62). The v2 shell must be able to switch
-// tabs without remounting a terminal pane: xterm hosts live outside React in
-// the SessionRegistry, and a remount would reparent live canvases mid-session
-// (a WKWebView/WebGL hazard). These tests pin mount identity, lazy mounting,
-// hidden-but-attached wrappers, and — the point of the primitive — that a
-// registry-owned terminal host survives repeated tab switches untouched.
-
 import { act, StrictMode, useEffect, useRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,8 +13,6 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-// Mount a KeepAliveTabs root whose tabs AND activeId can both change, so tests
-// can add, remove, and reorder the tab set.
 function renderTabs(
   tabs: KeepAliveTab[],
   activeId: string,
@@ -47,14 +38,12 @@ function renderTabs(
   };
 }
 
-// Wrapper elements in DOM order, by tab id.
 function wrapperOrder(host: HTMLElement): string[] {
   return [...host.querySelectorAll<HTMLElement>("[data-tab-id]")].map(
     (el) => el.dataset.tabId ?? "",
   );
 }
 
-// Wrapper lookup by the id we stamp on each tab shell.
 function wrapper(host: HTMLElement, id: string): HTMLElement | null {
   return host.querySelector<HTMLElement>(`[data-tab-id="${id}"]`);
 }
@@ -63,7 +52,6 @@ function isHidden(el: HTMLElement | null): boolean {
   return !!el && (el.style.display === "none" || el.hasAttribute("hidden"));
 }
 
-// Fake terminal factory, same shape as registry.test.ts — no xterm involved.
 function fakeFactory() {
   const created: string[] = [];
   const disposed: string[] = [];
@@ -110,7 +98,6 @@ describe("KeepAliveTabs", () => {
     setActive("b");
     setActive("a");
 
-    // Mounted exactly once per tab, and tab "a" is literally the same element.
     expect(mounts).toEqual(["a", "b"]);
     expect(host.querySelector('[data-testid="content-a"]')).toBe(first);
     expect(nodes[0]).toBe(first);
@@ -130,13 +117,11 @@ describe("KeepAliveTabs", () => {
     const { host, setActive, setTabs } = renderTabs(tabs, "a");
     setActive("b");
 
-    // Close "a": its content unmounts once and its wrapper leaves the DOM.
     setTabs([tabs[1]]);
     expect(cleanups).toEqual(["a"]);
     expect(wrapper(host, "a")).toBeNull();
     expect(host.querySelector('[data-testid="content-a"]')).toBeNull();
 
-    // Re-render a few times: no second cleanup, "b" stays mounted.
     setActive("b");
     setTabs([tabs[1]]);
     expect(cleanups).toEqual(["a"]);
@@ -157,8 +142,6 @@ describe("KeepAliveTabs", () => {
     const wrapperB = wrapper(host, "b");
     const previousOfB = wrapperB?.previousSibling;
 
-    // Caller reorders (drag-to-reorder, sort): mounted wrappers must not move,
-    // or React would insertBefore a live xterm subtree.
     setTabs([c, b, a]);
     expect(wrapperOrder(host)).toEqual(["a", "b"]);
     expect(wrapper(host, "a")).toBe(wrapperA);
@@ -166,7 +149,6 @@ describe("KeepAliveTabs", () => {
     expect(wrapperB?.previousSibling).toBe(previousOfB);
     expect(previousOfB).toBe(wrapperA);
 
-    // A newly activated tab appends at the end regardless of caller order.
     setActive("c");
     expect(wrapperOrder(host)).toEqual(["a", "b", "c"]);
   });
@@ -182,7 +164,7 @@ describe("KeepAliveTabs", () => {
     }));
     const { setActive } = renderTabs(tabs, "a");
     expect(seen.a.at(-1)).toBe(true);
-    expect(seen.b).toEqual([]); // never activated, never rendered
+    expect(seen.b).toEqual([]);
 
     setActive("b");
     expect(seen.a.at(-1)).toBe(false);
@@ -206,8 +188,6 @@ describe("KeepAliveTabs", () => {
     setActive("b");
     setActive("a");
 
-    // StrictMode remounts effects on purpose; what must hold is the wrapper
-    // set (no duplicates, no eager mount of "c") and no render loop.
     expect(wrapperOrder(host)).toEqual(["a", "b"]);
     expect(host.querySelectorAll('[data-testid="content-a"]')).toHaveLength(1);
     expect(wrapper(host, "c")).toBeNull();
@@ -254,8 +234,6 @@ describe("KeepAliveTabs", () => {
     expect(document.body.contains(b)).toBe(true);
   });
 
-  // Minimal stand-in for TerminalPane's sync effect: React owns the container,
-  // the registry owns the host inside it.
   function TerminalTab({
     registry,
     sessionId,
@@ -305,8 +283,6 @@ describe("KeepAliveTabs", () => {
       setActive("term");
     }
 
-    // Same host, same container, still attached, never disposed — and no
-    // re-adoption was needed to get there.
     expect(host.querySelector('[data-testid="hosts-s1"]')).toBe(container);
     expect(container?.firstElementChild).toBe(terminalHost);
     expect(terminalHost.parentElement).toBe(container);
@@ -328,7 +304,7 @@ describe("KeepAliveTabs", () => {
     expect(isHidden(wrapper(host, "term"))).toBe(true);
     expect(terminalHost.parentElement).toBe(container);
     expect(document.body.contains(terminalHost)).toBe(true);
-    expect(terminalHost.style.display).toBe(""); // registry never hid it
+    expect(terminalHost.style.display).toBe("");
     expect(disposed).toEqual([]);
   });
 });

@@ -1,7 +1,3 @@
-// Adapter tests: detect() resolves the right absolute locations for mac AND
-// windows path shapes, and scan() drives a fixture ConfigIpc through the pure
-// scanners. Uses the MockConfig stub, exercising the same seam the real app uses.
-
 import { describe, expect, it } from "vitest";
 import { MockConfig } from "../../ipc/mock";
 import type { ConfigScan, FileRead } from "../../ipc/contract";
@@ -24,10 +20,6 @@ const WINDOWS: ScanContext = {
   appDataLocal: "C:\\Users\\Keith\\AppData\\Local",
 };
 
-// A non-ASCII Windows username fixture (M10g): the harness must resolve
-// paths built from whatever the real home/AppData roots are, never assume
-// ASCII — nativeJoin and the template resolution are string-only, so a
-// unicode username exercises the same code path as a plain one.
 const WINDOWS_NON_ASCII: ScanContext = {
   home: "C:\\Users\\Keïth",
   platform: "windows",
@@ -96,9 +88,6 @@ describe("codex adapter detect()", () => {
   });
 
   it("stays home-relative on Windows — Codex CLI does not use %APPDATA% (M10g)", async () => {
-    // Unlike opencode, Codex CLI is documented as using %USERPROFILE%\.codex
-    // (home-relative) on Windows too, so this adapter's templates carry no
-    // `windows` override — confirm that holds and %APPDATA% is never consulted.
     const adapter = createHarnessAdapter("codex", new MockConfig());
     const global = await adapter.detect("global", WINDOWS);
     expect(global.map((l) => l.path)).toEqual([
@@ -178,10 +167,6 @@ describe("opencode adapter detect()", () => {
   });
 
   it("stays home-relative on Windows — opencode's config is ~/.config, not %APPDATA% (M10g)", async () => {
-    // opencode resolves its global config root via `xdg-basedir@5.1.0`'s
-    // `xdgConfig` (`XDG_CONFIG_HOME || os.homedir()/.config`) — no win32
-    // branch — so on Windows it lands at `%USERPROFILE%\.config\opencode`,
-    // home-relative like every other CLI. %APPDATA% is never consulted.
     const adapter = createHarnessAdapter("opencode", new MockConfig());
     const global = await adapter.detect("global", WINDOWS);
     expect(global.map((l) => l.path)).toEqual([
@@ -307,8 +292,6 @@ describe("adapter scan() over a fixture ConfigIpc", () => {
   it("produces a full inventory across instructions, skills, and mcp", async () => {
     const config = new MockConfig();
 
-    // Project CLAUDE.md present; project skills dir with one real + one disabled;
-    // .mcp.json with one server. Global skills dir is unreadable (permission).
     config.reads.set("/Users/keith/proj/CLAUDE.md", {
       kind: "text",
       content: "line one\nline two\n",
@@ -355,8 +338,6 @@ describe("adapter scan() over a fixture ConfigIpc", () => {
       content: JSON.stringify({ mcpServers: { bridgememory: { command: "kodade-mcp" } } }),
     } satisfies FileRead);
 
-    // Global-scope claude locations for a second detect pass — mark the global
-    // skills dir unreadable to assert the error reaches the inventory.
     config.scans.set("/Users/keith/.claude/skills", {
       status: "unreadable",
       root: "/Users/keith/.claude/skills",
@@ -374,10 +355,8 @@ describe("adapter scan() over a fixture ConfigIpc", () => {
       "skill:wip:false",
       "mcp-server:bridgememory:true",
     ]);
-    // No project-scope errors; the AGENTS.md-less project just yields no codex rows.
     expect(inventory.errors).toEqual([]);
 
-    // A global pass surfaces the unreadable skills dir as an inventory error.
     const globalInventory = await scanInventory([claude], "global", MAC, () => 1000);
     expect(globalInventory.errors).toEqual([
       {
@@ -391,15 +370,13 @@ describe("adapter scan() over a fixture ConfigIpc", () => {
   });
 
   it("treats missing files and dirs as empty without erroring", async () => {
-    const config = new MockConfig(); // everything missing by default
+    const config = new MockConfig();
     const claude = createHarnessAdapter("claude", config);
     const inventory = await scanInventory([claude], "project", MAC, () => 0);
     expect(inventory.artifacts).toEqual([]);
     expect(inventory.errors).toEqual([]);
   });
 });
-
-// --- M10d: skills/subagents enable-disable mutation path ---
 
 describe("adapter mutation (M10d skills enable/disable)", () => {
   const ROOT = "/Users/keith/proj";
@@ -461,7 +438,7 @@ describe("adapter mutation (M10d skills enable/disable)", () => {
     expect(config.renameCalls).toEqual([
       { path: `${SKILLS}/code-review`, newPath: `${SKILLS}/code-review.disabled`, projectRoot: ROOT },
     ]);
-    expect(receipt.hash).toBe(""); // a directory carries no byte fingerprint
+    expect(receipt.hash).toBe("");
 
     expect(await adapter.verify(receipt)).toEqual({ ok: true });
 
@@ -500,10 +477,9 @@ describe("adapter mutation (M10d skills enable/disable)", () => {
       artifact,
     });
     const receipt = await adapter.apply(change);
-    expect(receipt.hash).not.toBe(""); // a file carries a byte fingerprint
+    expect(receipt.hash).not.toBe("");
     expect(await adapter.verify(receipt)).toEqual({ ok: true });
 
-    // Tamper the renamed file's bytes: the fingerprint no longer matches.
     config.reads.set(`${path}.disabled`, { kind: "text", content: "tampered" });
     const tampered = await adapter.verify(receipt);
     expect(tampered.ok).toBe(false);
@@ -541,7 +517,7 @@ describe("adapter mutation (M10d skills enable/disable)", () => {
       projectRoot: ROOT,
       artifact,
     });
-    expect(change.before).toBe(link); // the link entry, not the dotfiles target
+    expect(change.before).toBe(link);
     const receipt = await adapter.apply(change);
     expect(config.renameCalls[0]).toEqual({
       path: link,
@@ -553,7 +529,6 @@ describe("adapter mutation (M10d skills enable/disable)", () => {
 
   it("verify fails when the rescan doesn't show the rename landing", async () => {
     const config = new MockConfig();
-    // The scan reports an empty skills dir, so the renamed entry is never found.
     config.scans.set(SKILLS, { status: "listing", root: SKILLS, entries: [] });
     const adapter = createHarnessAdapter("claude", config);
     const artifact = skillArtifact();
@@ -575,8 +550,6 @@ describe("adapter mutation (M10d skills enable/disable)", () => {
     await expect(
       adapter.plan({ artifactId: instruction.id, action: "disable", projectRoot: ROOT, artifact: instruction }),
     ).rejects.toThrow(/only skills and subagents/);
-    // M10e structured actions are implemented now — with no payload they reject
-    // on the missing input, not on "not implemented".
     await expect(
       adapter.plan({ artifactId: "x", action: "add-mcp-server", projectRoot: ROOT }),
     ).rejects.toThrow(/payload/);
@@ -585,8 +558,6 @@ describe("adapter mutation (M10d skills enable/disable)", () => {
     ).rejects.toThrow(/payload/);
   });
 });
-
-// --- M10e: instruction editing + MCP safe merge through the adapter ---
 
 describe("adapter mutation (M10e MCP safe merge)", () => {
   const ROOT = "/Users/keith/proj";
@@ -613,8 +584,8 @@ describe("adapter mutation (M10e MCP safe merge)", () => {
     expect(change.format).toBe("json");
     expect(change.touchedKeys).toEqual(["mcpServers.bridgememory"]);
     expect(change.isNewFile).toBe(false);
-    expect(change.expectedHash).toMatch(/^[0-9a-f]{64}$/); // sha-256 of prior bytes
-    expect(change.after).toContain('"github": { "command": "gh-mcp" }'); // neighbor kept
+    expect(change.expectedHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(change.after).toContain('"github": { "command": "gh-mcp" }');
 
     const receipt = await adapter.apply(change);
     expect(config.writeCalls[0]).toMatchObject({
@@ -632,7 +603,7 @@ describe("adapter mutation (M10e MCP safe merge)", () => {
   });
 
   it("creates a new config file and removes its exact bytes on rollback", async () => {
-    const config = new MockConfig(); // MCP absent → new file
+    const config = new MockConfig();
     const adapter = createHarnessAdapter("claude", config);
 
     const change = await adapter.plan({
@@ -650,7 +621,7 @@ describe("adapter mutation (M10e MCP safe merge)", () => {
     expect(change.expectedHash).toBe("");
 
     const receipt = await adapter.apply(change);
-    expect(receipt.backupPath).toBe(""); // nothing to back up
+    expect(receipt.backupPath).toBe("");
     expect(await adapter.verify(receipt)).toEqual({ ok: true });
     await adapter.restore(receipt);
     expect(config.removeFileCalls).toEqual([
@@ -699,7 +670,7 @@ describe("adapter mutation (M10e MCP safe merge)", () => {
         },
       }),
     ).rejects.toThrow(/not valid/);
-    expect(config.writeCalls).toEqual([]); // plan never writes
+    expect(config.writeCalls).toEqual([]);
   });
 
   it("verify fails when the written bytes don't match, so the store can restore", async () => {
@@ -718,7 +689,6 @@ describe("adapter mutation (M10e MCP safe merge)", () => {
       },
     });
     const receipt = await adapter.apply(change);
-    // Something else clobbers the file after the write.
     config.reads.set(MCP, { kind: "text", content: "tampered" });
     const result = await adapter.verify(receipt);
     expect(result.ok).toBe(false);

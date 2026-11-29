@@ -1,24 +1,6 @@
-// M10g release hardening: a deterministic, seeded fuzz/property corpus proving
-// the format-fidelity claim in merge.ts holds across randomly generated JSONC
-// and TOML configs — not just the hand-written fixtures in merge.test.ts.
-//
-// Every generated document varies: comment placement, indentation style,
-// blank lines, unicode/emoji keys and values, nested tables/objects, arrays,
-// CRLF vs LF line endings, and a leading UTF-8 BOM. For each one we add a
-// single new server and assert the SAME invariant merge.ts itself enforces at
-// runtime (assertSingleServerAdded) PLUS two things that invariant can't see:
-//   1. every original line of `before` survives byte-for-byte in `after`
-//      (comments, weird whitespace, and hand-tuned formatting are untouched);
-//   2. the file's line-ending style is never mixed by the edit.
-//
-// No fuzzing library is added as a dependency — this is a small, self-
-// contained seeded PRNG (mulberry32) so a failure is exactly reproducible from
-// its printed seed, and the corpus runs in milliseconds under vitest.
 import { describe, expect, it } from "vitest";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import { deepEqual, mergeMcpServer, parseByFormat } from "./merge";
-
-// --- Seeded PRNG (deterministic across CI runs) ---
 
 function mulberry32(seed: number): () => number {
   let a = seed;
@@ -57,8 +39,6 @@ function randomToken(rng: () => number): string {
   return `${pick(rng, UNICODE_TOKENS)}-${randInt(rng, 1000)}`;
 }
 
-// A scalar value. `allowNull` is false for TOML (the format has no null type
-// at all — smol-toml throws on null/undefined anywhere in the document).
 function randomScalar(rng: () => number, allowNull: boolean): unknown {
   const kinds = allowNull
     ? (["string", "number", "bool", "null", "unicode"] as const)
@@ -77,9 +57,6 @@ function randomScalar(rng: () => number, allowNull: boolean): unknown {
   }
 }
 
-// A server config object with random shape: always a command, sometimes args
-// (array), sometimes env (nested object with a unicode key), sometimes one
-// level of further nesting. Depth-capped so generation always terminates.
 function randomConfig(
   rng: () => number,
   allowNull: boolean,
@@ -98,7 +75,6 @@ function randomConfig(
   return cfg;
 }
 
-// A random map of 0-4 neighbor servers with unique unicode-flavored names.
 function randomNeighbors(
   rng: () => number,
   allowNull: boolean,
@@ -113,9 +89,6 @@ function randomNeighbors(
   return neighbors;
 }
 
-// Apply a random EOL style and an optional leading BOM to freshly-built LF
-// text. Returns the transformed text plus the EOL actually used, so callers
-// can split on the SAME separator when checking line-for-line preservation.
 function applyEolAndBom(
   rng: () => number,
   text: string,
@@ -127,10 +100,6 @@ function applyEolAndBom(
   return { text: out, eol, bom };
 }
 
-// --- JSONC document generation ---
-
-// Hand-assembled (not JSON.stringify'd) so we control comment placement,
-// indentation, and blank lines while staying guaranteed-parseable JSONC.
 function buildJsoncDoc(
   rng: () => number,
   neighbors: Record<string, unknown>,
@@ -157,14 +126,6 @@ function buildJsoncDoc(
   return lines.join("\n");
 }
 
-// --- TOML document generation ---
-
-// Build the structural body with smol-toml itself (guaranteed valid, correct
-// quoting for unicode/special keys) then inject comment-only lines before
-// some `[table]` headers for whitespace/comment variety. Comments are only
-// ever inserted before a line starting with "[" (a top-level table header),
-// which smol-toml always uses for nested objects — inline tables never
-// appear in its output, so this can never land a comment mid-table.
 function buildTomlDoc(
   rng: () => number,
   neighbors: Record<string, unknown>,
@@ -188,7 +149,7 @@ describe("merge.ts fuzz corpus — JSONC format fidelity (M10g)", () => {
   for (let seed = 0; seed < ITERATIONS; seed++) {
     it(`seed ${seed}: round-trips byte-identical neighbors and comments`, () => {
       const rng = mulberry32(seed);
-      const neighbors = randomNeighbors(rng, /* allowNull */ true);
+      const neighbors = randomNeighbors(rng, true);
       const topExtra: [string, unknown] | undefined =
         rng() > 0.5 ? ["model", randomToken(rng)] : undefined;
       const rawBefore = buildJsoncDoc(rng, neighbors, topExtra);
@@ -209,10 +170,6 @@ describe("merge.ts fuzz corpus — JSONC format fidelity (M10g)", () => {
 
       expect(merge.touchedKey).toBe(`mcpServers.${name}`);
 
-      // Structural invariant: reparsing proves EXACTLY the expected shape —
-      // every neighbor untouched, the new entry present, top-level extras
-      // untouched. One deepEqual against the fully-expected root catches any
-      // dropped/altered/misplaced key anywhere in the document.
       const parsed = parseByFormat(merge.after, "jsonc") as Record<string, unknown>;
       const expected: Record<string, unknown> = {
         mcpServers: { ...neighbors, [name]: config },
@@ -220,14 +177,11 @@ describe("merge.ts fuzz corpus — JSONC format fidelity (M10g)", () => {
       if (topExtra) expected[topExtra[0]] = topExtra[1];
       expect(deepEqual(parsed, expected)).toBe(true);
 
-      // Byte-preservation invariant: every original line — comments, blank
-      // lines, whatever indentation was chosen — survives verbatim.
       for (const line of before.split(eol)) {
         if (line.length === 0) continue;
         expect(merge.after).toContain(line);
       }
 
-      // EOL consistency: a CRLF source must never gain a bare, un-preceded LF.
       if (eol === "\r\n") {
         expect(merge.after).not.toMatch(/[^\r]\n/);
       }
@@ -239,7 +193,7 @@ describe("merge.ts fuzz corpus — TOML format fidelity (M10g)", () => {
   for (let seed = 0; seed < ITERATIONS; seed++) {
     it(`seed ${seed}: append-only preserves every prior byte`, () => {
       const rng = mulberry32(seed);
-      const neighbors = randomNeighbors(rng, /* allowNull */ false);
+      const neighbors = randomNeighbors(rng, false);
       const topExtra: [string, unknown] | undefined =
         rng() > 0.5 ? ["model", randomToken(rng)] : undefined;
       const rawBefore = buildTomlDoc(rng, neighbors, topExtra);
@@ -260,9 +214,6 @@ describe("merge.ts fuzz corpus — TOML format fidelity (M10g)", () => {
 
       expect(merge.touchedKey).toBe(`mcp_servers.${name}`);
 
-      // The append-only strategy's strongest claim: `after` literally starts
-      // with `before` (modulo trailing whitespace) — every prior byte,
-      // comment, and blank line untouched, not just structurally equal.
       expect(merge.after.startsWith(before.replace(/\s*$/, ""))).toBe(true);
 
       const parsed = parseByFormat(merge.after, "toml") as Record<string, unknown>;
@@ -280,13 +231,6 @@ describe("merge.ts fuzz corpus — TOML format fidelity (M10g)", () => {
 });
 
 describe("merge.ts fuzz corpus — malformed container shapes never crash or corrupt (M10g)", () => {
-  // The two real defects M10g found: a `keyPath` that already holds a
-  // non-object value crashed jsonc-parser with a raw internal error, and a
-  // TOML inline table produced invalid TOML that only failed on re-parse.
-  // Fuzz a spread of non-object shapes for both formats and assert every one
-  // aborts with OUR clear "refusing to write" message — never a raw library
-  // error, and never a successful merge (which would mean it silently wrote
-  // over/beside a value it shouldn't have touched).
   const NON_OBJECT_JSON_VALUES = ['"a string"', "42", "true", "null", "[1,2,3]", '["a","b"]'];
 
   for (const value of NON_OBJECT_JSON_VALUES) {
@@ -309,9 +253,6 @@ describe("merge.ts fuzz corpus — malformed container shapes never crash or cor
     });
   }
 
-  // Inline TOML tables of varying shapes: always a friendly, actionable
-  // refusal naming the inline-table cause, never the raw smol-toml parser
-  // error ("trying to redefine an already defined table or value").
   const INLINE_TABLE_BODIES = [
     'mcp_servers = { github = { command = "gh-mcp" } }',
     'mcp_servers = { a = { command = "x" }, b = { command = "y" } }',
@@ -328,9 +269,6 @@ describe("merge.ts fuzz corpus — malformed container shapes never crash or cor
   }
 });
 
-// Sanity: the generators themselves produce valid documents independent of
-// the merge under test (catches a broken generator masquerading as a passing
-// merge test).
 describe("merge.ts fuzz corpus — generator self-check", () => {
   it("every generated JSONC/TOML document parses on its own", () => {
     for (let seed = 0; seed < ITERATIONS; seed++) {

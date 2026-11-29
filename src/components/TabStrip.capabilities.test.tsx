@@ -1,6 +1,3 @@
-// Platform capability test: the top-right "open browser" affordance disappears
-// when the native browser pane is unavailable.
-
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { createStore } from "zustand/vanilla";
@@ -25,8 +22,6 @@ const memoryState = createStore(() => ({ loading: false, error: null, clearError
 vi.mock("../store/appStore", () => ({
   filesStore: filesState,
   memoryStore: memoryState,
-  // Enough app state for the title bar's v2 shell reads (#62); the shell is
-  // off here, so only the toggle button is affected.
   appStore: createStore(() => ({
     shellV2Enabled: false,
     shellLayout: { activeTab: "code" },
@@ -66,7 +61,6 @@ describe("title-bar capability gating", () => {
     });
     act(() => root.render(createElement(TitleBar)));
     expect(container.querySelector('[aria-label="open browser"]')).toBeNull();
-    // Everything else stays — capability gating is per-surface, not blanket.
     expect(container.querySelector('[aria-label="open github"]')).not.toBeNull();
   });
 });

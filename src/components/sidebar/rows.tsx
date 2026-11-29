@@ -1,10 +1,3 @@
-// Shared sidebar rows: the project disclosure group, chat thread rows, task
-// rows, and terminal rows.
-//
-// Extracted from ChatThreadsSection.tsx and KodworkSection.tsx (issue #62) so
-// the v1 sections and the v2 Workspaces sidebar render exactly the same rows.
-// Both originals re-export from here, so existing importers are unaffected.
-
 import { useRef, useState, type ReactNode } from "react";
 import type { StoreApi } from "zustand/vanilla";
 import { DEFAULT_TITLE, type ChatThread } from "../../chat/model";
@@ -13,8 +6,6 @@ import type { WorkspaceGroupKind } from "../../activity/activity";
 import type { ProjectsState, SessionMeta } from "../../store/projects";
 import { ProjectColorChoices } from "../workspace/ProjectColorChoices";
 
-// What the row's dot means. `needsLogin` outranks status: an unauthenticated
-// thread needs the user even though its run finished cleanly.
 export type ThreadState = "working" | "needs-you" | "settled";
 
 export function threadState(thread: ChatThread | undefined): ThreadState {
@@ -54,9 +45,6 @@ const GROUP_DOT_CLASS: Record<WorkspaceGroupKind, string> = {
   settled: "bg-red-400",
 };
 
-// The project disclosure row: chevron toggles, the name button activates and
-// toggles, plus new-chat and remove-project affordances. `expandNoun` only
-// changes the chevron's accessible name (v1 says "chats", v2 says "sessions").
 export function SidebarProjectGroup({
   project,
   open,
@@ -74,9 +62,6 @@ export function SidebarProjectGroup({
   expandNoun?: string;
   children: ReactNode;
 }) {
-  // Same disclosure contract the old zero-session project row had: context
-  // menu (or ContextMenu key / Shift+F10) opens actions, Escape closes and
-  // returns focus to the project trigger.
   const [actionsOpen, setActionsOpen] = useState(false);
   const [colorPickerOpen, setColorPickerOpen] = useState(false);
   const projectTriggerRef = useRef<HTMLButtonElement>(null);
@@ -128,10 +113,9 @@ export function SidebarProjectGroup({
           aria-expanded={open}
           aria-label={`Open ${project.name} project`}
           onClick={() => {
-            const shouldOpen = !open; // effective state, honors the activeProjectId fallback
+            const shouldOpen = !open;
             void (async () => {
               await projectsStore.getState().setActiveProject(project.id);
-              // setActiveProject always force-expands; reconcile down when collapsing.
               if (!shouldOpen) projectsStore.getState().toggleProjectExpanded(project.id);
             })();
           }}
@@ -216,11 +200,6 @@ export function ChatThreadRow({
   onClose(): void;
 }) {
   const state = threadState(thread);
-  // A renamed session (manual, or the auto-title push after the first turn)
-  // always shows its name. Otherwise the loaded title takes over once the
-  // thread has messages, and an empty thread reads "New chat" — never the
-  // provider-numbered session name ("claude 1"), which only exists so the
-  // provider can be inferred before the transcript loads.
   const label = session.nameLocked
     ? session.name
     : thread && thread.entries.length > 0
@@ -264,13 +243,9 @@ export async function newChat(
   if (store.getState().activeProjectId !== projectId) {
     await store.getState().setActiveProject(projectId);
   }
-  // New threads start on the user's chosen default provider (settings).
   store.getState().addChatThread(projectId, store.getState().chatProvider);
 }
 
-// Which inbox group a task row renders in. The Activity module's projection is
-// authoritative when it knows the session; the task state covers the rest
-// (e.g. a draft created before any run).
 export function taskRowGroup(
   task: KodworkTask | undefined,
   projected: WorkspaceGroupKind | undefined,
@@ -348,7 +323,6 @@ export function TaskRow({
   onOpen(): void;
   onClose(): void;
 }) {
-  // A manual session rename wins; otherwise the task's distilled title.
   const label = session.nameLocked
     ? session.name
     : (task?.title ?? DEFAULT_TASK_TITLE);
@@ -381,9 +355,6 @@ export function TaskRow({
   );
 }
 
-// A terminal (PTY) session row. New in v2: the v1 sidebar never listed PTY
-// sessions individually. A live session is green, an exited one red — the same
-// dot vocabulary the chat and task rows use.
 export function TerminalSessionRow({
   session,
   selected,

@@ -95,7 +95,6 @@ describe("WorkspaceFilesPane", () => {
     );
     await flush();
 
-    // Collapsed: no tree, just the rail with the expand button.
     expect(container!.textContent).not.toContain("No project selected");
     const expand = container!.querySelector<HTMLButtonElement>(
       'button[aria-label="Expand files sidebar"]',
@@ -103,7 +102,6 @@ describe("WorkspaceFilesPane", () => {
     expect(expand).toBeTruthy();
     expect(expand!.getAttribute("aria-pressed")).toBe("true");
 
-    // Clicking the affordance expands the pane again.
     await act(async () => expand!.click());
     await flush();
     expect(projectsStore.getState().filesCollapsed).toBe(false);
