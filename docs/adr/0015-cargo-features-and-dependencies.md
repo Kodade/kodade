@@ -66,11 +66,6 @@ hand-rolled security or platform code.
 
 ## Consequences
 
-- The matching comments stay in `src-tauri/Cargo.toml` for now. The file is an
-  input to the dependency license bundle (`pnpm licenses:verify`), which only
-  regenerates on macOS with `cargo-about`. A follow-up deletes them when the
-  bundle is regenerated.
-
 - A new native engine gets its own feature; do not link two ggml copies.
 - Adding a dependency here states why in the PR, and standard crates beat
   hand-rolled security code.

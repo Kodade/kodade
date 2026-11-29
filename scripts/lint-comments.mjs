@@ -11,6 +11,7 @@ const ALLOWED_DIRECTIVES = [
   /^#\s*v\d[\w.]*$/,
   /^\/\/\s*@ts-(expect-error|ignore|nocheck)\b/,
   /^\/\/\/\s*<reference\b/,
+  /^\/\/\s*@vitest-environment\s+[\w-]+$/,
 ];
 
 function slashLexer(text, { nested, chars, raw }) {
