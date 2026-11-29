@@ -8,19 +8,18 @@ import type { RemoteFilesState } from "../store/remoteFiles";
 import { loadLanguage } from "../editor/language";
 import { toCodeMirrorTheme } from "../themes/applier";
 import { remoteBasename } from "../ssh/remoteTree";
-import { entitlements as defaultEntitlements, type Entitlements } from "../app/entitlements";
+import { licenseStore } from "../license";
+import { FEATURES } from "../license/features";
 import type { StoreApi } from "zustand/vanilla";
 
 export function RemotePreviewPane({
   host,
   path,
   store = defaultRemoteFilesStore,
-  entitlements = defaultEntitlements,
 }: {
   host: string;
   path: string;
   store?: StoreApi<RemoteFilesState>;
-  entitlements?: Entitlements;
 }) {
   const state = useStore(store);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -29,7 +28,7 @@ export function RemotePreviewPane({
   const key = `${host}\0${path}`;
   const preview = state.previews[key];
 
-  const entitled = entitlements.hasFeature("ssh.pro");
+  const entitled = useStore(licenseStore, (license) => license.hasFeature(FEATURES.sshPro));
 
   useEffect(() => {
     if (!entitled) return;
@@ -95,7 +94,7 @@ export function RemotePreviewPane({
         ) : preview.status === "failed" ? (
           <Placeholder text={`Could not read file on ${host}: ${preview.reason}`} />
         ) : preview.status === "binary" ? (
-          <Placeholder text="Binary file — no preview" />
+          <Placeholder text="Binary or non-UTF-8 file — no preview" />
         ) : (
           <>
             {preview.truncated && (

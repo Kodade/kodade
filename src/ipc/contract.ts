@@ -498,6 +498,7 @@ export type SshExecResult = {
   stdout: string;
   stderr: string;
   truncated: boolean;
+  stdoutLossy: boolean;
 };
 
 export interface SshIpc {

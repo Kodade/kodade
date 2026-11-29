@@ -28,6 +28,7 @@ pub struct SshExecResult {
     pub stdout: String,
     pub stderr: String,
     pub truncated: bool,
+    pub stdout_lossy: bool,
 }
 
 pub fn detect(shell: &ShellEnvironment) -> Result<SshDetectResult, String> {
@@ -171,12 +172,30 @@ fn run_exec(
     let (err_bytes, err_trunc) = err_rx
         .recv_timeout(Duration::from_secs(2))
         .unwrap_or_default();
+    let (stdout, stdout_lossy) = decode_output(out_bytes);
     Ok(SshExecResult {
         status: status.code(),
-        stdout: String::from_utf8_lossy(&out_bytes).to_string(),
+        stdout,
         stderr: String::from_utf8_lossy(&err_bytes).to_string(),
         truncated: out_trunc || err_trunc,
+        stdout_lossy,
     })
+}
+
+fn decode_output(bytes: Vec<u8>) -> (String, bool) {
+    match String::from_utf8(bytes) {
+        Ok(text) => (text, false),
+        Err(err) => {
+            let utf8 = err.utf8_error();
+            let bytes = err.into_bytes();
+            if utf8.error_len().is_none() {
+                let valid = bytes[..utf8.valid_up_to()].to_vec();
+                (String::from_utf8(valid).unwrap_or_default(), false)
+            } else {
+                (String::from_utf8_lossy(&bytes).to_string(), true)
+            }
+        }
+    }
 }
 
 fn spawn_capped_reader<R: Read + Send + 'static>(mut reader: R) -> mpsc::Receiver<(Vec<u8>, bool)> {
@@ -491,25 +510,49 @@ mod tests {
         path
     }
 
+    #[cfg(windows)]
+    fn write_fake_ssh(dir: &Path, body: &str) -> PathBuf {
+        let plain = dir.to_string_lossy();
+        let plain = plain.strip_prefix(r"\\?\").unwrap_or(&plain);
+        let path = Path::new(plain).join("fake-ssh.cmd");
+        std::fs::write(&path, format!("@echo off\r\n{body}\r\n")).unwrap();
+        path
+    }
+
     #[cfg(unix)]
+    const CAPTURE_BODY: &str = "echo out; echo err 1>&2; exit 3";
+    #[cfg(windows)]
+    const CAPTURE_BODY: &str = "echo out\r\necho err 1>&2\r\nexit 3";
+
+    #[cfg(unix)]
+    const SLOW_BODY: &str = "sleep 30";
+    #[cfg(windows)]
+    const SLOW_BODY: &str = "ping -n 31 127.0.0.1 >nul";
+
+    #[cfg(unix)]
+    const FLOOD_BODY: &str = "head -c 614400 /dev/zero | tr '\\0' 'a'";
+    #[cfg(windows)]
+    const FLOOD_BODY: &str =
+        "powershell -NoProfile -NonInteractive -Command \"[Console]::Out.Write('a' * 614400)\"";
+
     #[test]
     fn run_exec_captures_stdout_stderr_and_status() {
         let dir = temp_dir("exec-capture");
-        let fake = write_fake_ssh(&dir, "echo out; echo err 1>&2; exit 3");
+        let fake = write_fake_ssh(&dir, CAPTURE_BODY);
 
         let result = run_exec(&fake, "box", &["ignored".into()], Duration::from_secs(5)).unwrap();
         assert_eq!(result.status, Some(3));
         assert_eq!(result.stdout.trim(), "out");
         assert_eq!(result.stderr.trim(), "err");
         assert!(!result.truncated);
+        assert!(!result.stdout_lossy);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    #[cfg(unix)]
     #[test]
     fn run_exec_kills_the_child_and_reports_a_timeout() {
         let dir = temp_dir("exec-timeout");
-        let fake = write_fake_ssh(&dir, "sleep 30");
+        let fake = write_fake_ssh(&dir, SLOW_BODY);
 
         let start = std::time::Instant::now();
         let err = run_exec(&fake, "box", &[], Duration::from_millis(200))
@@ -522,18 +565,39 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    #[cfg(unix)]
     #[test]
     fn run_exec_caps_output_and_flags_truncation() {
         let dir = temp_dir("exec-cap");
-        let fake = write_fake_ssh(&dir, "head -c 614400 /dev/zero | tr '\\0' 'a'");
+        let fake = write_fake_ssh(&dir, FLOOD_BODY);
 
-        let result = run_exec(&fake, "box", &[], Duration::from_secs(10)).unwrap();
+        let result = run_exec(&fake, "box", &[], Duration::from_secs(30)).unwrap();
         assert!(
             result.truncated,
             "over-cap output must be flagged truncated"
         );
         assert_eq!(result.stdout.len(), (EXEC_OUTPUT_CAP as usize));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn decode_output_keeps_valid_utf8_untouched() {
+        assert_eq!(
+            decode_output("caf\u{e9}".as_bytes().to_vec()),
+            ("caf\u{e9}".to_string(), false)
+        );
+    }
+
+    #[test]
+    fn decode_output_drops_a_character_cut_at_the_end() {
+        let mut bytes = b"ab".to_vec();
+        bytes.extend_from_slice(&"\u{e9}".as_bytes()[..1]);
+        assert_eq!(decode_output(bytes), ("ab".to_string(), false));
+    }
+
+    #[test]
+    fn decode_output_flags_invalid_bytes_as_lossy() {
+        let (text, lossy) = decode_output(b"caf\xe9 au lait".to_vec());
+        assert!(lossy);
+        assert!(text.contains('\u{fffd}'));
     }
 }

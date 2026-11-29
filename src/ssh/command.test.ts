@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   assertHost,
   buildRemoteAgentSpawn,
-  buildRemoteExec,
   buildRemoteListArgv,
   buildRemotePreviewArgv,
   buildRemoteProgramLaunch,
@@ -104,42 +103,6 @@ describe("quotePosix", () => {
 
   it("handles an empty string", () => {
     expect(quotePosix("")).toBe("''");
-  });
-});
-
-describe("buildRemoteExec", () => {
-  it("builds the ssh_exec argv vector with quoted argv elements", () => {
-    expect(
-      buildRemoteExec({ host: "box", path: "/home/keith/app" }, [
-        "echo",
-        "hi there",
-      ]),
-    ).toEqual(["-o", "BatchMode=yes", "box", "--", "'echo'", "'hi there'"]);
-  });
-
-  it("single-quotes an argv element containing a single quote", () => {
-    expect(buildRemoteExec({ host: "box", path: "/x" }, ["it's"])).toEqual([
-      "-o",
-      "BatchMode=yes",
-      "box",
-      "--",
-      `'it'"'"'s'`,
-    ]);
-  });
-
-  it("rejects a hostile host in the RemoteTarget", () => {
-    expect(() =>
-      buildRemoteExec({ host: "box; rm -rf /", path: "/x" }, ["ls"]),
-    ).toThrow(/invalid host/);
-  });
-
-  it("rejects an empty argv element list gracefully (no argv -> just the -- marker)", () => {
-    expect(buildRemoteExec({ host: "box", path: "/x" }, [])).toEqual([
-      "-o",
-      "BatchMode=yes",
-      "box",
-      "--",
-    ]);
   });
 });
 
@@ -346,35 +309,70 @@ describe("buildSshProjectLaunch", () => {
   });
 
   describe("Windows local-shell outer quoting", () => {
-    it("wraps the remote command with PowerShell single-quote escaping", () => {
-      const launch = buildSshProjectLaunch(
-        { host: "box", path: "/home/keith/app" },
-        undefined,
-        "powershell",
-      );
-      const inner = `cd ${quotePosix("/home/keith/app")} && exec "$SHELL" -l`;
-      expect(launch).toBe(`ssh -t box '${inner.replace(/'/g, "''")}'`);
+    function windowsArgv(commandLine: string): string[] {
+      const args: string[] = [];
+      let current = "";
+      let inArg = false;
+      let quoted = false;
+      for (let i = 0; i < commandLine.length; i++) {
+        const c = commandLine[i];
+        if (c === "\\") {
+          let run = 0;
+          while (commandLine[i] === "\\") {
+            run++;
+            i++;
+          }
+          if (commandLine[i] === '"') {
+            current += "\\".repeat(Math.floor(run / 2));
+            if (run % 2 === 1) current += '"';
+            else quoted = !quoted;
+          } else {
+            current += "\\".repeat(run);
+            i--;
+          }
+          inArg = true;
+        } else if (c === '"') {
+          quoted = !quoted;
+          inArg = true;
+        } else if (c === " " && !quoted) {
+          if (inArg) args.push(current);
+          current = "";
+          inArg = false;
+        } else {
+          current += c;
+          inArg = true;
+        }
+      }
+      if (inArg) args.push(current);
+      return args;
+    }
+
+    function powerShellNativeArgv(launch: string): string[] {
+      const [head, verbatim] = launch.split(" --% ");
+      return [...head.split(" ").slice(1), ...windowsArgv(verbatim)];
+    }
+
+    it.each([
+      ["plain", "/home/keith/app"],
+      ["spaces", "/home/keith/my app"],
+      ["single quote", "/home/it's"],
+      ["double quote", '/tmp/a"b'],
+      ["backslashes", "/tmp/a\\\\b\\"],
+      ["quote after backslash", '/tmp/a\\"b c'],
+    ])("hands ssh.exe the exact remote command for a %s path", (_label, path) => {
+      const launch = buildSshProjectLaunch({ host: "box", path }, undefined, "powershell");
+      expect(launch.startsWith("ssh -t box --% ")).toBe(true);
+      expect(powerShellNativeArgv(launch)).toEqual([
+        "-t",
+        "box",
+        `cd ${quotePosix(path)} && exec "$SHELL" -l`,
+      ]);
     });
 
-    it("doubles an embedded single quote for PowerShell (never '\"'\"')", () => {
-      const launch = buildSshProjectLaunch(
-        { host: "box", path: "/home/it's" },
-        undefined,
-        "powershell",
-      );
-      const inner = `cd ${quotePosix("/home/it's")} && exec "$SHELL" -l`;
-      expect(launch).toBe(`ssh -t box '${inner.replace(/'/g, "''")}'`);
-      expect(launch).not.toContain(`'"'"'`);
-    });
-
-    it("wraps the remote command in cmd-safe double quotes", () => {
-      const launch = buildSshProjectLaunch(
-        { host: "box", path: "/srv/api" },
-        "exec claude",
-        "cmd",
-      );
-      const inner = `cd ${quotePosix("/srv/api")} && exec claude`;
-      expect(launch).toBe(`ssh -t box "${inner.replace(/"/g, '\\"')}"`);
+    it("refuses a remote command PowerShell would expand as %NAME%", () => {
+      expect(() =>
+        buildSshProjectLaunch({ host: "box", path: "/srv/%USERNAME%" }, undefined, "powershell"),
+      ).toThrow(/%NAME%/);
     });
 
     it.each([
@@ -433,7 +431,8 @@ describe("buildRemoteListArgv", () => {
     const argv = buildRemoteListArgv(path, 4, 2000);
     expect(argv).toHaveLength(3);
     const probe = shellWords(`x ${argv[2]}`)[1];
-    expect(shellWords(probe)[1]).toBe(path);
+    const words = shellWords(probe);
+    expect(words[words.indexOf("cd") + 1]).toBe(path);
   });
 });
 

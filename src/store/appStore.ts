@@ -63,7 +63,6 @@ import { createProjectsStore, isChatSession, isWorkSession } from "./projects";
 import { remoteTargetForProjectId } from "../ssh/model";
 import { createThemeStore } from "./theme";
 import { EDITOR_BROWSER_ID } from "../browser/constants";
-import { entitlements } from "../app/entitlements";
 import {
   insertAtCaret,
   isTextInsertionTarget,
@@ -130,7 +129,7 @@ export const appStore = createProjectsStore({
   autoStartTerminal: false,
   canUseRemote: () =>
     RELEASE_MANIFEST.features.ssh &&
-    entitlements.hasFeature(FEATURES.sshPro),
+    licenseHasFeature(FEATURES.sshPro),
   canonicalize: (path) => tauriPlatform.canonicalize(path),
   onProjectRemoved: (path) => filesStore.getState().dropTabsForRoot(path),
   onSessionStarted: (project, session, provider) => {
@@ -537,7 +536,7 @@ export const chatStore = createChatStore({
   },
   remoteTarget: (projectId) =>
     RELEASE_MANIFEST.features.ssh &&
-    entitlements.hasFeature(FEATURES.sshPro)
+    licenseHasFeature(FEATURES.sshPro)
       ? remoteTargetForProjectId(appStore.getState().remoteTargets, projectId)
       : null,
   ollama: ollamaChatRuntime,
@@ -660,7 +659,7 @@ export const providersStore = createProvidersStore({
     const state = appStore.getState();
     return (
       RELEASE_MANIFEST.features.ssh &&
-      entitlements.hasFeature(FEATURES.sshPro) &&
+      licenseHasFeature(FEATURES.sshPro) &&
       !!state.activeProjectId &&
       !!remoteTargetForProjectId(state.remoteTargets, state.activeProjectId)
     );

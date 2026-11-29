@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createEntitlements } from "../app/entitlements";
+import { licenseStore } from "../license";
 import { MockSsh, MockStorage } from "../ipc/mock";
 import { remoteProjectId } from "../ssh/model";
 import { createProjectsStore } from "../store/projects";
@@ -11,13 +11,23 @@ import { WorkspaceFilesPane } from "./WorkspaceFilesPane";
 let container: HTMLDivElement | null;
 let root: Root | null;
 
+const realHasFeature = licenseStore.getState().hasFeature;
+
+function grantSshPro(granted: boolean) {
+  licenseStore.setState({
+    hasFeature: (feature) => (feature === "ssh.pro" ? granted : realHasFeature(feature)),
+  });
+}
+
 beforeEach(() => {
+  grantSshPro(true);
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
 });
 
 afterEach(() => {
+  licenseStore.setState({ hasFeature: realHasFeature });
   act(() => root?.unmount());
   container?.remove();
   container = null;
@@ -50,6 +60,7 @@ describe("WorkspaceFilesPane", () => {
       stdout: "F:/srv/app/README.md",
       stderr: "",
       truncated: false,
+      stdoutLossy: false,
     });
     const remoteFilesStore = createRemoteFilesStore({ ssh });
     const opened: Array<{ host: string; path: string }> = [];
@@ -59,7 +70,6 @@ describe("WorkspaceFilesPane", () => {
         <WorkspaceFilesPane
           projectsStore={projectsStore}
           remoteFilesStore={remoteFilesStore}
-          entitlements={createEntitlements({ "ssh.pro": true })}
           openRemotePreview={(host, path) => opened.push({ host, path })}
         />,
       ),

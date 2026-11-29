@@ -84,31 +84,20 @@ export function buildRemoteAgentSpawn(
   };
 }
 
-export function buildRemoteExec(
-  target: RemoteTarget,
-  argv: string[],
-): string[] {
-  return [
-    "-o",
-    "BatchMode=yes",
-    validateAlias(target.host),
-    "--",
-    ...quoteRemoteArgv(argv),
-  ];
-}
-
 export function buildRemoteListArgv(
   path: string,
   maxDepth: number,
   entryCap: number,
 ): string[] {
   const probe =
+    `for tool in find tr head; do command -v "$tool" >/dev/null 2>&1 || exit 127; done; ` +
     `cd ${quoteRemotePath(path)} && ` +
     `find . -maxdepth ${maxDepth} ` +
     `\\( -name .git -o -name node_modules \\) -prune ` +
-    `-o -type d -exec printf 'D:%s\\n' {} \\; ` +
-    `-o -type f -exec printf 'F:%s\\n' {} \\; ` +
-    `-o -type l -exec printf 'L:%s\\n' {} \\; ` +
+    `-o -type d -exec printf 'D:%s\\000' {} \\; ` +
+    `-o -type f -exec printf 'F:%s\\000' {} \\; ` +
+    `-o -type l -exec printf 'L:%s\\000' {} \\; ` +
+    `| tr '\\000\\n' '\\n\\000' ` +
     `| head -n ${entryCap + 1}`;
   return quoteRemoteArgv(["sh", "-c", probe]);
 }
@@ -123,15 +112,31 @@ export function buildRemotePreviewArgv(
   ];
 }
 
-function quotePowerShell(s: string): string {
-  return `'${s.replace(/'/g, "''")}'`;
+export function quoteWindowsArg(s: string): string {
+  let out = "";
+  let backslashes = 0;
+  for (const c of s) {
+    if (c === "\\") {
+      backslashes++;
+      continue;
+    }
+    out += c === '"' ? "\\".repeat(backslashes * 2 + 1) : "\\".repeat(backslashes);
+    out += c;
+    backslashes = 0;
+  }
+  return `"${out}${"\\".repeat(backslashes * 2)}"`;
 }
 
-function quoteCmd(s: string): string {
-  return `"${s.replace(/"/g, '\\"')}"`;
+const POWERSHELL_ENV_REFERENCE = /%[^%]+%/;
+
+function powerShellVerbatim(s: string): string {
+  if (POWERSHELL_ENV_REFERENCE.test(s)) {
+    throw new Error("a remote command containing %NAME% cannot be typed into PowerShell safely");
+  }
+  return `--% ${quoteWindowsArg(s)}`;
 }
 
-export type LocalShellKind = "posix" | "powershell" | "cmd";
+export type LocalShellKind = "posix" | "powershell";
 
 function defaultLocalShell(): LocalShellKind {
   return /Win/i.test(navigator.platform) ? "powershell" : "posix";
@@ -144,11 +149,6 @@ export function buildSshProjectLaunch(
 ): string {
   const host = validateAlias(target.host);
   const remote = `cd ${quoteRemotePath(target.path)} && ${remoteCommand}`;
-  const quoteOuter =
-    localShell === "posix"
-      ? quotePosix
-      : localShell === "powershell"
-        ? quotePowerShell
-        : quoteCmd;
+  const quoteOuter = localShell === "posix" ? quotePosix : powerShellVerbatim;
   return `ssh -t ${host} ${quoteOuter(remote)}`;
 }

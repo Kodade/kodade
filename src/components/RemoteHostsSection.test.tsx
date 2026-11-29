@@ -5,7 +5,6 @@ import { MockAgentIpc, MockFiles, MockStorage, MockSsh } from "../ipc/mock";
 import { createProjectsStore } from "../store/projects";
 import { createSshStore } from "../store/ssh";
 import { createFilesStore } from "../store/files";
-import { createEntitlements } from "../app/entitlements";
 import { licenseStore } from "../license";
 import { RemoteHostsSection } from "./RemoteHostsSection";
 import { createChatStore } from "../chat/store";
@@ -64,11 +63,20 @@ function typeInto(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+const realHasFeature = licenseStore.getState().hasFeature;
+
+function grantSshPro(granted: boolean) {
+  licenseStore.setState({
+    hasFeature: (feature) => (feature === "ssh.pro" ? granted : realHasFeature(feature)),
+  });
+}
+
 describe("RemoteHostsSection", () => {
   let root: Root | null = null;
   let container: HTMLDivElement | null = null;
 
   beforeEach(() => {
+    grantSshPro(true);
     vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -76,6 +84,7 @@ describe("RemoteHostsSection", () => {
   });
 
   afterEach(async () => {
+    licenseStore.setState({ hasFeature: realHasFeature });
     if (root) await act(async () => root?.unmount());
     container?.remove();
     root = null;
@@ -240,13 +249,12 @@ describe("RemoteHostsSection", () => {
     const { projectsStore, sshStore, opens } = await setup({
       hosts: "Host box\n  HostName 1.2.3.4\nHost other\n  HostName 5.6.7.8\n",
     });
-    const entitlements = createEntitlements({ "ssh.pro": false });
+    grantSshPro(false);
     await act(async () =>
       root?.render(
         <RemoteHostsSection
           sshStore={sshStore}
           projectsStore={projectsStore}
-          entitlements={entitlements}
         />,
       ),
     );
@@ -279,13 +287,12 @@ describe("RemoteHostsSection", () => {
     const { projectsStore, sshStore, opens } = await setup({
       hosts: "Host box\n  HostName 1.2.3.4\nHost other\n  HostName 5.6.7.8\n",
     });
-    const entitlements = createEntitlements({ "ssh.pro": false });
+    grantSshPro(false);
     await act(async () =>
       root?.render(
         <RemoteHostsSection
           sshStore={sshStore}
           projectsStore={projectsStore}
-          entitlements={entitlements}
         />,
       ),
     );
@@ -317,13 +324,12 @@ describe("RemoteHostsSection", () => {
     const { projectsStore, sshStore, opens } = await setup({
       hosts: "Host box\n  HostName 1.2.3.4\nHost other\n  HostName 5.6.7.8\n",
     });
-    const entitlements = createEntitlements({ "ssh.pro": true });
+    grantSshPro(true);
     await act(async () =>
       root?.render(
         <RemoteHostsSection
           sshStore={sshStore}
           projectsStore={projectsStore}
-          entitlements={entitlements}
         />,
       ),
     );
@@ -351,13 +357,12 @@ describe("RemoteHostsSection", () => {
     const { projectsStore, sshStore } = await setup({
       hosts: "Host box\n  HostName 1.2.3.4\n",
     });
-    const entitlements = createEntitlements({ "ssh.pro": false });
+    grantSshPro(false);
     await act(async () =>
       root?.render(
         <RemoteHostsSection
           sshStore={sshStore}
           projectsStore={projectsStore}
-          entitlements={entitlements}
         />,
       ),
     );
@@ -376,13 +381,12 @@ describe("RemoteHostsSection", () => {
     const { projectsStore, sshStore } = await setup({
       hosts: "Host box\n  HostName 1.2.3.4\n",
     });
-    const entitlements = createEntitlements({ "ssh.pro": true });
+    grantSshPro(true);
     await act(async () =>
       root?.render(
         <RemoteHostsSection
           sshStore={sshStore}
           projectsStore={projectsStore}
-          entitlements={entitlements}
         />,
       ),
     );
@@ -428,16 +432,16 @@ describe("RemoteHostsSection", () => {
       stdout: "/usr/bin/claude",
       stderr: "",
       truncated: false,
+      stdoutLossy: false,
     });
     projectsStore.getState().pinRemoteTarget({ host: "box", path: "/srv/app" });
 
-    const entitlements = createEntitlements({ "ssh.pro": true });
+    grantSshPro(true);
     await act(async () =>
       root?.render(
         <RemoteHostsSection
           sshStore={sshStore}
           projectsStore={projectsStore}
-          entitlements={entitlements}
         />,
       ),
     );
@@ -454,7 +458,7 @@ describe("RemoteHostsSection", () => {
 
     expect(writes).toHaveLength(writesBefore + 1);
     expect(writes.at(-1)!.data).toBe(
-      `ssh -t box 'cd ''/srv/app'' && exec ''claude'''\r`,
+      `ssh -t box --% "cd '/srv/app' && exec 'claude'"\r`,
     );
     const session = projectsStore
       .getState()
@@ -481,7 +485,6 @@ describe("RemoteHostsSection", () => {
           sshStore={sshStore}
           projectsStore={projectsStore}
           chatThreadsStore={chatThreadsStore}
-          entitlements={createEntitlements({ "ssh.pro": true })}
           projectTree
         />,
       ),
@@ -520,6 +523,7 @@ describe("RemoteHostsSection", () => {
       stdout: "/usr/bin/claude",
       stderr: "",
       truncated: false,
+      stdoutLossy: false,
     });
     const target = { host: "box", path: "/srv/app" };
     projectsStore.getState().pinRemoteTarget(target);
@@ -530,7 +534,6 @@ describe("RemoteHostsSection", () => {
         <RemoteHostsSection
           sshStore={sshStore}
           projectsStore={projectsStore}
-          entitlements={createEntitlements({ "ssh.pro": true })}
           projectTree
         />,
       ),
@@ -560,7 +563,7 @@ describe("RemoteHostsSection", () => {
     await flush();
 
     expect(writes.at(-1)?.data).toBe(
-      `ssh -t box 'cd ''/srv/app'' && exec "$SHELL" -l'\r`,
+      `ssh -t box --% "cd '/srv/app' && exec \\"$SHELL\\" -l"\r`,
     );
     expect(
       projectsStore
@@ -591,6 +594,7 @@ describe("RemoteHostsSection", () => {
       stdout: "/usr/local/bin/kodade-local",
       stderr: "",
       truncated: false,
+      stdoutLossy: false,
     });
     projectsStore.getState().pinRemoteTarget({ host: "box", path: "/srv/app" });
     projectsStore.getState().setLocalModelPreferences({
@@ -615,7 +619,6 @@ describe("RemoteHostsSection", () => {
           <RemoteHostsSection
             sshStore={sshStore}
             projectsStore={projectsStore}
-            entitlements={createEntitlements({ "ssh.pro": true })}
           />,
         ),
       );
@@ -643,7 +646,7 @@ describe("RemoteHostsSection", () => {
       await flush();
 
       expect(writes.at(-1)?.data).toBe(
-        `ssh -t box 'cd ''/srv/app'' && exec ''kodade-local'' ''--base-url'' ''https://gpu.example.test/v1'''\r`,
+        `ssh -t box --% "cd '/srv/app' && exec 'kodade-local' '--base-url' 'https://gpu.example.test/v1'"\r`,
       );
     } finally {
       licenseStore.setState({ hasFeature: originalHasFeature });
@@ -658,13 +661,12 @@ describe("RemoteHostsSection", () => {
     mockSsh.execRejectReason = "ssh_exec timed out after 8000ms";
     projectsStore.getState().pinRemoteTarget({ host: "box", path: "/srv/app" });
 
-    const entitlements = createEntitlements({ "ssh.pro": true });
+    grantSshPro(true);
     await act(async () =>
       root?.render(
         <RemoteHostsSection
           sshStore={sshStore}
           projectsStore={projectsStore}
-          entitlements={entitlements}
         />,
       ),
     );
@@ -679,13 +681,12 @@ describe("RemoteHostsSection", () => {
   it("pro tier: opening a pinned target starts a remote project shell", async () => {
     const { projectsStore, sshStore, writes } = await setup({ hosts: "" });
     projectsStore.getState().pinRemoteTarget({ host: "box", path: "/srv/app" });
-    const entitlements = createEntitlements({ "ssh.pro": true });
+    grantSshPro(true);
     await act(async () =>
       root?.render(
         <RemoteHostsSection
           sshStore={sshStore}
           projectsStore={projectsStore}
-          entitlements={entitlements}
         />,
       ),
     );
@@ -703,7 +704,7 @@ describe("RemoteHostsSection", () => {
 
     expect(writes).toHaveLength(writesBefore + 1);
     expect(writes.at(-1)!.data).toBe(
-      `ssh -t box 'cd ''/srv/app'' && exec "$SHELL" -l'\r`,
+      `ssh -t box --% "cd '/srv/app' && exec \\"$SHELL\\" -l"\r`,
     );
   });
 
@@ -714,15 +715,15 @@ describe("RemoteHostsSection", () => {
       stdout: "/usr/bin/claude",
       stderr: "",
       truncated: false,
+      stdoutLossy: false,
     });
     projectsStore.getState().pinRemoteTarget({ host: "box", path: "/srv/app" });
-    const entitlements = createEntitlements({ "ssh.pro": true });
+    grantSshPro(true);
     await act(async () =>
       root?.render(
         <RemoteHostsSection
           sshStore={sshStore}
           projectsStore={projectsStore}
-          entitlements={entitlements}
         />,
       ),
     );
@@ -752,14 +753,13 @@ describe("RemoteHostsSection", () => {
     projectsStore.getState().pinRemoteTarget({ host: "box", path: "/srv/app" });
     const filesStore = createFilesStore({ files: new MockFiles() });
     await filesStore.getState().setRoot("/repo");
-    const entitlements = createEntitlements({ "ssh.pro": true });
+    grantSshPro(true);
     await act(async () =>
       root?.render(
         <RemoteHostsSection
           sshStore={sshStore}
           projectsStore={projectsStore}
           filesStore={filesStore}
-          entitlements={entitlements}
         />,
       ),
     );
@@ -781,13 +781,12 @@ describe("RemoteHostsSection", () => {
   it("free tier: the browse-files affordance never renders (pinned rows are Pro-only)", async () => {
     const { projectsStore, sshStore } = await setup({ hosts: "" });
     projectsStore.getState().pinRemoteTarget({ host: "box", path: "/srv/app" });
-    const entitlements = createEntitlements({ "ssh.pro": false });
+    grantSshPro(false);
     await act(async () =>
       root?.render(
         <RemoteHostsSection
           sshStore={sshStore}
           projectsStore={projectsStore}
-          entitlements={entitlements}
         />,
       ),
     );

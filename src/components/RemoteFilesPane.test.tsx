@@ -3,19 +3,29 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MockSsh } from "../ipc/mock";
 import { createRemoteFilesStore } from "../store/remoteFiles";
-import { createEntitlements } from "../app/entitlements";
+import { licenseStore } from "../license";
 import { RemoteFilesPane } from "./RemoteFilesPane";
 
 let container: HTMLDivElement | null;
 let root: Root | null;
 
+const realHasFeature = licenseStore.getState().hasFeature;
+
+function grantSshPro(granted: boolean) {
+  licenseStore.setState({
+    hasFeature: (feature) => (feature === "ssh.pro" ? granted : realHasFeature(feature)),
+  });
+}
+
 beforeEach(() => {
+  grantSshPro(true);
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
 });
 
 afterEach(() => {
+  licenseStore.setState({ hasFeature: realHasFeature });
   act(() => root?.unmount());
   container?.remove();
   container = null;
@@ -30,9 +40,9 @@ describe("RemoteFilesPane", () => {
   it("gates rendering behind ssh.pro (defense in depth for a persisted tab)", async () => {
     const ssh = new MockSsh();
     const store = createRemoteFilesStore({ ssh });
-    const entitlements = createEntitlements({ "ssh.pro": false });
+    grantSshPro(false);
     await act(async () =>
-      root?.render(<RemoteFilesPane host="box" path="/repo" store={store} entitlements={entitlements} />),
+      root?.render(<RemoteFilesPane host="box" path="/repo" store={store} />),
     );
     expect(container!.textContent).toContain("Pro feature");
     expect(ssh.execCalls).toHaveLength(0);
@@ -45,9 +55,10 @@ describe("RemoteFilesPane", () => {
       stdout: ["D:/repo/src", "F:/repo/src/app.ts", "F:/repo/README.md"].join("\n"),
       stderr: "",
       truncated: false,
+      stdoutLossy: false,
     });
     const store = createRemoteFilesStore({ ssh });
-    const entitlements = createEntitlements({ "ssh.pro": true });
+    grantSshPro(true);
     const opened: { host: string; path: string }[] = [];
     await act(async () =>
       root?.render(
@@ -55,7 +66,6 @@ describe("RemoteFilesPane", () => {
           host="box"
           path="/repo"
           store={store}
-          entitlements={entitlements}
           openPreview={(host, path) => opened.push({ host, path })}
         />,
       ),
@@ -72,11 +82,11 @@ describe("RemoteFilesPane", () => {
 
   it("shows the unsupported-remote state distinctly from a generic failure", async () => {
     const ssh = new MockSsh();
-    ssh.execScript.set("find", { status: 127, stdout: "", stderr: "not found", truncated: false });
+    ssh.execScript.set("find", { status: 127, stdout: "", stderr: "not found", truncated: false, stdoutLossy: false });
     const store = createRemoteFilesStore({ ssh });
-    const entitlements = createEntitlements({ "ssh.pro": true });
+    grantSshPro(true);
     await act(async () =>
-      root?.render(<RemoteFilesPane host="box" path="/repo" store={store} entitlements={entitlements} />),
+      root?.render(<RemoteFilesPane host="box" path="/repo" store={store} />),
     );
     await flush();
 
@@ -85,11 +95,11 @@ describe("RemoteFilesPane", () => {
 
   it("shows a truncation banner when the probe hit the entry cap", async () => {
     const ssh = new MockSsh();
-    ssh.execScript.set("find", { status: 0, stdout: "F:/repo/a.txt", stderr: "", truncated: true });
+    ssh.execScript.set("find", { status: 0, stdout: "F:/repo/a.txt", stderr: "", truncated: true, stdoutLossy: false });
     const store = createRemoteFilesStore({ ssh });
-    const entitlements = createEntitlements({ "ssh.pro": true });
+    grantSshPro(true);
     await act(async () =>
-      root?.render(<RemoteFilesPane host="box" path="/repo" store={store} entitlements={entitlements} />),
+      root?.render(<RemoteFilesPane host="box" path="/repo" store={store} />),
     );
     await flush();
 

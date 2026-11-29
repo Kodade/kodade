@@ -4,7 +4,8 @@ import { remoteFilesStore as defaultRemoteFilesStore, filesStore as defaultFiles
 import type { RemoteFilesState } from "../store/remoteFiles";
 import type { RemoteTreeNode } from "../ssh/remoteTree";
 import type { RemoteTarget } from "../ssh/model";
-import { entitlements as defaultEntitlements, type Entitlements } from "../app/entitlements";
+import { licenseStore } from "../license";
+import { FEATURES } from "../license/features";
 import type { StoreApi } from "zustand/vanilla";
 import { FileIcon, iconCategoryFor } from "../icons/file-icons";
 import { FilesPaneToggle } from "./FilesPaneToggle";
@@ -13,13 +14,11 @@ export function RemoteFilesPane({
   host,
   path,
   store = defaultRemoteFilesStore,
-  entitlements = defaultEntitlements,
   openPreview = (h: string, p: string) => defaultFilesStore.getState().openRemotePreviewTab(h, p),
 }: {
   host: string;
   path: string;
   store?: StoreApi<RemoteFilesState>;
-  entitlements?: Entitlements;
   openPreview?: (host: string, path: string) => void;
 }) {
   const state = useStore(store);
@@ -28,7 +27,7 @@ export function RemoteFilesPane({
   const key = `${host}\0${path}`;
   const listing = state.listings[key];
 
-  const entitled = entitlements.hasFeature("ssh.pro");
+  const entitled = useStore(licenseStore, (license) => license.hasFeature(FEATURES.sshPro));
 
   useEffect(() => {
     if (!entitled) return;

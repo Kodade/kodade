@@ -34,24 +34,18 @@ import {
   type RemoteTargetLabel,
 } from "../ssh/labels";
 import { AVAILABLE_PROVIDERS } from "../providers/catalog";
-import {
-  entitlements as defaultEntitlements,
-  type Entitlements,
-} from "../app/entitlements";
 import { licenseStore } from "../license";
 import { FEATURES } from "../license/features";
 import { localBackendOptions, type LocalBackendOption } from "../local/models";
 import { ChatThreadRow } from "./sidebar/rows";
 
 export function RemoteHostsSection({
-  entitlements = defaultEntitlements,
   sshStore = defaultSshStore,
   projectsStore = appStore,
   filesStore = defaultFilesStore,
   chatThreadsStore = defaultChatStore,
   projectTree = false,
 }: {
-  entitlements?: Entitlements;
   sshStore?: StoreApi<SshState>;
   projectsStore?: StoreApi<ProjectsState>;
   filesStore?: StoreApi<FilesState>;
@@ -88,7 +82,7 @@ export function RemoteHostsSection({
       void sshStore.getState().init();
   }, [projectTree, sshStore, state.status]);
 
-  const entitled = entitlements.hasFeature("ssh.pro");
+  const entitled = useStore(licenseStore, (license) => license.hasFeature(FEATURES.sshPro));
   const hasMultiBox = useStore(licenseStore, (state) =>
     state.hasFeature(FEATURES.localMultiBox),
   );

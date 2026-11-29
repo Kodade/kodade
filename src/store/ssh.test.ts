@@ -182,7 +182,7 @@ describe("createSshStore", () => {
 describe("createSshStore detectTarget", () => {
   const target = { host: "box", path: "/home/keith/app" };
   const key = "box\0/home/keith/app";
-  const ready = { status: 0, stdout: "/usr/bin/x", stderr: "", truncated: false } as const;
+  const ready = { status: 0, stdout: "/usr/bin/x", stderr: "", truncated: false, stdoutLossy: false } as const;
 
   it("moves each provider to ready/failed based on the remote probe", async () => {
     const ssh = new MockSsh();
@@ -203,7 +203,7 @@ describe("createSshStore detectTarget", () => {
 
   it("treats an exit-0 probe with empty stdout as not found (not ready)", async () => {
     const ssh = new MockSsh();
-    ssh.execScript.set("claude", { status: 0, stdout: "", stderr: "", truncated: false });
+    ssh.execScript.set("claude", { status: 0, stdout: "", stderr: "", truncated: false, stdoutLossy: false });
     const store = createSshStore({ ssh });
 
     await store.getState().detectTarget(target);
@@ -247,7 +247,7 @@ describe("createSshStore detectTarget", () => {
     await store.getState().detectTarget(target);
     expect(store.getState().detections[key].claude).toEqual({ status: "ready" });
 
-    ssh.execScript.set("claude", { status: 127, stdout: "", stderr: "", truncated: false });
+    ssh.execScript.set("claude", { status: 127, stdout: "", stderr: "", truncated: false, stdoutLossy: false });
     await store.getState().detectTarget(target);
     expect(store.getState().detections[key].claude.status).toBe("failed");
   });
