@@ -73,3 +73,4 @@ Decisions that the code cannot show on its own. Code carries no comments
 | [0107](0107-test-environment.md) | Frontend test environment |
 | [0110](0110-retire-the-classic-shell.md) | Retire the classic shell |
 | [0111](0111-changed-this-session-flags.md) | Changed-this-session flags for pre-hydration settings |
+| [0115](0115-workspace-row-plus-is-chat-only.md) | The workspace row's + creates a chat |
