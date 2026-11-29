@@ -1,3 +1,6 @@
+pub mod auth;
+#[cfg_attr(not(feature = "modeld"), allow(dead_code))]
+mod chat_templates;
 pub mod cli;
 mod engine;
 mod http;
@@ -56,8 +59,12 @@ pub async fn serve(config: cli::ServeConfig) -> Result<(), String> {
         .await
         .map_err(|error| format!("bind {addr}: {error}"))?;
     let bound = listener.local_addr().map_err(|error| error.to_string())?;
+    let token = auth::generate_token();
+    let token_path = auth::default_token_path(bound.port())?;
+    let _token_file = auth::TokenFile::publish(token_path.clone(), token.clone())?;
     println!("kodade-modeld listening on http://{bound}");
-    let state = AppState::new(Arc::clone(&registry));
+    println!("kodade-modeld: launch token in {}", token_path.display());
+    let state = AppState::new(Arc::clone(&registry), token);
     let requested_shutdown = state.shutdown_receiver();
     let result = axum::serve(listener, router(state))
         .with_graceful_shutdown(shutdown_signal(requested_shutdown, Arc::clone(&registry)))

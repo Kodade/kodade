@@ -145,6 +145,7 @@ pub struct LocalDaemonStatus {
     port: u16,
     binary_path: Option<String>,
     cli_path: Option<String>,
+    token: Option<String>,
     message: Option<String>,
 }
 
@@ -323,10 +324,19 @@ fn modeld_healthy(port: u16) -> bool {
         .is_some_and(|health| health.service == "kodade-modeld" && health.protocol == 1)
 }
 
+fn modeld_launch_token(port: u16) -> Option<String> {
+    crate::modeld::auth::default_token_path(port)
+        .ok()
+        .and_then(|path| crate::modeld::auth::read_token(&path))
+}
+
 fn request_modeld_shutdown(port: u16) -> bool {
     if !modeld_healthy(port) {
         return false;
     }
+    let Some(token) = modeld_launch_token(port) else {
+        return false;
+    };
     let client = match reqwest::blocking::Client::builder()
         .timeout(LOCAL_HEALTH_TIMEOUT)
         .build()
@@ -337,6 +347,7 @@ fn request_modeld_shutdown(port: u16) -> bool {
     client
         .post(format!("http://127.0.0.1:{port}/kod/shutdown"))
         .header("x-kodade-modeld", "1")
+        .bearer_auth(token)
         .send()
         .is_ok_and(|response| response.status().is_success())
 }
@@ -707,10 +718,12 @@ fn daemon_status(app: &AppHandle, manager: &ModeldManager) -> LocalDaemonStatus 
         .err()
         .cloned()
         .or_else(|| cli.as_ref().err().cloned());
+    let running = modeld_healthy(port);
     LocalDaemonStatus {
-        running: modeld_healthy(port),
+        running,
         managed,
         port,
+        token: running.then(|| modeld_launch_token(port)).flatten(),
         binary_path: binary.ok().map(|path| path.to_string_lossy().to_string()),
         cli_path: cli.ok().map(|path| path.to_string_lossy().to_string()),
         message,

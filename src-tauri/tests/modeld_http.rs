@@ -14,6 +14,12 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc;
 use tower::ServiceExt;
 
+const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+fn authed() -> axum::http::request::Builder {
+    Request::builder().header("authorization", format!("Bearer {TOKEN}"))
+}
+
 #[derive(Default)]
 struct TestEngine {
     load_count: AtomicUsize,
@@ -141,7 +147,7 @@ async fn rejects_a_load_that_cannot_fit_the_daemon_ram_budget() {
         ..TestEngine::default()
     });
     let registry = Arc::new(EngineRegistry::new(vec![engine.clone()]).unwrap());
-    let app = router(AppState::new(registry));
+    let app = router(AppState::new(registry, TOKEN));
 
     let response = app
         .oneshot(json_request(
@@ -169,7 +175,7 @@ async fn loads_when_the_estimated_footprint_fits_the_daemon_ram_budget() {
         ..TestEngine::default()
     });
     let registry = Arc::new(EngineRegistry::new(vec![engine.clone()]).unwrap());
-    let app = router(AppState::new(registry));
+    let app = router(AppState::new(registry, TOKEN));
 
     let response = app
         .oneshot(json_request(
@@ -191,17 +197,13 @@ async fn response_json(response: axum::response::Response) -> Value {
 #[tokio::test]
 async fn daemon_health_has_a_fixed_identity_marker() {
     let engine = Arc::new(TestEngine::default());
-    let app = router(AppState::new(Arc::new(
-        EngineRegistry::new(vec![engine]).unwrap(),
-    )));
+    let app = router(AppState::new(
+        Arc::new(EngineRegistry::new(vec![engine]).unwrap()),
+        TOKEN,
+    ));
 
     let response = app
-        .oneshot(
-            Request::builder()
-                .uri("/kod/health")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(authed().uri("/kod/health").body(Body::empty()).unwrap())
         .await
         .unwrap();
 
@@ -212,12 +214,130 @@ async fn daemon_health_has_a_fixed_identity_marker() {
     );
 }
 
+fn test_app() -> axum::Router {
+    let engine = Arc::new(TestEngine::default());
+    router(AppState::new(
+        Arc::new(EngineRegistry::new(vec![engine]).unwrap()),
+        TOKEN,
+    ))
+}
+
+const AUTHENTICATED_ROUTES: [(&str, &str); 7] = [
+    ("GET", "/v1/models"),
+    ("POST", "/v1/chat/completions"),
+    ("POST", "/kod/load"),
+    ("POST", "/kod/unload"),
+    ("POST", "/kod/shutdown"),
+    ("GET", "/kod/capabilities"),
+    ("GET", "/kod/memory"),
+];
+
+#[tokio::test]
+async fn every_route_but_health_rejects_requests_without_the_launch_token() {
+    let app = test_app();
+    for (method, uri) in AUTHENTICATED_ROUTES {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "application/json")
+            .header("x-kodade-modeld", "1")
+            .body(Body::from("{}"))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::UNAUTHORIZED,
+            "{method} {uri}"
+        );
+        assert_eq!(
+            response_json(response).await["error"]["type"],
+            "authentication_error"
+        );
+    }
+}
+
+#[tokio::test]
+async fn wrong_or_malformed_launch_tokens_are_rejected() {
+    let app = test_app();
+    let wrong = format!("{}0", &TOKEN[..TOKEN.len() - 1]);
+    for header in [
+        format!("Bearer {wrong}"),
+        format!("Bearer {}", &TOKEN[..32]),
+        format!("Bearer {TOKEN}x"),
+        format!("Basic {TOKEN}"),
+        TOKEN.to_string(),
+        "Bearer ".to_string(),
+    ] {
+        let request = Request::builder()
+            .uri("/v1/models")
+            .header("authorization", header.as_str())
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            app.clone().oneshot(request).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED,
+            "{header}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_launch_token_unlocks_read_routes() {
+    let response = test_app()
+        .oneshot(authed().uri("/v1/models").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn health_stays_open_without_a_token_for_identity_probes() {
+    let response = test_app()
+        .oneshot(
+            Request::builder()
+                .uri("/kod/health")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn webview_preflight_may_send_the_authorization_header() {
+    let response = test_app()
+        .oneshot(
+            Request::builder()
+                .method("OPTIONS")
+                .uri("/v1/chat/completions")
+                .header("origin", "tauri://localhost")
+                .header("access-control-request-method", "POST")
+                .header(
+                    "access-control-request-headers",
+                    "authorization,content-type",
+                )
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let allowed = response
+        .headers()
+        .get("access-control-allow-headers")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    assert!(allowed.contains("authorization"), "{allowed}");
+}
+
 #[tokio::test]
 async fn hostile_simple_posts_are_rejected_before_all_post_handlers() {
     let engine = Arc::new(TestEngine::default());
-    let app = router(AppState::new(Arc::new(
-        EngineRegistry::new(vec![engine]).unwrap(),
-    )));
+    let app = router(AppState::new(
+        Arc::new(EngineRegistry::new(vec![engine]).unwrap()),
+        TOKEN,
+    ));
 
     for uri in [
         "/kod/shutdown",
@@ -225,7 +345,7 @@ async fn hostile_simple_posts_are_rejected_before_all_post_handlers() {
         "/kod/unload",
         "/v1/chat/completions",
     ] {
-        let no_origin = Request::builder()
+        let no_origin = authed()
             .method("POST")
             .uri(uri)
             .body(Body::empty())
@@ -233,7 +353,7 @@ async fn hostile_simple_posts_are_rejected_before_all_post_handlers() {
         let response = app.clone().oneshot(no_origin).await.unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "no Origin: {uri}");
 
-        let hostile_origin = Request::builder()
+        let hostile_origin = authed()
             .method("POST")
             .uri(uri)
             .header("origin", "https://hostile.example")
@@ -251,11 +371,12 @@ async fn hostile_simple_posts_are_rejected_before_all_post_handlers() {
 #[tokio::test]
 async fn shutdown_requires_the_preflight_forcing_daemon_header() {
     let engine = Arc::new(TestEngine::default());
-    let app = router(AppState::new(Arc::new(
-        EngineRegistry::new(vec![engine]).unwrap(),
-    )));
+    let app = router(AppState::new(
+        Arc::new(EngineRegistry::new(vec![engine]).unwrap()),
+        TOKEN,
+    ));
 
-    let rejected = Request::builder()
+    let rejected = authed()
         .method("POST")
         .uri("/kod/shutdown")
         .header("content-type", "application/json")
@@ -266,7 +387,7 @@ async fn shutdown_requires_the_preflight_forcing_daemon_header() {
         StatusCode::FORBIDDEN
     );
 
-    let accepted = Request::builder()
+    let accepted = authed()
         .method("POST")
         .uri("/kod/shutdown")
         .header("x-kodade-modeld", "1")
@@ -287,10 +408,10 @@ async fn concurrent_http_clients_share_one_resident_model() {
         load_release.clone(),
     ));
     let registry = Arc::new(EngineRegistry::new(vec![engine.clone()]).unwrap());
-    let app = router(AppState::new(registry));
+    let app = router(AppState::new(registry, TOKEN));
 
     let load_request = || {
-        Request::builder()
+        authed()
             .method("POST")
             .uri("/kod/load")
             .header("content-type", "application/json")
@@ -326,7 +447,7 @@ async fn concurrent_http_clients_share_one_resident_model() {
     assert_eq!(engine.load_count.load(Ordering::SeqCst), 1);
 
     let request = |content: &str| {
-        Request::builder()
+        authed()
             .method("POST")
             .uri("/v1/chat/completions")
             .header("content-type", "application/json")
@@ -364,9 +485,9 @@ async fn concurrent_http_clients_share_one_resident_model() {
 async fn rejects_kod_grammar_larger_than_128_kib() {
     let engine = Arc::new(TestEngine::default());
     let registry = Arc::new(EngineRegistry::new(vec![engine.clone()]).unwrap());
-    let app = router(AppState::new(registry));
+    let app = router(AppState::new(registry, TOKEN));
     let grammar = "x".repeat(128 * 1024 + 1);
-    let request = Request::builder()
+    let request = authed()
         .method("POST")
         .uri("/v1/chat/completions")
         .header("content-type", "application/json")
@@ -394,9 +515,9 @@ async fn rejects_kod_grammar_larger_than_128_kib() {
 async fn grammar_and_kod_lifecycle_cross_the_http_seam() {
     let engine = Arc::new(TestEngine::default());
     let registry = Arc::new(EngineRegistry::new(vec![engine.clone()]).unwrap());
-    let app = router(AppState::new(registry));
+    let app = router(AppState::new(registry, TOKEN));
 
-    let load = Request::builder()
+    let load = authed()
         .method("POST")
         .uri("/kod/load")
         .header("content-type", "application/json")
@@ -407,7 +528,7 @@ async fn grammar_and_kod_lifecycle_cross_the_http_seam() {
     let response = app.clone().oneshot(load).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
 
-    let chat = Request::builder()
+    let chat = authed()
         .method("POST")
         .uri("/v1/chat/completions")
         .header("content-type", "application/json")
@@ -438,13 +559,13 @@ async fn grammar_and_kod_lifecycle_cross_the_http_seam() {
     ] {
         let response = app
             .clone()
-            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+            .oneshot(authed().uri(uri).body(Body::empty()).unwrap())
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK, "{uri}");
     }
 
-    let unload = Request::builder()
+    let unload = authed()
         .method("POST")
         .uri("/kod/unload")
         .header("content-type", "application/json")
@@ -467,7 +588,7 @@ async fn real_model_http_smoke() {
 
     let engine = Arc::new(LlamaCppEngine::new().expect("initialize llama.cpp"));
     let registry = Arc::new(EngineRegistry::new(vec![engine]).unwrap());
-    let app = router(AppState::new(registry));
+    let app = router(AppState::new(registry, TOKEN));
 
     let load = json_request("/kod/load", json!({"path": path, "ctx": 2048}));
     let response = app.clone().oneshot(load).await.unwrap();
@@ -545,7 +666,7 @@ async fn real_model_http_smoke() {
 }
 
 fn json_request(uri: &str, body: Value) -> Request<Body> {
-    Request::builder()
+    authed()
         .method("POST")
         .uri(uri)
         .header("content-type", "application/json")

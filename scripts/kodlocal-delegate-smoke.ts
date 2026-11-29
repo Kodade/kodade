@@ -212,6 +212,7 @@ try {
 
   const startedDaemon = spawn(modeld, ["--model", modelPath, "--ctx", "4096"], {
     cwd: repoRoot,
+    env: { ...process.env, KODADE_DATA_DIR: dataDir },
     stdio: ["pipe", "pipe", "pipe"],
   });
   daemon = startedDaemon;

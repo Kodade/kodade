@@ -5,6 +5,7 @@ import {
   estimateModelMemory,
   isGgufPath,
   isLocalModelPath,
+  loadedContextLabel,
   localBackendOptions,
   localModelPlatformMessage,
   normalizeEndpointBaseURL,
@@ -181,5 +182,22 @@ describe("KödLocal model manager policy", () => {
       reliability: "unmeasured",
       banner: "tool reliability unmeasured for this model",
     });
+  });
+});
+
+describe("loaded model context label", () => {
+  it("marks an advisory context as not enforced", () => {
+    expect(
+      loadedContextLabel({
+        metadata: { contextLength: 8192, contextLengthIsAdvisory: true },
+      }),
+    ).toBe("context 8,192 tokens (advisory, not enforced)");
+  });
+
+  it("states an enforced context plainly and omits an unknown one", () => {
+    expect(loadedContextLabel({ metadata: { contextLength: 4096 } })).toBe(
+      "context 4,096 tokens",
+    );
+    expect(loadedContextLabel({})).toBeNull();
   });
 });

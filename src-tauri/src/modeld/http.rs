@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::extract::{Request as AxumRequest, State};
 use axum::http::{
-    header::{CONTENT_TYPE, ORIGIN},
+    header::{AUTHORIZATION, CONTENT_TYPE, ORIGIN},
     HeaderMap, HeaderName, HeaderValue, Method, StatusCode,
 };
 use axum::middleware::{self, Next};
@@ -20,6 +20,7 @@ use tokio_stream::wrappers::ReceiverStream;
 use tokio_stream::StreamExt;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
+use super::auth::tokens_match;
 use super::engine::{
     ChatDelta, ChatMessage, EngineChatRequest, EngineError, EngineErrorKind, EngineRegistry,
     LoadParams, SamplingParams,
@@ -32,12 +33,17 @@ const MAX_KOD_GRAMMAR_BYTES: usize = 128 * 1024;
 pub struct AppState {
     pub registry: Arc<EngineRegistry>,
     shutdown: watch::Sender<bool>,
+    token: Arc<str>,
 }
 
 impl AppState {
-    pub fn new(registry: Arc<EngineRegistry>) -> Self {
+    pub fn new(registry: Arc<EngineRegistry>, token: impl Into<Arc<str>>) -> Self {
         let (shutdown, _) = watch::channel(false);
-        Self { registry, shutdown }
+        Self {
+            registry,
+            shutdown,
+            token: token.into(),
+        }
     }
 
     pub fn shutdown_receiver(&self) -> watch::Receiver<bool> {
@@ -129,23 +135,33 @@ impl IntoResponse for ApiError {
 }
 
 pub fn router(state: AppState) -> Router {
-    Router::new()
+    let authenticated = Router::new()
         .route("/v1/models", get(list_models))
         .route("/v1/chat/completions", post(chat_completions))
         .route("/kod/load", post(load_model))
         .route("/kod/unload", post(unload_model))
         .route("/kod/shutdown", post(shutdown))
-        .route("/kod/health", get(health))
         .route("/kod/capabilities", get(capabilities))
         .route("/kod/memory", get(memory_report))
         .route_layer(middleware::from_fn(reject_disallowed_post_origins))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            require_launch_token,
+        ));
+    Router::new()
+        .route("/kod/health", get(health))
+        .merge(authenticated)
         .layer(
             CorsLayer::new()
                 .allow_origin(AllowOrigin::predicate(|origin, _parts| {
                     allowed_origin(origin)
                 }))
                 .allow_methods([Method::GET, Method::POST])
-                .allow_headers([CONTENT_TYPE, HeaderName::from_static("x-kodade-modeld")]),
+                .allow_headers([
+                    AUTHORIZATION,
+                    CONTENT_TYPE,
+                    HeaderName::from_static("x-kodade-modeld"),
+                ]),
         )
         .with_state(state)
 }
@@ -157,6 +173,32 @@ fn allowed_origin(origin: &HeaderValue) -> bool {
     origin == "tauri://localhost"
         || origin == "http://tauri.localhost"
         || origin == "http://localhost:1420"
+}
+
+async fn require_launch_token(
+    State(state): State<AppState>,
+    request: AxumRequest,
+    next: Next,
+) -> Response {
+    let presented = request
+        .headers()
+        .get(AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .unwrap_or_default();
+    if !tokens_match(presented.as_bytes(), state.token.as_bytes()) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(ErrorEnvelope {
+                error: ErrorBody {
+                    message: "missing or invalid kodade-modeld launch token".into(),
+                    r#type: "authentication_error",
+                },
+            }),
+        )
+            .into_response();
+    }
+    next.run(request).await
 }
 
 async fn reject_disallowed_post_origins(request: AxumRequest, next: Next) -> Response {
