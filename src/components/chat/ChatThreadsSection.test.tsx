@@ -1,8 +1,3 @@
-// Sidebar thread-row label rules (issue #6): an empty thread reads "New chat"
-// — never the provider-numbered session name — the loaded title takes over
-// once the thread has messages, and a locked (renamed) session name always
-// wins.
-
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
@@ -45,8 +40,6 @@ function renderRow(meta: SessionMeta, thread: ChatThread | undefined): HTMLEleme
   return host;
 }
 
-// Minimal stand-in for the terminal registry — this suite never inspects PTY
-// I/O, it only needs addProject()'s auto-open to resolve.
 function fakeRegistry() {
   return {
     open: () => {},
@@ -67,10 +60,6 @@ async function setupSection() {
   await projectsStore.getState().hydrate();
   await projectsStore.getState().addProject("/repo-a");
   await projectsStore.getState().addProject("/repo-b");
-  // addProject() force-expands the project it activates, so /repo-a is
-  // expanded too even though /repo-b (added after) is the active one now.
-  // Force repo-a explicitly closed so its row exercises a real
-  // closed -> open transition.
   const project = projectsStore
     .getState()
     .projects.find((p) => p.path === "/repo-a")!;
@@ -177,7 +166,6 @@ describe("workspace row click expands (#60)", () => {
     ) as HTMLButtonElement;
     expect(nameButton).toBeTruthy();
 
-    // A second, later-added project is now active; this row starts collapsed.
     expect(nameButton.getAttribute("aria-expanded")).toBe("false");
 
     await act(async () => {
@@ -195,8 +183,6 @@ describe("workspace row click expands (#60)", () => {
       `[data-workspace-project="${project.id}"] button[aria-label="Open ${project.name} project"]`,
     ) as HTMLButtonElement;
 
-    // First click: closed -> open + active (setActiveProject is a no-op
-    // since it's already active from the prior expand-open flow below).
     await act(async () => {
       nameButton.click();
     });
@@ -204,10 +190,6 @@ describe("workspace row click expands (#60)", () => {
     expect(projectsStore.getState().activeProjectId).toBe(project.id);
     expect(nameButton.getAttribute("aria-expanded")).toBe("true");
 
-    // Second click on the same (already active, already expanded) row must
-    // collapse it. This is the case the async setActiveProject/toggle race
-    // broke: setActiveProject force-expands on every call, so a naive
-    // "toggle immediately" onClick could never actually collapse a row.
     await act(async () => {
       nameButton.click();
     });

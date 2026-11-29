@@ -1,15 +1,3 @@
-// The v2 shell's Code tab (issue #62, slice c): a chat window and a terminal
-// window side by side.
-//
-// Both windows are ALWAYS mounted. Hiding one, or expanding the other to fill
-// the tab, only changes CSS and panel sizes — never the React tree. The
-// terminal hosts xterm canvases owned by the session registry, and unmounting
-// or reparenting them mid-session loses scrollback and risks a WKWebView/WebGL
-// crash (the same invariant KeepAliveTabs exists to protect).
-//
-// "Expand to full" covers the tab content area only. The sidebar and the title
-// bar are the app frame and stay put, so there is always a way back out.
-
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Group,
@@ -25,13 +13,9 @@ import { ChatPane } from "../chat/ChatPane";
 import { appStore } from "../../store/appStore";
 import type { CodeExpandTarget, CodePaneMode } from "./shell-layout";
 
-// Same separator styling as the rest of the shell.
 const SEP =
   "w-px cursor-col-resize bg-border transition-colors data-[active]:bg-accent hover:bg-accent";
 
-// Neither window may be dragged to a sliver the user can't drag back. Matches
-// shell-layout's SPLIT_MIN/SPLIT_MAX so a persisted 10% renders honestly
-// instead of snapping to a wider floor on the way in.
 const WINDOW_MIN = "10%";
 const SPLIT_MIN = 10;
 const SPLIT_MAX = 90;
@@ -45,23 +29,10 @@ export function CodeTab({ active }: { active: boolean }) {
   const terminalOpen = expanded ? expanded === "terminal" : mode !== "chat";
   const both = chatOpen && terminalOpen;
 
-  // Mount-time geometry only. The Code tab mounts LAZILY, so the saved split is
-  // already correct on its first frame; later changes go through setLayout.
   const [defaultLayout] = useState<Layout>(() =>
     splitLayout(chatOpen, terminalOpen, chatPct),
   );
 
-  // Reassert sizes when a window is hidden, shown, or expanded. Keyed on
-  // visibility alone: a drag already moved the panels, and re-applying the
-  // store's (debounced) chatPct on every drag frame would fight the user. The
-  // saved split is read from the store here rather than tracked in a ref, so a
-  // drag never re-runs this effect.
-  //
-  // The next-frame repeat is the same hazard App.tsx documents for its rails:
-  // react-resizable-panels re-registers the un-hidden panel's constraints in a
-  // layout effect AFTER this parent effect, so the first setLayout is still
-  // clamped by the stale `maxSize: 0` and would strand the restored window at
-  // its minimum. Reasserting once the constraint is gone lands the saved split.
   useEffect(() => {
     const target = splitLayout(
       chatOpen,
@@ -75,14 +46,6 @@ export function CodeTab({ active }: { active: boolean }) {
     return () => cancelAnimationFrame(frame);
   }, [chatOpen, terminalOpen]);
 
-  // Coming back to this tab, put the caret back in the terminal the user left
-  // running. Bumping the nonce re-runs TerminalPane's registry sync, which
-  // focuses the active session. Sizing self-heals through xterm's own
-  // ResizeObserver, so focus is the only gap worth closing here.
-  //
-  // Never on first run, and never while the terminal window is hidden: KödChat
-  // is the primary surface, so booting (or returning to a chat-only Code tab)
-  // must not pull the caret into an xterm the user can't even see.
   const [focusNonce, setFocusNonce] = useState(0);
   const focusReady = useRef(false);
   useEffect(() => {
@@ -102,15 +65,10 @@ export function CodeTab({ active }: { active: boolean }) {
   const setMode = (next: CodePaneMode) => update({ mode: next, expanded: null });
   const setExpanded = (next: CodeExpandTarget) => update({ expanded: next });
 
-  // Only user drags write geometry; programmatic setLayout above reports
-  // isUserInteraction=false, and a split with a hidden window is not a width
-  // the user chose.
   const onLayoutChanged = (next: Layout, meta: LayoutChangedMeta) => {
     if (!meta.isUserInteraction || !both) return;
     const pct = next.chat;
     if (typeof pct !== "number" || !Number.isFinite(pct)) return;
-    // Clamped to the same bounds shell-layout enforces on load, so what we
-    // write is always what a reload will give back.
     update({ chatPct: round2(Math.min(Math.max(pct, SPLIT_MIN), SPLIT_MAX)) });
   };
 
@@ -143,10 +101,6 @@ export function CodeTab({ active }: { active: boolean }) {
             />
           }
         >
-          {/* The v2 Code tab already owns a terminal window, so KödChat's own
-              terminal split would be a second, competing shell surface. When
-              the chat needs a real shell anyway — the provider login escape
-              hatch — it asks, and the terminal window comes back. */}
           <ChatPane
             showTerminalToggle={false}
             onTerminalRequest={() => update({ mode: "both", expanded: null })}
@@ -187,9 +141,6 @@ export function CodeTab({ active }: { active: boolean }) {
   );
 }
 
-// One window of the Code tab. Hiding is `display: none` on this wrapper and
-// nothing else: everything below it — including registry-owned xterm hosts —
-// keeps its element identity and its place in the document.
 function CodeWindow({
   name,
   hidden,
@@ -208,8 +159,6 @@ function CodeWindow({
       className="relative h-full min-h-0 min-w-0"
       style={hidden ? { display: "none" } : undefined}
     >
-      {/* Controls float over the pane's own 38px header row rather than adding
-          a second strip: one header per window, progressive disclosure kept. */}
       <div className="pointer-events-none absolute right-1.5 top-0 z-20 flex h-[38px] items-center gap-1">
         {controls}
       </div>
@@ -218,9 +167,6 @@ function CodeWindow({
   );
 }
 
-// Hide / expand / restore for one window. Deliberately few affordances: while
-// both windows are open you can hide or expand; while one is hidden the
-// survivor offers to bring it back; while one is expanded it offers the split.
 function WindowControls({
   self,
   other,
@@ -336,8 +282,6 @@ function SplitIcon() {
   );
 }
 
-// A hidden window is sized to 0 rather than removed: its panel, its subtree and
-// its terminal hosts all stay exactly where they are.
 function splitLayout(
   chatOpen: boolean,
   terminalOpen: boolean,

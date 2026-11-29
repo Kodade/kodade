@@ -11,9 +11,6 @@ import { RemoteHostsSection } from "./RemoteHostsSection";
 import { createChatStore } from "../chat/store";
 import { remoteProjectId } from "../ssh/model";
 
-// Fake registry mirroring src/store/projects.test.ts's own — the component
-// exercises the real launchInSession path, so this is what stands in for
-// xterm/PTY IPC.
 function fakeRegistry() {
   const opens: { id: string; cwd: string }[] = [];
   const writes: { id: string; data: string }[] = [];
@@ -54,15 +51,10 @@ async function setup(opts: { hosts?: string; detectFails?: boolean } = {}) {
   return { projectsStore, sshStore, opens, writes, mockSsh };
 }
 
-// Flush the init()/connect() microtask chains.
 async function flush() {
   for (let i = 0; i < 10; i++) await act(async () => await Promise.resolve());
 }
 
-// happy-dom + React 18: setting .value directly doesn't route through
-// React's tracked setter, so onChange never fires from a raw
-// dispatchEvent("input"). Go through the native prototype setter first
-// (same trick MemoryPane.test.tsx uses).
 function typeInto(input: HTMLInputElement, value: string) {
   const setValue = Object.getOwnPropertyDescriptor(
     HTMLInputElement.prototype,
@@ -77,7 +69,6 @@ describe("RemoteHostsSection", () => {
   let container: HTMLDivElement | null = null;
 
   beforeEach(() => {
-    // These integration fixtures exercise Windows PowerShell launch quoting.
     vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -188,7 +179,7 @@ describe("RemoteHostsSection", () => {
     );
     await flush();
 
-    const opensBefore = opens.length; // addProject already auto-opens a shell session
+    const opensBefore = opens.length;
     const hostButton = Array.from(container!.querySelectorAll("button")).find(
       (b) => b.textContent?.includes("box"),
     )!;
@@ -200,7 +191,6 @@ describe("RemoteHostsSection", () => {
     expect(writes).toHaveLength(1);
     expect(writes[0].data).toBe("ssh -t box\r");
 
-    // Session is badged with the host name via the ordinary naming convention.
     const session = projectsStore
       .getState()
       .sessions.find((s) => s.name.startsWith("ssh "))!;
@@ -226,15 +216,13 @@ describe("RemoteHostsSection", () => {
       'button[aria-label="Connect ad-hoc host"]',
     )!;
 
-    const opensBefore = opens.length; // addProject already auto-opens a shell session
+    const opensBefore = opens.length;
 
-    // Hostile input: the submit button stays disabled, nothing launches.
     await act(async () => typeInto(input, "keith@host; rm -rf /"));
     await flush();
     expect(submit.disabled).toBe(true);
     expect(container!.textContent).toContain("invalid host");
 
-    // Valid ad-hoc target connects.
     await act(async () => typeInto(input, "keith@buildbox"));
     await flush();
     expect(submit.disabled).toBe(false);
@@ -272,7 +260,7 @@ describe("RemoteHostsSection", () => {
       await flush();
     };
 
-    const opensBefore = opens.length; // addProject already auto-opens a shell session
+    const opensBefore = opens.length;
 
     await clickHost("box");
     expect(opens).toHaveLength(opensBefore + 1);
@@ -281,7 +269,7 @@ describe("RemoteHostsSection", () => {
     );
 
     await clickHost("other");
-    expect(opens).toHaveLength(opensBefore + 1); // second connect blocked
+    expect(opens).toHaveLength(opensBefore + 1);
     expect(container!.textContent).toContain(
       "Pro unlocks unlimited remote sessions",
     );
@@ -303,14 +291,12 @@ describe("RemoteHostsSection", () => {
     );
     await flush();
 
-    const opensBefore = opens.length; // addProject already auto-opens a shell session
+    const opensBefore = opens.length;
     const findHost = (name: string) =>
       Array.from(container!.querySelectorAll("button")).find((b) =>
         b.textContent?.includes(name),
       )!;
 
-    // Both clicks land in the same frame — before any re-render can refresh
-    // the render-closure `limited` flag. connect() must re-check the store.
     await act(async () => {
       findHost("box").click();
       findHost("other").click();
@@ -351,7 +337,7 @@ describe("RemoteHostsSection", () => {
       await flush();
     };
 
-    const opensBefore = opens.length; // addProject already auto-opens a shell session
+    const opensBefore = opens.length;
     await clickHost("box");
     await clickHost("other");
 
@@ -379,7 +365,6 @@ describe("RemoteHostsSection", () => {
 
     expect(container!.textContent).toContain("make box a project");
     expect(container!.textContent).toContain("detect its agent CLIs");
-    // No pin button is offered to free users.
     expect(
       container!.querySelector(
         'button[aria-label="Pin box as a remote project"]',
@@ -438,14 +423,12 @@ describe("RemoteHostsSection", () => {
     const { projectsStore, sshStore, writes, mockSsh } = await setup({
       hosts: "Host box\n  HostName 1.2.3.4\n",
     });
-    // claude is present on the remote; the other probes default to not-found.
     mockSsh.execScript.set("claude", {
       status: 0,
       stdout: "/usr/bin/claude",
       stderr: "",
       truncated: false,
     });
-    // Pre-pin so detection runs on mount.
     projectsStore.getState().pinRemoteTarget({ host: "box", path: "/srv/app" });
 
     const entitlements = createEntitlements({ "ssh.pro": true });
@@ -460,7 +443,6 @@ describe("RemoteHostsSection", () => {
     );
     await flush();
 
-    // The claude launch button appears once detection settles.
     const launchClaude = Array.from(container!.querySelectorAll("button")).find(
       (b) => b.textContent?.trim() === "claude",
     )!;
@@ -471,15 +453,9 @@ describe("RemoteHostsSection", () => {
     await flush();
 
     expect(writes).toHaveLength(writesBefore + 1);
-    // The remote command (cd && exec claude) travels as ONE quoted local
-    // argument, so `&&` and the exec run on the REMOTE shell. The explicit
-    // Windows navigator fixture makes the default resolve to
-    // PowerShell's outer quoting (doubled `'`, not POSIX's '"'"') — this test
-    // exercises that Windows-safe path end to end through the real component.
     expect(writes.at(-1)!.data).toBe(
       `ssh -t box 'cd ''/srv/app'' && exec ''claude'''\r`,
     );
-    // Named as a remote provider session ("ssh claude 1").
     const session = projectsStore
       .getState()
       .sessions.find((s) => s.name === "ssh claude 1")!;
@@ -531,8 +507,6 @@ describe("RemoteHostsSection", () => {
       remote: true,
     });
     expect(projectsStore.getState().activeProjectId).toBe(projectId);
-    // The session keeps its provider-numbered name (asserted above), but the
-    // sidebar shows an empty thread as "New chat" (issue #6).
     expect(container!.textContent).toContain("New chat");
     expect(container!.textContent).not.toContain("claude 1");
   });
@@ -680,9 +654,6 @@ describe("RemoteHostsSection", () => {
     const { projectsStore, sshStore, mockSsh } = await setup({
       hosts: "Host box\n  HostName 1.2.3.4\n",
     });
-    // codex's probe rejects (e.g. a dead/slow remote) rather than resolving
-    // "not found" — this must render as a distinct, visible failure reason,
-    // not be swallowed into the generic "no agent CLIs detected" line.
     mockSsh.execScript.set("codex", "reject");
     mockSsh.execRejectReason = "ssh_exec timed out after 8000ms";
     projectsStore.getState().pinRemoteTarget({ host: "box", path: "/srv/app" });
@@ -702,8 +673,6 @@ describe("RemoteHostsSection", () => {
     expect(container!.textContent).toContain(
       "codex: ssh_exec timed out after 8000ms",
     );
-    // Providers that cleanly report "not found" don't get their own noisy
-    // line — only real anomalies do.
     expect(container!.textContent).not.toContain("not found");
   });
 
@@ -733,10 +702,6 @@ describe("RemoteHostsSection", () => {
     await flush();
 
     expect(writes).toHaveLength(writesBefore + 1);
-    // Same one-argument rule: the local shell must pass cd/&&/$SHELL through
-    // to ssh untouched, inside the single outer-quoted remote command. See
-    // the comment on the provider-launch test above for why this expects
-    // PowerShell's doubled-`'` outer quoting rather than POSIX's '"'"'.
     expect(writes.at(-1)!.data).toBe(
       `ssh -t box 'cd ''/srv/app'' && exec "$SHELL" -l'\r`,
     );
@@ -773,7 +738,6 @@ describe("RemoteHostsSection", () => {
     expect(projectsStore.getState().remoteTargets).toEqual([]);
     expect(sshStore.getState().detections["box\0/srv/app"]).toBeUndefined();
 
-    // Repin: the mount effect sees no cached detections and probes again.
     await act(async () => {
       projectsStore
         .getState()

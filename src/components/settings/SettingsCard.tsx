@@ -1,11 +1,5 @@
-// Shared layout primitives for the full-page settings sections: a grouped
-// rounded card, and a row that reads "name + one-line description" on the left
-// with its control on the right.
-
 import { useState, type ReactNode } from "react";
 
-// A labelled area inside a settings page, used where one page stacks several
-// distinct surfaces (general, advanced) so they stay tellable apart.
 export function SettingsBlock({
   title,
   description,
@@ -23,9 +17,6 @@ export function SettingsBlock({
   );
 }
 
-// Same block, closed by default. Its children are NOT mounted until the first
-// expand, so a heavy surface (device enumeration, host probes) never runs its
-// effects just because the user opened the page it lives on.
 export function CollapsibleSettingsBlock({
   title,
   description,
@@ -119,9 +110,6 @@ export function SettingsRow({
   );
 }
 
-// Sections whose existing component owns its own internal layout (voice, local
-// models, remote hosts, license) render inside this plain card body instead of
-// the row grid, so they keep working untouched.
 export function SettingsPanel({ children }: { children: ReactNode }) {
   return (
     <section className="rounded-md border border-border bg-surface px-4 py-3 text-xs">

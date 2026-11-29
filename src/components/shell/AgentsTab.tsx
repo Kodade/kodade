@@ -1,18 +1,3 @@
-// The v2 shell's Agents tab (#64, slice 2). It replaces the placeholder with a
-// real surface: a persona rail (app-wide and current-workspace scopes) and a
-// persona editor (name, provider, system prompt, KödSkills, and a disabled
-// Connections affordance that lands in slice 4).
-//
-// The run engine is untouched: launching pre-fills a normal task draft through
-// the store's own setters and runs it on the existing spawn path. Run history
-// stays in the Workspaces sidebar's shared green/red rows.
-//
-// A launched run's progress is NOT shown here (#95, #97): it lives on the
-// dedicated Task tab, so a persona launch never competes with persona editing
-// for the same pane, and viewing a task never displaces this tab's own state.
-// Preparing a run switches the shell to the Task tab so the user lands on the
-// fresh draft immediately.
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
@@ -45,8 +30,6 @@ import { ProviderLogo } from "../chat/ProviderLogo";
 import { ComposerMenu } from "../chat/ComposerMenu";
 import { launchPersonaRun, personaSkillsOwner } from "./agent-runs";
 
-// Only CLIs with a verified headless stream can run an agent, the same gate the
-// KödWork composer uses; a persona's provider is chosen from these.
 const RUN_PROVIDERS = AVAILABLE_PROVIDERS.filter(
   (provider) => provider.stream !== undefined,
 );
@@ -55,8 +38,6 @@ const DEFAULT_PROVIDER_ID = RUN_PROVIDERS[0]?.id ?? "claude";
 const EMPTY_PERSONAS: AgentPersona[] = [];
 const EMPTY_CONNECTIONS: AgentConnection[] = [];
 
-// Which persona (or a new one) the editor is bound to. `id === null` is a new,
-// unsaved persona in that scope.
 type EditTarget = { scope: PersonaScope; id: string | null };
 
 export function AgentsTab({
@@ -95,9 +76,6 @@ export function AgentsTab({
   );
   const storageReadable = useStore(store, (s) => s.storageReadable);
 
-  // Load the persona document once, and mirror the current workspace scope
-  // whenever the active project changes. load() re-mirrors every synced scope,
-  // so a workspace scope synced before the read still populates.
   useEffect(() => {
     void store
       .getState()
@@ -122,12 +100,8 @@ export function AgentsTab({
   }, [store, connections, activeProject?.id]);
 
   const [editing, setEditing] = useState<EditTarget | null>(null);
-  // A non-blocking notice from the last launch about the persona's KödSkills.
-  // It lives here, not in the editor, because the editor unmounts as soon as
-  // the run area takes over.
   const [skillsNotice, setSkillsNotice] = useState<string | null>(null);
   const clearSkillsNotice = useCallback(() => setSkillsNotice(null), []);
-  // A notice is about one workspace's launch; switching workspaces retires it.
   useEffect(() => {
     setSkillsNotice(null);
   }, [activeProject?.id]);
@@ -181,12 +155,6 @@ export function AgentsTab({
   );
 }
 
-// --- Persona skills review ---
-
-// The staged KödSkills install a launch produced, plus its non-blocking notice.
-// The install itself is the ordinary KödHarness reviewed change — this is the
-// same confirm dialog the KödSkills picker and Connections manager show, just
-// rendered where the run lives.
 function PersonaSkillsReview({
   harness,
   projectRoot,
@@ -205,9 +173,6 @@ function PersonaSkillsReview({
   const ownPending =
     owner && isPendingChangeOwned(pending ?? null, owner) ? pending : null;
 
-  // A persona-skills change staged for a DIFFERENT workspace is unreachable —
-  // this dialog only ever shows the active project's — while it still blocks
-  // the KödHarness pane. It is ours and re-stageable, so cancel it.
   useEffect(() => {
     const stale = pending ?? null;
     if (!stale || stale.owner.surface !== "skills") return;
@@ -216,7 +181,6 @@ function PersonaSkillsReview({
     if (typeof cancel === "function") cancel(stale.owner);
   }, [harness, pending, projectRoot]);
 
-  // Once the staged install is confirmed or cancelled, its notice is history.
   const hadPending = useRef(false);
   useEffect(() => {
     if (hadPending.current && !ownPending) onDismissNotice();
@@ -257,8 +221,6 @@ function PersonaSkillsReview({
     </div>
   );
 }
-
-// --- Persona rail ---
 
 function PersonaRail({
   appPersonas,
@@ -391,8 +353,6 @@ function PersonaGroup({
   );
 }
 
-// --- Persona editor ---
-
 function PersonaEditor({
   store,
   workStore,
@@ -424,8 +384,6 @@ function PersonaEditor({
   onDeleted(): void;
   onSkillsNotice(notice: string | null): void;
 }) {
-  // The editor remounts (keyed by scope+id in the parent) whenever the
-  // selection changes, so reading the persona once at mount is enough.
   const existing = personaId ? store.getState().getPersona(scope, personaId) : null;
   const [name, setName] = useState(existing?.name ?? "");
   const [providerId, setProviderId] = useState(
@@ -438,14 +396,10 @@ function PersonaEditor({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const mutationError = useStore(store, (s) => s.mutationError);
 
-  // A stale error from a previous persona must not carry into a freshly opened
-  // editor. The editor remounts per target, so clearing once on mount is enough.
   useEffect(() => {
     store.getState().clearMutationError();
   }, [store]);
 
-  // Installed KödSkills for the multi-select. Loaded lazily against the active
-  // project; a failed scan is distinguished from "none installed" below.
   const kodSkills = useStore(harness, (s) => s.kodSkills);
   const kodSkillsError = useStore(harness, (s) => s.kodSkillsError);
   useEffect(() => {
@@ -453,9 +407,6 @@ function PersonaEditor({
   }, [harness, projectPath]);
   const skillOptions = kodSkills?.pack.skills ?? [];
 
-  // Registered connections the persona can attach: the app scope, plus this
-  // workspace's scope. Both are mirrored so the editor lists whichever the user
-  // has registered, regardless of which scope the persona itself lives in.
   const appConnections = useStore(
     connections,
     (s) => s.connections[connectionScopeKey({ kind: "app" })] ?? EMPTY_CONNECTIONS,
@@ -480,16 +431,11 @@ function PersonaEditor({
     () => new Set(availableConnections.map((c) => c.id)),
     [availableConnections],
   );
-  // Attached ids that no longer resolve to a registered connection (deleted, or
-  // moved out of scope). Surfaced as removable chips so they're visible, and
-  // pruned on save so a persona never re-persists a dead reference.
   const unknownConnectionIds = useMemo(
     () => (connectionsLoaded ? connectionIds.filter((id) => !knownConnectionIds.has(id)) : []),
     [connectionsLoaded, connectionIds, knownConnectionIds],
   );
 
-  // Install-state probes come from a KödHarness project scan; used to warn (only)
-  // when an attached connection isn't installed for the run's provider.
   const inventory = useStore(harness, (s) => s.inventory);
   useEffect(() => {
     const rescan = harness.getState().rescanScope;
@@ -501,9 +447,6 @@ function PersonaEditor({
   const workEnabled = manifest.features.work;
   const canRun = workEnabled && !!projectId && prompt.trim().length > 0;
 
-  // Non-blocking prepare-run notice: attached connections whose server isn't yet
-  // installed for the selected provider's config. The run still launches — this
-  // only reminds the user to install via Connections; nothing is auto-written.
   const uninstalledForProvider = useMemo(
     () =>
       connectionIds
@@ -525,9 +468,6 @@ function PersonaEditor({
   };
 
   const save = async (): Promise<string | null> => {
-    // Prune dangling ids on save (only once connections have loaded, so a save
-    // during the initial async load can't wipe a valid reference). Load itself
-    // stays non-destructive — the ids survive on disk until an explicit save.
     const connectionsToSave = connectionsLoaded
       ? connectionIds.filter((id) => knownConnectionIds.has(id))
       : connectionIds;
@@ -546,8 +486,6 @@ function PersonaEditor({
   };
 
   const onPrepareRunClick = async () => {
-    // Save first; the run must reflect a persisted persona. A save failure
-    // leaves mutationError set — stop rather than launch a phantom run.
     const id = await save();
     if (!id) return;
     if (!projectId) {
@@ -556,9 +494,6 @@ function PersonaEditor({
     }
     const persona = store.getState().getPersona(scope, id);
     if (!persona) return;
-    // Prepares (does not start) a KödWork draft from the persona; the run is
-    // started from the task pane's own Start control. Any missing KödSkills are
-    // staged for a reviewed install first — never a silent write.
     onSkillsNotice(null);
     const result = await launchPersonaRun(
       projectsStore,
@@ -569,8 +504,6 @@ function PersonaEditor({
       { harness, projectRoot: projectPath, providerLabel: provider?.name ?? providerId },
     );
     onSkillsNotice(result.skillsNotice);
-    // The draft lives on the dedicated Task tab (#95, #97), not here — switch
-    // so the user lands on it immediately instead of hunting for it.
     if (result.taskId) {
       const state = projectsStore.getState();
       state.setShellLayout({ ...state.shellLayout, activeTab: "task" });
@@ -859,17 +792,12 @@ function PersonaEditor({
   );
 }
 
-// Map a persona's scope onto the connection scope the manager writes into: a
-// project persona registers connections in its workspace, an app persona in the
-// app scope.
 function connectionScope(scope: PersonaScope): ConnectionScope {
   return scope.kind === "project"
     ? { kind: "project", projectId: scope.projectId }
     : { kind: "app" };
 }
 
-// A simple modal wrapper for the Connections manager (focus in, Escape closes,
-// click-away closes) — mirrors HarnessDialog's discipline.
 function ConnectionsDialog({
   onClose,
   children,

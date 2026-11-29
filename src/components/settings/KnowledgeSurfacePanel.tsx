@@ -5,23 +5,9 @@ import type {
 } from "../../ipc/contract";
 import { ProjectsVaultSetup, type ProjectsVaultIpc } from "./ProjectsVaultSetup";
 
-// Confirmation shown before a local → vault switch. The switch turns the local
-// surface off first, so the copy has to say what happens to the files.
 export const SWITCH_TO_VAULT_CONFIRM =
   "Switch project knowledge to an Obsidian projects vault? Ködade stops using local project knowledge for this project. Files already in .kodade/knowledge are left on disk.";
 
-/**
- * The KödMem knowledge surface, shown above the memory dashboard.
- *
- * - vault workspaces render their existing projects-vault setup unchanged;
- * - local workspaces get a plain statement of where knowledge lives, with the
- *   vault as a collapsed, explicit opt-in;
- * - workspaces registered before local knowledge existed get a one-click
- *   "set up project knowledge" action — never an automatic one.
- *
- * "Not resolved yet" and "resolving failed" are distinct from "no surface":
- * neither may show the bare-cohort copy or its setup action.
- */
 export function KnowledgeSurfacePanel({
   workspace,
   surface,
@@ -49,12 +35,8 @@ export function KnowledgeSurfacePanel({
   ipc?: ProjectsVaultIpc;
   confirm?: (message: string) => boolean;
 }) {
-  // Opened by hand, or automatically right after a confirmed switch so the
-  // vault mapping form is where the user is already looking.
   const [vaultOpen, setVaultOpen] = useState(false);
 
-  // A vault-mapped workspace is already in its mode: show it as today, not as
-  // an option it has missed.
   if (surface?.mode === "vault") {
     return (
       <ProjectsVaultSetup

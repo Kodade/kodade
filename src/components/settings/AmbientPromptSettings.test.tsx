@@ -1,7 +1,3 @@
-// Settings → Advanced → KödHarness: the background prompt control (issue #63).
-// The prompt is invisible everywhere else, so these assert the one surface a
-// user has for reading, rewriting, and switching it off.
-
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -31,8 +27,6 @@ describe("background prompt settings", () => {
       (button) => button.textContent?.includes("Reset to default"),
     )!;
 
-  // React tracks the DOM value, so a plain assignment is ignored — go through
-  // the native setter like the other component tests do.
   const type = async (value: string) => {
     const field = textarea()!;
     const setter = Object.getOwnPropertyDescriptor(
@@ -44,7 +38,6 @@ describe("background prompt settings", () => {
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => {
-      // React's onBlur is delegated from focusout, not the non-bubbling blur.
       field.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     });
   };

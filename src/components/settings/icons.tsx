@@ -1,6 +1,3 @@
-// One 16px stroke icon per settings section (plus the gear used by the sidebar
-// entry). Kept together so the registry stays a flat list of data.
-
 import type { ReactNode } from "react";
 
 function Icon({ children }: { children: ReactNode }) {

@@ -1,7 +1,3 @@
-// Settings → Advanced → KödHarness tools (issue #63). The inventory pane is
-// retired; these cases are the ones that covered the surviving capabilities —
-// the KödSkills pack picker, project skills, and the add-MCP-server merge.
-
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -14,9 +10,6 @@ import { appStore, filesStore } from "../../store/appStore";
 import { createHarnessStore } from "../../store/harness";
 import { HarnessTools } from "./HarnessTools";
 
-// Flush every pending microtask in the store's async chains (config.env() →
-// scan → model build). Looping a generous number of ticks is cheap and avoids
-// a flaky one-tick race.
 async function flush() {
   for (let i = 0; i < 10; i++) {
     await act(async () => await Promise.resolve());
@@ -66,9 +59,6 @@ describe("HarnessTools", () => {
 
   beforeEach(() => {
     capabilitiesStore.setState({ capabilities: null });
-    // Pre-seed the (real, app-singleton) files store's rootPath so appStore's
-    // project-switch subscriber — wired in appStore.ts, outside this test's
-    // control — no-ops instead of driving a real Tauri fs watch/unwatch call.
     filesStore.setState({ rootPath: "/repo" });
     appStore.setState({
       activeProjectId: "p1",
@@ -84,8 +74,6 @@ describe("HarnessTools", () => {
     container?.remove();
     root = null;
     container = null;
-    // Null out rootPath BEFORE clearing activeProjectId, so the subscriber's
-    // setRoot(null) call sees a match and no-ops (see beforeEach comment).
     filesStore.setState({ rootPath: null });
     appStore.setState({ activeProjectId: null, projects: [] });
     capabilitiesStore.setState({ capabilities: null });
@@ -97,8 +85,6 @@ describe("HarnessTools", () => {
     ) as HTMLButtonElement | undefined;
   }
 
-  // Set a React-controlled input's value the way a user would (native setter +
-  // bubbling input event), so onChange fires.
   function setInput(label: string, value: string) {
     const el = container!.querySelector(`[aria-label="${label}"]`) as HTMLInputElement;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -114,7 +100,6 @@ describe("HarnessTools", () => {
     expect(button("manage ködskills…")).toBeDefined();
     expect(button("+ add project skill…")).toBeDefined();
     expect(button("+ add mcp server…")).toBeDefined();
-    // The artifact matrix, its scope toggle, and the instruction editor are gone.
     expect(container!.querySelector('[data-harness-grid="header"]')).toBeNull();
     expect(container!.textContent).not.toContain("no subagents found");
     expect(button("global")).toBeUndefined();
@@ -142,7 +127,6 @@ describe("HarnessTools", () => {
     await act(async () => root?.render(<HarnessTools store={store} entitlements={free} />));
     await flush();
 
-    // Free tier gets skills, not the MCP merge.
     expect(button("+ add mcp server…")).toBeUndefined();
     act(() =>
       button("manage ködskills…")!.dispatchEvent(new MouseEvent("click", { bubbles: true })),
@@ -182,7 +166,7 @@ describe("HarnessTools", () => {
     expect(dialog).not.toBeNull();
     expect(dialog!.textContent).toContain("2 changes as one reversible batch");
     expect(button("apply batch")).toBeDefined();
-    expect(config.installDirCalls).toEqual([]); // confirmation is still plan-only
+    expect(config.installDirCalls).toEqual([]);
   });
 
   it("Free: allows clean project-skill updates in the Claude target", async () => {
@@ -302,8 +286,6 @@ describe("HarnessTools", () => {
 
   it("Pro: the add-server form runs the safe merge and previews the one-key diff", async () => {
     const config = new MockConfig();
-    // A project .mcp.json already holding a third-party server — the neighbor
-    // that must survive byte-identical.
     config.reads.set("/repo/.mcp.json", {
       kind: "text",
       content: '{\n  "mcpServers": {\n    "github": { "command": "gh-mcp" }\n  }\n}\n',
@@ -312,7 +294,6 @@ describe("HarnessTools", () => {
     await act(async () => root?.render(<HarnessTools store={store} />));
     await flush();
 
-    // Open the add-server form and let it load the detected target.
     act(() => button("+ add mcp server…")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     await flush();
     expect(container!.textContent).toContain("add mcp server");
@@ -320,7 +301,6 @@ describe("HarnessTools", () => {
     setInput("server name", "bridgememory");
     setInput("command", "kodade-mcp");
 
-    // Review the merge → the diff confirm dialog opens (plan only, no write yet).
     act(() =>
       button("review merge…")!.dispatchEvent(new MouseEvent("click", { bubbles: true })),
     );
@@ -331,13 +311,12 @@ describe("HarnessTools", () => {
     expect(dialog!.textContent).toContain("merge one entry");
     expect(dialog!.textContent).toContain("mcpServers.bridgememory");
     expect(dialog!.textContent).toContain("kodade-mcp");
-    expect(config.writeCalls).toEqual([]); // still just a plan
+    expect(config.writeCalls).toEqual([]);
 
-    // Apply the merge: config_write is called with the merged bytes.
     act(() => button("apply merge")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     await flush();
     expect(config.writeCalls.map((c) => c.path)).toContain("/repo/.mcp.json");
-    expect(container!.querySelector('[role="dialog"]')).toBeNull(); // dialog closed
+    expect(container!.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it("Pro: offers global-only MCP catalogs (codex, grok) beside project ones", async () => {
@@ -361,8 +340,6 @@ describe("HarnessTools", () => {
 
     const select = container!.querySelector('[aria-label="target config file"]') as HTMLSelectElement;
     const options = Array.from(select.options).map((option) => option.textContent);
-    // Claude's catalog is per project; codex and grok only have a global one,
-    // and the pane's scope toggle is gone — so both must be listed here.
     expect(options).toContain("claude · .mcp.json");
     expect(options).toContain("codex · /Users/keith/.codex/config.toml (global)");
     expect(options).toContain("grok · /Users/keith/.grok/config.toml (global)");
@@ -385,7 +362,6 @@ describe("HarnessTools", () => {
     act(() => button("+ add mcp server…")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     await flush();
 
-    // Pick the codex global target.
     const select = container!.querySelector('[aria-label="target config file"]') as HTMLSelectElement;
     const codexIndex = Array.from(select.options).findIndex((option) =>
       option.textContent?.includes(".codex/config.toml"),
@@ -411,7 +387,7 @@ describe("HarnessTools", () => {
     const write = config.writeCalls.find((c) => c.path === "/Users/keith/.codex/config.toml");
     expect(write).toBeDefined();
     expect(write!.contents).toContain("kodade-mem");
-    expect(write!.contents).toContain("gh-mcp"); // the neighbor survives
+    expect(write!.contents).toContain("gh-mcp");
     expect(config.writeCalls.map((c) => c.path)).not.toContain("/repo/.mcp.json");
   });
 

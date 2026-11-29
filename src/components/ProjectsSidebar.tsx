@@ -1,11 +1,3 @@
-// The v1 sidebar: KödChat's project/thread tree, KödWork's task inbox, the
-// remote project tree, and Settings in the footer.
-//
-// The frame (Pane, collapse toggle, compact rail, color menu, store-backed
-// actions) now lives in sidebar/chrome.tsx and the full-mode projection lives
-// in workspace/projection.tsx — both extracted from this file in issue #62 and
-// re-exported below so existing importers and tests are unaffected.
-
 import { SettingsEntry } from "./settings/SettingsEntry";
 import { ChatThreadsSection } from "./chat/ChatThreadsSection";
 import { KodworkSection } from "./kodwork/KodworkSection";
@@ -31,8 +23,6 @@ export function ProjectsSidebar() {
           activeProjectId={activeProjectId}
           actions={actions}
           showTerminalShelf={false}
-          // KödChat is the sidebar's primary local project list; KödWork's
-          // task inbox renders beneath it (dev builds only).
           lead={<ChatThreadsSection />}
           supplemental={
             <>
@@ -40,7 +30,6 @@ export function ProjectsSidebar() {
               {RELEASE_MANIFEST.features.ssh ? <SidebarRemoteSection /> : null}
             </>
           }
-          // Settings lives at the bottom-left of the sidebar, not the title bar.
           footer={<SettingsEntry />}
         />
       )}

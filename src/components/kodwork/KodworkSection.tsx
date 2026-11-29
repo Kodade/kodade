@@ -1,12 +1,3 @@
-// The sidebar's KödWork section (#43): every project's task list, grouped by
-// attention (needs you / working / settled). Modeled on ChatThreadsSection —
-// same disclosure, row, and close affordances — but rows open the task's
-// editor tab instead of selecting a chat surface.
-//
-// Grouping comes from the Activity module's projection when it knows the
-// session (the kodwork store feeds it metadata-only facts), falling back to
-// the task's own state for sessions it hasn't seen yet.
-
 import { useEffect, useState } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
@@ -23,8 +14,6 @@ import type { ProjectsState } from "../../store/projects";
 import { isWorkSession } from "../../store/projects";
 import { TaskGroups } from "../sidebar/rows";
 
-// The task rows themselves live in sidebar/rows.tsx (extracted in issue #62 so
-// the v2 Workspaces sidebar shares them) and are re-exported here unchanged.
 export { taskRowGroup, TaskGroups } from "../sidebar/rows";
 
 export function KodworkSection({
@@ -61,8 +50,6 @@ export function KodworkSection({
     return workSessions.length > 0 ? [{ project, workSessions }] : [];
   });
 
-  // Attention/status projection for grouping. Re-derived on task/session
-  // changes — every group transition coincides with a store update.
   const view = activity.workspaceView(Date.now());
   const projectedGroup = new Map<string, WorkspaceGroupKind>(
     view.groups.flatMap((group) =>
@@ -161,8 +148,6 @@ export function KodworkSection({
                       )
                     }
                     onClose={(taskId) => {
-                      // Closing drops the session and (via app wiring) its task
-                      // document; the tab goes with it.
                       filesStore.getState().closeTab({ kind: "kodwork", taskId });
                       void projectsStore.getState().closeSession(taskId);
                     }}
@@ -177,8 +162,6 @@ export function KodworkSection({
   );
 }
 
-// Wait for the files store to point at `path` before opening a tab there —
-// activating a background project re-roots the tree asynchronously.
 function whenRootIs(path: string, timeoutMs = 3_000): Promise<boolean> {
   if (filesStore.getState().rootPath === path) return Promise.resolve(true);
   return new Promise((resolve) => {

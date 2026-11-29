@@ -1,9 +1,3 @@
-// KödChat: the workspace's primary agent surface (panel 2 in App.tsx).
-//
-// The terminal is not gone — it moved. A header toggle opens a horizontal
-// split at the bottom and scopes the existing TerminalPane to this chat thread,
-// so the registry keeps owning its xterm hosts without changing the sidebar.
-
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { useStore } from "zustand";
@@ -39,8 +33,6 @@ import { openMarkdownLink } from "../../markdown/links";
 import { openLoginTerminal } from "../../providers/login";
 import { remoteTargetForProjectId } from "../../ssh/model";
 
-// Falls back only when a thread's own provider can't be determined; the
-// user's chosen default (settings) drives NEW threads.
 const FALLBACK_PROVIDER_ID = "claude";
 
 export function ChatPane({
@@ -50,11 +42,7 @@ export function ChatPane({
   review = defaultReviewStore,
   workingTree = defaultWorkingTreeSummaryStore,
   terminalRegistry,
-  // The v2 Code tab renders its own terminal window beside this pane, so it
-  // suppresses the in-pane split to keep exactly one terminal surface.
   showTerminalToggle = true,
-  // Called instead of opening the in-pane split when the toggle is suppressed
-  // and the chat genuinely needs a shell (provider login).
   onTerminalRequest,
 }: {
   projectsStore?: StoreApi<ProjectsState>;
@@ -66,12 +54,8 @@ export function ChatPane({
   showTerminalToggle?: boolean;
   onTerminalRequest?: () => void;
 } = {}) {
-  // Terminal visibility belongs to the chat that owns the PTY. Switching
-  // threads must never reveal another thread's shell below the transcript.
   const [terminalOpenByThread, setTerminalOpenByThread] = useState<Record<string, boolean>>({});
-  // Files dropped on the pane, waiting to ride along with the next message.
   const [attachments, setAttachments] = useState<string[]>([]);
-  // Composer drafts are transient, but owned by the thread they belong to.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const dropRegion = useRef<HTMLDivElement | null>(null);
   const activeProjectId = useStore(projectsStore, (s) => s.activeProjectId);
@@ -100,10 +84,6 @@ export function ChatPane({
             isChatSession(session),
         ) ?? null)
       : null;
-  // Selecting a standalone terminal (or nothing) must not blank this window:
-  // the user keeps the project's latest thread on screen so chat and terminal
-  // stay usable side by side. The composer still targets whichever thread is
-  // shown, so nothing is sent to a terminal.
   const latestProjectChat =
     sessions
       .filter(
@@ -125,15 +105,11 @@ export function ChatPane({
     ? remoteTargetForProjectId(remoteTargets, activeProjectId) !== null
     : false;
 
-  // A generic terminal creator selects the new PTY as part of its lifecycle.
-  // If that child belongs to a local chat, repair the selection immediately;
-  // the render below already uses the owner so no full-pane terminal flashes.
   useEffect(() => {
     if (!activeProjectId || !owningChat || activeSessionId === owningChat.id) return;
     projectsStore.getState().setActiveSession(activeProjectId, owningChat.id);
   }, [activeProjectId, activeSessionId, owningChat, projectsStore]);
 
-  // Register + lazily load the transcript whenever a chat thread is selected.
   useEffect(() => {
     if (!threadId || !activeProjectId) return;
     void chatThreadsStore
@@ -141,9 +117,6 @@ export function ChatPane({
       .openThread(threadId, activeProjectId, providerForSession(activeChat));
   }, [activeChat, activeProjectId, chatThreadsStore, threadId]);
 
-  // Once a turn settles, refresh KödChat's dedicated read-only projection.
-  // This reports the workspace's current diff, not agent attribution, and
-  // cannot disturb whichever branch/PR scope the user left open in KödPR.
   useEffect(() => {
     if (!thread || thread.status !== "idle" || thread.entries.length === 0) return;
     const root = thread.reviewTarget?.selectedWorktreeRoot ?? thread.reviewTarget?.executionRoot ?? filesStore.getState().rootPath;
@@ -166,9 +139,6 @@ export function ChatPane({
     [catalog],
   );
 
-  // Register the chat column as a drop target so dropped files become
-  // attachments (drop-routing.ts). Re-registered per thread; attachments are
-  // per-composer, so switching threads clears them.
   useEffect(() => {
     setAttachments([]);
     const element = dropRegion.current;
@@ -207,15 +177,10 @@ export function ChatPane({
         session.workspaceId === threadId,
     );
     if (!existing) state.addTerminal(activeProjectId, threadId);
-    // addTerminal selects the new PTY by default. This terminal is embedded
-    // in the thread, so keep the chat selected and visible above it.
     projectsStore.getState().setActiveSession(activeProjectId, threadId);
     setTerminalOpenByThread((current) => ({ ...current, [threadId]: true }));
   };
 
-  // Pinned SSH projects keep their standalone terminal workflow. Local PTYs
-  // are never root workspaces in the chat-first app, including stale/unowned
-  // selections that bypassed the store's navigation guard.
   if (activeSession && !isChatSession(activeSession) && activeProjectIsRemote) {
     return (
       <TerminalPane
@@ -242,8 +207,6 @@ export function ChatPane({
                 <ChatTranscript
                   thread={thread}
                   onOpenLink={(url) => {
-                    // Archived embedded browser (#62): without the pane the
-                    // link opens in the OS browser instead of nowhere.
                     const caps = capabilitiesStore.getState().capabilities;
                     if (chatLinkTarget(caps) === "external") {
                       void openMarkdownLink(url);
@@ -254,8 +217,6 @@ export function ChatPane({
                   }}
                   onOpenLoginTerminal={() => {
                     if (!threadId) return;
-                    // v1 reveals the in-pane split; a host that owns the
-                    // terminal itself (the v2 Code tab) is asked to show it.
                     if (showTerminalToggle) {
                       setTerminalOpenByThread((current) => ({ ...current, [threadId]: true }));
                     } else {
@@ -325,9 +286,6 @@ export function ChatPane({
                   if (!chatThreadsStore.getState().canSend(thread.id)) return;
                   setAttachments([]);
                   setDrafts((current) => ({ ...current, [thread.id]: "" }));
-                  // Captured BEFORE send: only the FIRST message titles the
-                  // thread, so later turns never re-push a stale title over a
-                  // manual rename.
                   const firstMessage = !thread.entries.some(
                     (entry) => entry.kind === "message",
                   );
@@ -340,16 +298,10 @@ export function ChatPane({
                         : withAttachments(text, attachments),
                     )
                     .then(() => {
-                      // The first user message becomes the thread's sidebar
-                      // name. This is the only place transcript-derived text
-                      // leaves the chat store, and it stops at the projects
-                      // store — renameSession emits no Activity fact, so
-                      // KödMem never sees it.
                       if (!firstMessage) return;
                       const session = projectsStore
                         .getState()
                         .sessions.find((entry) => entry.id === thread.id);
-                      // A manual rename locks the name; never overwrite it.
                       if (session?.nameLocked) return;
                       const title = chatThreadsStore.getState().threads[thread.id]?.title;
                       if (title && title !== DEFAULT_TITLE) {
@@ -390,8 +342,6 @@ export function ChatPane({
     >
       <div className="flex h-full min-h-0 flex-col">
         {terminalOpen ? (
-          // This nested group is intentionally transient. Root pane sizes have
-          // a durable four-slot contract; a thread-local split must not alter it.
           <Group
             id="chat-terminal-group"
             orientation="vertical"
@@ -469,8 +419,6 @@ function EditedFilesCard({
   );
 }
 
-// Attached paths ride inside the prompt: agent CLIs take no file arguments in
-// headless mode, but every one of them can Read a path it is told about.
 function withAttachments(text: string, attachments: string[]): string {
   if (attachments.length === 0) return text;
   const list = attachments.map((path) => `- ${path}`).join("\n");
@@ -478,8 +426,6 @@ function withAttachments(text: string, attachments: string[]): string {
   return `${body ? `${body}\n\n` : ""}Attached files (read them as needed):\n${list}`;
 }
 
-// A chat session's provider comes from its name ("claude 1"), the same
-// creation-time convention the terminal launcher uses.
 function providerForSession(session: { name: string } | null): string {
   if (!session) return FALLBACK_PROVIDER_ID;
   const base = session.name.replace(/\s+\d+$/, "");
@@ -494,9 +440,6 @@ function startThread(store: StoreApi<ProjectsState>, projectId: string): void {
   const selected = state.sessions.find((session) => session.id === selectedId);
   const chatId = state.addChatThread(projectId, state.chatProvider);
   if (!chatId) return;
-  // Starting a chat while a standalone terminal is on screen (the v2 Code
-  // tab's terminal-first flow): the new thread adopts that terminal group so
-  // the pair stays ONE workspace instead of adding a second sidebar row.
   if (selected && !isChatSession(selected) && !isWorkSession(selected)) {
     store
       .getState()

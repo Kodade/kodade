@@ -1,6 +1,3 @@
-// Full-page settings: section nav, Back/Esc, restore defaults, and KödChat's
-// provider availability and sign-in controls.
-
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -182,8 +179,6 @@ describe("settings page", () => {
     for (const heading of ["ködharness", "ködlocal", "ködwhisper", "ködssh"]) {
       expect(container?.textContent).toContain(heading);
     }
-    // Harness is the open block; the development ones start collapsed, as
-    // does the harness block's own background-prompt disclosure (#63).
     expect(
       Array.from(
         container?.querySelectorAll<HTMLButtonElement>("[aria-expanded]") ?? [],
@@ -204,7 +199,6 @@ describe("settings page", () => {
 
     try {
       await render(<SettingsPage />);
-      // Visiting Advanced probes no microphones and no SSH hosts.
       expect(refreshInputDevices).not.toHaveBeenCalled();
       expect(init).not.toHaveBeenCalled();
 
@@ -255,7 +249,6 @@ describe("settings page", () => {
     expect(container?.textContent).toContain("Skills and tools");
     expect(container?.textContent).toContain("manage KödSkills…");
     expect(container?.textContent).not.toContain("open KödHarness…");
-    // The retired inventory pane: no artifact matrix, no scope toggle.
     expect(container?.querySelector('[data-harness-grid="header"]')).toBeNull();
     expect(container?.textContent).not.toContain("no subagents found");
     expect(
@@ -369,7 +362,6 @@ describe("settings page", () => {
       await Promise.resolve();
     });
     expect(enable).toHaveBeenCalledWith("/repo", "kodade", null);
-    // Zero setup: registration first, then the local surface and its scaffold.
     expect(calls).toEqual(["createWorkspace", "setUpLocalKnowledge"]);
     expect(
       container?.querySelector('input[aria-label="search KödMem"]'),
@@ -420,8 +412,6 @@ describe("settings page", () => {
       createdAt: 1,
       updatedAt: 1,
     };
-    // Enabling succeeded; only the scaffold failed, exactly as the store
-    // reports it.
     const setUpLocalKnowledge = vi.fn().mockImplementation(async () => {
       memoryStore.setState({
         knowledgeSurface: localSurface,
@@ -473,17 +463,14 @@ describe("settings page", () => {
       await Promise.resolve();
     });
 
-    // The workspace registration survives: the dashboard is there...
     expect(
       container?.querySelector('input[aria-label="search KödMem"]'),
     ).not.toBeNull();
-    // ...the surface is shown as local, never as "no surface yet"...
     const panel = container?.querySelector('[data-knowledge-surface="local"]');
     expect(panel?.textContent).toContain("/repo/.kodade/knowledge");
     expect(panel?.querySelector('[role="alert"]')?.textContent).toContain(
       "inaccessible",
     );
-    // ...and the knowledge files are retryable from the same action.
     const retry = Array.from(
       panel?.querySelectorAll<HTMLButtonElement>("button") ?? [],
     ).find((button) => button.textContent === "Retry knowledge files");
@@ -628,7 +615,6 @@ describe("settings page", () => {
       container?.querySelectorAll<HTMLButtonElement>("button") ?? [],
     ).find((button) => button.textContent === "Restore defaults");
     await act(async () => restore?.click());
-    // Confirm step: nothing has changed yet.
     expect(themeStore.getState().selection).toBe(theme);
     expect(appStore.getState().sidebarMode).toBe("rail");
 
@@ -669,7 +655,6 @@ describe("settings page", () => {
       container?.querySelectorAll<HTMLButtonElement>("button") ?? [],
     ).find((button) => button.textContent === "Restore defaults");
     await act(async () => restore?.click());
-    // The confirm step names what actually resets, not the page.
     expect(container?.textContent).toContain(
       "Reset KödLocal and KödWhisper preferences?",
     );
@@ -693,8 +678,6 @@ describe("settings page", () => {
     expect(markup).not.toContain("agent CLIs");
   });
 
-  // --- Providers section (issues #163, #63) ---
-
   it("refreshes agent CLI status from the Providers section", async () => {
     const onRefresh = vi.fn();
     await render(<ProvidersSection onRefresh={onRefresh} />);
@@ -710,8 +693,6 @@ describe("settings page", () => {
   it("marks providers without a stream recipe as terminal only", async () => {
     await render(<ProvidersSection />);
 
-    // Only the two verified dialects can answer a chat thread; the rest are
-    // labelled rather than silently missing.
     const unsupported = container?.querySelectorAll(
       '[data-testid="chat-unsupported"]',
     );
@@ -743,21 +724,14 @@ describe("settings page", () => {
     ).filter(
       (button) => button.textContent?.trim() === "open a terminal to log in",
     );
-    // beforeEach installs claude only, so codex (capable but missing) has none.
     expect(buttons).toHaveLength(1);
 
     await act(async () => buttons[0].click());
-    // The shared login helper turns the provider id into that CLI's own
-    // sign-in command, in a real terminal — Kodade never proxies the
-    // credential (see providers/login.ts and catalog.test.ts).
     expect(onLogin).toHaveBeenCalledWith("claude");
   });
 
-  // Slice 3: a login terminal hosts at project scope, so an open project with
-  // no chat can still sign in. Only a project-less state disables the button.
   it("offers a login terminal from an open project even with no chat selected", async () => {
     const onLogin = vi.fn();
-    // beforeEach sets an active project with no selected chat.
     await render(<ProvidersSection onLogin={onLogin} />);
 
     const button = Array.from(
@@ -843,7 +817,6 @@ describe("settings page", () => {
     const select = container?.querySelector<HTMLSelectElement>(
       'select[aria-label="Default provider for new chats"]',
     );
-    // Only chat-capable providers are offered.
     expect(Array.from(select?.options ?? []).map((option) => option.value)).toEqual(
       PROVIDERS.filter(supportsChat).map((provider) => provider.id),
     );

@@ -32,8 +32,6 @@ export function ProjectsVaultSetup({
   workspace: MemoryWorkspace | null;
   ipc?: ProjectsVaultIpc;
   pickFolder?: () => Promise<string | null>;
-  // Fired after a mapping is saved, so an owner that renders this by knowledge
-  // surface can re-resolve the surface the mapping just created or changed.
   onMappingChanged?: () => void;
 }) {
   const [vault, setVault] = useState<ProjectsVault | null>(null);

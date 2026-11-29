@@ -44,8 +44,6 @@ export function MemorySection({
   const [relinkCandidates, setRelinkCandidates] = useState<MemoryWorkspace[]>(
     [],
   );
-  // The knowledge step is tracked separately from workspace registration: a
-  // failure here must never make the workspace itself look unusable.
   const [knowledgeBusy, setKnowledgeBusy] = useState(false);
   const [knowledgeError, setKnowledgeError] = useState<string | null>(null);
   const [resolvedSurfaceFor, setResolvedSurfaceFor] = useState<string | null>(
@@ -65,9 +63,6 @@ export function MemorySection({
     };
   }, [ipc]);
 
-  // Read-only resolution of the existing surface. Workspaces registered before
-  // local knowledge existed are never upgraded here — only by the explicit
-  // action in the panel.
   useEffect(() => {
     if (!workspaceMatches || !workspace || setupState !== "ready") return;
     if (resolvedSurfaceFor === workspace.id) return;
@@ -84,8 +79,6 @@ export function MemorySection({
     };
   }, [workspaceMatches, workspace?.id, setupState, resolvedSurfaceFor]);
 
-  // Re-resolve after something else changed the surface: a saved vault mapping
-  // turns a bare workspace into a vault one, and a failed resolve is retryable.
   const resolveSurface = async (workspaceId: string) => {
     await memoryStore.getState().loadKnowledgeSurface();
     setResolvedSurfaceFor(workspaceId);
@@ -128,9 +121,6 @@ export function MemorySection({
     };
   }, [project?.id, project?.path, workspaceMatches]);
 
-  // Enable + scaffold, the zero-setup default. Registration comes first so a
-  // knowledge failure can never orphan it; the surface step is then retryable
-  // from the panel and `enable_local_knowledge` is idempotent.
   const setUpKnowledge = async (workspaceId: string) => {
     setKnowledgeBusy(true);
     setKnowledgeError(null);
@@ -174,8 +164,6 @@ export function MemorySection({
     setKnowledgeBusy(false);
   };
 
-  // Until the surface is resolved the panel shows a placeholder, so a local or
-  // vault workspace never flashes the "no knowledge surface yet" copy.
   const knowledgePanel =
     workspaceMatches && workspace ? (
       <KnowledgeSurfacePanel

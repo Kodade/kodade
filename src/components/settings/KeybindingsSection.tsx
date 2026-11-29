@@ -1,7 +1,3 @@
-// Keybindings: the full shortcut list, read-only for v1. Sourced from the
-// binding table the dispatcher uses, so it can never drift out of sync.
-// (Push-to-talk is the one rebindable pair today; it lives in KödWhisper.)
-
 import { BINDINGS, detectMacPlatform, labelFor } from "../../shortcuts/bindings";
 import { SettingsCard } from "./SettingsCard";
 

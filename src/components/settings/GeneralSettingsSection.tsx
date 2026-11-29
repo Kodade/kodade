@@ -1,7 +1,3 @@
-// General settings page: appearance/workspace chrome first, then the read-only
-// keybindings list re-homed beneath it. Both blocks are the untouched
-// components they always were — this file only stacks them.
-
 import { UpdateCheckAction } from "../../update/UpdateCheckAction";
 import { GeneralSection } from "./GeneralSection";
 import { KeybindingsSection } from "./KeybindingsSection";

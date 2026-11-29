@@ -1,9 +1,3 @@
-// The composer's styled dropdown: a chip trigger + an upward-opening listbox.
-// Native <select> can't render icons, descriptions, or a selected checkmark,
-// which is exactly what the t3-style run controls need — so this owns the
-// popover behaviour once (click-away, Escape with focus return, arrow-key
-// traversal) and the provider/model/access menus all reuse it.
-
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export type ComposerMenuOption = {
@@ -11,7 +5,6 @@ export type ComposerMenuOption = {
   label: string;
   description?: string;
   icon?: ReactNode;
-  // Dimmed and non-selectable (e.g. a terminal-only provider).
   disabled?: boolean;
   disabledHint?: string;
 };
@@ -25,11 +18,11 @@ export function ComposerMenu({
   menuWidthClass = "min-w-[220px]",
   disabled = false,
 }: {
-  label: string; // aria-label for both the trigger and the listbox
+  label: string;
   value: string;
   options: ComposerMenuOption[];
   onSelect(id: string): void;
-  children: ReactNode; // chip content; the chevron is appended here
+  children: ReactNode;
   menuWidthClass?: string;
   disabled?: boolean;
 }) {
@@ -38,7 +31,6 @@ export function ComposerMenu({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
-  // Click-away dismisses without stealing focus; Escape (below) returns it.
   useEffect(() => {
     if (!open) return;
     const dismiss = (event: MouseEvent) => {
@@ -48,7 +40,6 @@ export function ComposerMenu({
     return () => window.removeEventListener("mousedown", dismiss);
   }, [open]);
 
-  // Opening puts focus on the selected option so arrows continue from there.
   useEffect(() => {
     if (!open) return;
     const selected = listRef.current?.querySelector<HTMLButtonElement>(

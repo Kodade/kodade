@@ -56,7 +56,7 @@ describe("RemotePreviewPane", () => {
       ),
     );
     await flush();
-    await flush(); // second effect (CodeMirror mount) settles a tick later
+    await flush();
 
     expect(container!.textContent).toContain("console.log");
     expect(container!.textContent).toContain("read-only");

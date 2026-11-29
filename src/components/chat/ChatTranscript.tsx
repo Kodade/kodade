@@ -1,8 +1,3 @@
-// The transcript half of KödChat: user bubbles, streaming assistant markdown,
-// collapsible thinking, compact tool activity, and the two failure cards.
-//
-// All styling is tokens-only so it re-skins with every app theme.
-
 import { useEffect, useRef, useState } from "react";
 import { renderMarkdown } from "../../markdown/render";
 import { rawAllowedAnchorHref } from "../../markdown/links";
@@ -24,8 +19,6 @@ export function ChatTranscript({
       ? (thread.entries.at(-1) as { text: string }).text.length
       : 0;
 
-  // Follow the stream. Keyed on the last entry's length as well as the count so
-  // a growing assistant message keeps the view pinned to the bottom.
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
   }, [entryCount, lastText]);
@@ -95,8 +88,6 @@ function TranscriptEntry({
           const href = rawAllowedAnchorHref(link);
           if (href) onOpenLink(href);
         }}
-        // Sanitized by renderMarkdown (markdown-it with html:false, then
-        // DOMPurify) — the same boundary the editor preview uses.
         dangerouslySetInnerHTML={{
           __html: renderMarkdown(entry.text, { decorateGithubLinks: true }),
         }}
@@ -136,11 +127,8 @@ function TranscriptEntry({
     );
   }
 
-  // Tool entries are compacted by transcriptRows before reaching this branch.
   if (entry.kind === "tool") return null;
 
-  // An auth failure is the one error with a real remedy: log in through the
-  // CLI's own flow, in a terminal. Kodade never proxies those credentials.
   return (
     <div
       data-testid={entry.auth ? "chat-auth-card" : "chat-error-card"}
@@ -165,8 +153,6 @@ type TranscriptRow =
   | { kind: "entry"; entry: Exclude<ChatEntry, ToolEntry> }
   | { kind: "tools"; entries: ToolEntry[] };
 
-// Tool activity is derived from persisted rows rather than stored as another
-// transcript shape. A text, thinking, plan, or error row ends the group.
 function transcriptRows(entries: ChatEntry[]): TranscriptRow[] {
   const rows: TranscriptRow[] = [];
   let tools: ToolEntry[] = [];
@@ -368,7 +354,6 @@ function Collapsible({
   );
 }
 
-// Tool arguments are shown verbatim so a user can audit what an agent did.
 function formatArgs(args: Record<string, unknown>): string {
   const entries = Object.entries(args);
   if (entries.length === 0) return "(no arguments)";

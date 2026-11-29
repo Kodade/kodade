@@ -5,15 +5,10 @@ import type { FileDiff } from "../review/model";
 import type { ReviewCommentEntry } from "../store/review";
 import { DiffView, type DiffCommenting } from "./DiffView";
 
-// Flush the loadLanguage() → EditorView build chain (a couple of microtasks).
-// A ".txt" path has no grammar in language.ts, so loadLanguage resolves null
-// immediately and no heavy grammar import runs — the editor renders plain but
-// still mounts lines + decorations, which is all these tests inspect.
 async function flush() {
   for (let i = 0; i < 6; i++) await act(async () => await Promise.resolve());
 }
 
-// One modified file with a context, a deletion, and an addition line.
 function fileDiff(): FileDiff {
   return {
     oldPath: "a.txt",
@@ -63,12 +58,10 @@ describe("DiffView", () => {
     await flush();
 
     expect(container!.querySelector('[data-diff-view="unified"]')).not.toBeNull();
-    // The parsed content renders inside a CodeMirror editor.
     expect(container!.querySelector(".cm-editor")).not.toBeNull();
     expect(container!.textContent).toContain("keep me");
     expect(container!.textContent).toContain("old line");
     expect(container!.textContent).toContain("new line");
-    // Add and del lines carry their tint decoration (asserted by data attr).
     expect(container!.querySelector('[data-diff="add"]')).not.toBeNull();
     expect(container!.querySelector('[data-diff="del"]')).not.toBeNull();
   });
@@ -84,8 +77,6 @@ describe("DiffView", () => {
     const newCol = container!.querySelector('[data-diff-column="new"]');
     expect(oldCol).not.toBeNull();
     expect(newCol).not.toBeNull();
-    // The old column shows the deletion (and context) but not the addition;
-    // the new column shows the addition (and context) but not the deletion.
     expect(oldCol!.textContent).toContain("old line");
     expect(oldCol!.textContent).not.toContain("new line");
     expect(newCol!.textContent).toContain("new line");
@@ -161,7 +152,6 @@ describe("DiffView", () => {
     fire(saveBtn, "click");
     await flush();
 
-    // The only changed line in the fixture is line 2 (del/add both address 2).
     expect(c.onAdd).toHaveBeenCalledWith(2, 2, "tighten this");
   });
 

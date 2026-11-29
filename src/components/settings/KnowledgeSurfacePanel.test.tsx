@@ -1,7 +1,3 @@
-// The KödMem knowledge surface as each cohort sees it: local (the zero-setup
-// default), vault (unchanged), and a workspace registered before local
-// knowledge existed.
-
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -122,8 +118,6 @@ describe("knowledge surface panel", () => {
     expect(panel?.textContent).toContain(".kodade/knowledge");
     expect(panel?.textContent).toContain("git-ignored");
     expect(panel?.textContent).toContain("/repo/.kodade/knowledge");
-    // Vault sync is an explicit, collapsed opt-in — and it never offers the
-    // mapping form while local knowledge is active.
     const disclosure = panel?.querySelector("details");
     expect(disclosure?.open).toBe(false);
     expect(disclosure?.querySelector("summary")?.textContent).toBe(
@@ -147,7 +141,6 @@ describe("knowledge surface panel", () => {
     expect(
       container?.querySelector('[aria-label="Projects vault mapping"]'),
     ).not.toBeNull();
-    // No local card, no "opt in to your own setup" disclosure.
     expect(container?.querySelector("[data-knowledge-surface]")).toBeNull();
     expect(container?.textContent).not.toContain(
       "Sync with an Obsidian projects vault",
@@ -171,16 +164,12 @@ describe("knowledge surface panel", () => {
     expect(setUp).toBeDefined();
     await act(async () => setUp?.click());
     expect(onSetUpLocal).toHaveBeenCalledOnce();
-    // The legacy cohort can still reach the vault mapping form, collapsed.
     expect(
       panel?.querySelector('[aria-label="Projects vault mapping"]'),
     ).not.toBeNull();
   });
 
   it("flips to the vault cohort as soon as a mapping is saved in the disclosure", async () => {
-    // The bare cohort maps a vault from the collapsed disclosure; the owner
-    // re-resolves on the callback, so the panel must not stay on the bare copy
-    // and keep offering a setup action the model now refuses.
     const ipc = projectsVaultIpc();
     vi.mocked(ipc.projectsVault).mockResolvedValue(vault);
     vi.mocked(ipc.workspaceProjectMapping).mockResolvedValue(null);
@@ -321,7 +310,6 @@ describe("knowledge surface panel", () => {
     confirm.mockReturnValue(true);
     await act(async () => button("Switch to vault sync…")?.click());
     expect(onSwitchToVault).toHaveBeenCalledOnce();
-    // The vault disclosure stays open so the mapping form is right there.
     expect(container?.querySelector("details")?.open).toBe(true);
   });
 

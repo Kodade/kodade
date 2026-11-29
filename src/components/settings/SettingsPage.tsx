@@ -1,7 +1,3 @@
-// The full-page settings view: section nav on the left, cards on the right,
-// "Restore defaults" for the active section top-right, and Back / Esc to
-// return to the workspace. Opening it never touches persisted pane layout.
-
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { settingsViewStore } from "../../store/settingsView";
@@ -21,9 +17,6 @@ export function SettingsPage({
   const pageRef = useRef<HTMLDivElement>(null);
   const close = () => settingsViewStore.getState().close();
 
-  // Esc returns to the workspace. Bubble phase on window: the shortcut
-  // dispatcher owns capture phase but claims no Escape binding, and the voice
-  // shortcut recorder stops Escape there while it is capturing.
   useEffect(() => {
     const onKeydown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -33,7 +26,6 @@ export function SettingsPage({
     return () => window.removeEventListener("keydown", onKeydown);
   }, []);
 
-  // Move focus into the page so keyboard users land here, not behind it.
   useEffect(() => {
     pageRef.current?.focus();
   }, []);
@@ -41,8 +33,6 @@ export function SettingsPage({
   const sections = availableSettingsSections();
   const section = activeId ? settingsSection(activeId) : null;
 
-  // A persisted or programmatic deep link can name a section that is not
-  // available in this build. Keep the fallback and transient state aligned.
   useEffect(() => {
     if (activeId && section && activeId !== section.id) {
       settingsViewStore.getState().open(section.id as SettingsSectionId);
@@ -136,9 +126,6 @@ function SectionLink({
   );
 }
 
-// Two-step reset for the ACTIVE section only. Sections with nothing meaningful
-// to reset (ködmem, and advanced in a public build) declare no restoreDefaults
-// and get no button at all.
 function RestoreDefaults({ section }: { section: SettingsSection }) {
   const [confirming, setConfirming] = useState(false);
 

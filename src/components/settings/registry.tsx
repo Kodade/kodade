@@ -1,8 +1,3 @@
-// The settings section registry: nav order, labels, icons, content component,
-// and (where one exists) how to restore that section's defaults. Four sections
-// only — General, Providers, Memory, Advanced — with everything else composed
-// inside one of them.
-
 import type { ComponentType } from "react";
 import {
   RELEASE_MANIFEST,
@@ -21,18 +16,12 @@ import { ChatIcon, ChipIcon, MemoryGlyph, SlidersIcon } from "./icons";
 
 export type SettingsSection = {
   id: string;
-  // Nav label. Köd names keep the umlaut.
   label: string;
-  // One line under the page header.
   description: string;
   icon: ComponentType;
   Content: ComponentType;
   layout?: "padded" | "full";
-  // Omitted when the section has nothing meaningful to reset — the page hides
-  // "Restore defaults" for those.
   restoreDefaults?: () => void;
-  // Confirm-step wording when "Reset <label> to defaults?" would not say what
-  // actually resets (a page that stacks several surfaces).
   restorePrompt?: string;
 };
 
@@ -68,7 +57,6 @@ export const SETTINGS_SECTIONS = [
   {
     id: "advanced",
     label: "advanced",
-    // Replaced per build by advancedSection() below.
     description: "KödHarness: what your agents read and can use.",
     icon: ChipIcon,
     Content: AdvancedSection,
@@ -77,8 +65,6 @@ export const SETTINGS_SECTIONS = [
 
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"];
 
-// Ids that shipped before the four-section layout. Every one of them still
-// resolves, so persisted deep links and older callers land somewhere sane.
 const RETIRED_SECTION_IDS = {
   chat: "providers",
   keybindings: "general",
@@ -90,9 +76,6 @@ const RETIRED_SECTION_IDS = {
 
 export type RetiredSettingsSectionId = keyof typeof RETIRED_SECTION_IDS;
 
-// Advanced is the one section whose contents depend on the build, so its
-// description, its reset, and the wording of that reset are all derived from
-// the manifest rather than hard-coded in the entry above.
 function advancedSection(
   section: SettingsSection,
   manifest: ReleaseManifest,
@@ -110,8 +93,6 @@ function advancedSection(
     description: local || voice || ssh
       ? "KödHarness, plus the surfaces still under development."
       : "KödHarness: what your agents read and can use.",
-    // A public build (harness alone) has nothing to reset, so it gets no
-    // "Restore defaults" button at all.
     restoreDefaults: resettable.length
       ? () => {
           if (local) {

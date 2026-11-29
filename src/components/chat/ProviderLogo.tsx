@@ -1,15 +1,10 @@
-// Small brand badges for the agent CLIs — the t3-style "who am I talking to"
-// glyphs the composer chips and menus render next to provider names. Drawn
-// inline (no asset fetches, theme-independent); a provider without a bespoke
-// glyph gets a monogram badge so new catalog entries never render blank.
-
 const BADGE: Record<string, { bg: string; fg: string }> = {
-  claude: { bg: "#D97757", fg: "#FFFFFF" }, // Anthropic coral
+  claude: { bg: "#D97757", fg: "#FFFFFF" },
   codex: { bg: "#1A1A1A", fg: "#FFFFFF" },
   grok: { bg: "#000000", fg: "#FFFFFF" },
   opencode: { bg: "#2E3440", fg: "#E8EAF0" },
   ollama: { bg: "#ECECEC", fg: "#1A1A1A" },
-  "kodade-local": { bg: "#E7A33B", fg: "#FFFFFF" }, // Ködade amber
+  "kodade-local": { bg: "#E7A33B", fg: "#FFFFFF" },
 };
 
 const FALLBACK = { bg: "#3A3F58", fg: "#E8EAF0" };
@@ -41,7 +36,6 @@ export function ProviderLogo({
 function Glyph({ providerId, size }: { providerId: string; size: number }) {
   switch (providerId) {
     case "claude":
-      // The Claude spark: an eight-ray starburst.
       return (
         <svg
           viewBox="0 0 16 16"
@@ -56,7 +50,6 @@ function Glyph({ providerId, size }: { providerId: string; size: number }) {
         </svg>
       );
     case "codex":
-      // Hexagonal knot, the OpenAI shape family.
       return (
         <svg
           viewBox="0 0 16 16"
@@ -72,7 +65,6 @@ function Glyph({ providerId, size }: { providerId: string; size: number }) {
         </svg>
       );
     case "grok":
-      // The xAI slash mark: one full diagonal, one broken.
       return (
         <svg
           viewBox="0 0 16 16"
@@ -113,8 +105,6 @@ function Glyph({ providerId, size }: { providerId: string; size: number }) {
   }
 }
 
-// "kodade-local" → "kö" would need the umlaut ASCII-side, so monograms come
-// from display-safe initials of the id's segments.
 function monogram(providerId: string): string {
   const segments = providerId.split(/[-_ ]+/).filter(Boolean);
   if (segments.length >= 2) return (segments[0][0] + segments[1][0]).toLowerCase();

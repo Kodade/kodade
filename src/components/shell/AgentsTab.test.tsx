@@ -1,8 +1,3 @@
-// The v2 Agents tab (#64, slice 2): persona rail + editor CRUD, the skills
-// multi-select, and launching a run through the existing work-store path. The
-// stores are injected (a real agents store over MockStorage; fakes for the
-// project/work/harness seams) so the tab is exercised without app singletons.
-
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createStore, type StoreApi } from "zustand/vanilla";
@@ -43,9 +38,6 @@ function fakeProjects(overrides: Partial<Record<string, unknown>> = {}) {
     activeProjectId: "p1",
     setActiveProject: vi.fn(async () => {}),
     addWorkSession: vi.fn(() => "task-1"),
-    // Preparing a run switches `shellLayout.activeTab` to "task" (#95, #97) —
-    // a fake store without these fields would hide that behavior instead of
-    // exercising it.
     shellLayout: defaultShellLayout(),
     setShellLayout: vi.fn((next: unknown) => store.setState({ shellLayout: next })),
     ...overrides,
@@ -71,7 +63,6 @@ function fakeHarness(kodSkills: unknown = null, kodSkillsError: string | null = 
   })) as unknown as StoreApi<HarnessState>;
 }
 
-// A staged KödSkills batch, shaped the way stageBatch leaves it.
 function stagedSkillsChange(owner: { surface: string; scopeId: string }) {
   const change = {
     path: "/home/.claude/skills/code-review",
@@ -90,7 +81,6 @@ function stagedSkillsChange(owner: { surface: string; scopeId: string }) {
   };
 }
 
-// A harness fake that starts with one staged change and records cancellations.
 function harnessWithPending(pendingChange: unknown): StoreApi<HarnessState> {
   return createStore(() => ({
     kodSkills: null,
@@ -135,7 +125,6 @@ async function click(el: HTMLElement) {
   });
 }
 
-// Set a controlled input/textarea's value the way React's tracker expects.
 async function type(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
   const proto =
     el instanceof HTMLTextAreaElement
@@ -185,7 +174,6 @@ describe("AgentsTab", () => {
     expect(host.textContent).toContain("New agent");
     await click(button(host, "Create"));
 
-    // Persisted with the clamped default name, and shown in the app group.
     expect(store.getState().personasFor(APP)).toHaveLength(1);
     expect(store.getState().personasFor(APP)[0].name).toBe("New persona");
     const appGroup = host.querySelector('[data-persona-scope="app"]')!;
@@ -236,14 +224,11 @@ describe("AgentsTab", () => {
       />,
     );
     await click(host.querySelector<HTMLButtonElement>(`[data-persona-id="${made!.id}"]`)!);
-    // First click only arms the confirmation; the persona is still there.
     await click(button(host, "Delete"));
     expect(store.getState().personasFor(APP)).toHaveLength(1);
-    // The second click confirms.
     await click(button(host, "Confirm delete"));
 
     expect(store.getState().personasFor(APP)).toStrictEqual([]);
-    // Back to the empty run/editor state.
     expect(host.querySelector(`[data-persona-id="${made!.id}"]`)).toBeNull();
   });
 
@@ -308,9 +293,6 @@ describe("AgentsTab", () => {
     expect(work.getState().setProvider).toHaveBeenCalledWith("task-1", "claude");
     expect(work.getState().setOutcome).toHaveBeenCalledWith("task-1", "Review the code");
     expect(store.getState().selectedRunTaskId).toBe("task-1");
-    // The draft lives on the dedicated Task tab (#95, #97), not inline here —
-    // preparing a run switches the shell there instead of swapping the editor
-    // out for an embedded run pane.
     expect(projects.getState().shellLayout.activeTab).toBe("task");
     expect(host.textContent).toContain("Edit agent");
   });
@@ -324,7 +306,6 @@ describe("AgentsTab", () => {
       prompt: "Review the code",
       skills: ["code-review"],
     });
-    // A pack with no target claude can write to: the run must still launch.
     const harness = fakeHarness({
       pack: { skills: [{ id: "code-review", description: "" }] },
       targets: [],
@@ -365,7 +346,6 @@ describe("AgentsTab", () => {
     );
     expect(host.querySelector('[data-testid="persona-skills-review"]')).not.toBeNull();
 
-    // A Connections-owned change for the same project is not ours to present.
     await act(async () => {
       harness.setState({
         pendingChange: stagedSkillsChange({ surface: "connections", scopeId: "/repo" }),
@@ -389,8 +369,6 @@ describe("AgentsTab", () => {
         manifest={WORK_MANIFEST}
       />,
     );
-    // It can't be reviewed here (wrong workspace), so it is cancelled rather
-    // than left stuck blocking the KödHarness pane.
     expect(host.querySelector('[data-testid="persona-skills-review"]')).toBeNull();
     expect(harness.getState().cancelPendingChange).toHaveBeenCalledWith({
       surface: "skills",
@@ -400,7 +378,6 @@ describe("AgentsTab", () => {
 
   it("shows a persisted project persona on first open (no empty-scope race)", async () => {
     const storage = new MockStorage();
-    // Seed a workspace-scoped persona through a separate store instance.
     const seeder = createAgentsStore({
       store: createPersonaStore({ storage, newId: () => "seed-1", now: () => 1 }),
     });
@@ -410,7 +387,6 @@ describe("AgentsTab", () => {
       { providerId: "claude", name: "Workspace helper" },
     );
 
-    // A fresh store over the same storage, as if the app just reopened.
     const store = createAgentsStore({ store: createPersonaStore({ storage }) });
     const host = await render(
       <AgentsTab
@@ -421,8 +397,6 @@ describe("AgentsTab", () => {
         manifest={WORK_MANIFEST}
       />,
     );
-    // The mount fired load() asynchronously; flush and assert the project group
-    // now shows the persisted persona rather than an empty list.
     await act(async () => {
       await Promise.resolve();
     });
@@ -451,9 +425,6 @@ describe("AgentsTab", () => {
   });
 
   it("never shows run progress inline — selecting a run leaves the editor alone", async () => {
-    // The dedicated Task tab (#95, #97) owns run progress now; selecting a run
-    // (from the sidebar, a notification, or a fresh launch) must not touch
-    // whatever the Agents tab itself is showing.
     const { store } = agents();
     await store.getState().load();
     const made = await store.getState().createPersona(APP, {
@@ -474,8 +445,6 @@ describe("AgentsTab", () => {
     });
     expect(host.textContent).not.toContain("no longer open");
 
-    // Open the editor; selecting the same (or another) run afterward must not
-    // dismiss it.
     await click(host.querySelector<HTMLButtonElement>(`[data-persona-id="${made!.id}"]`)!);
     expect(host.textContent).toContain("Edit agent");
 
@@ -508,7 +477,6 @@ describe("AgentsTab", () => {
     });
     expect(host.querySelector('[data-testid="persona-error"]')).not.toBeNull();
 
-    // Switching to a new persona remounts the editor, which clears the error.
     await click(
       host.querySelector<HTMLButtonElement>(
         '[aria-label="New persona for All projects"]',

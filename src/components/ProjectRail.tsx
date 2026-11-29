@@ -1,15 +1,9 @@
-// The compact sidebar rail. Extracted from ProjectsSidebar.tsx (issue #62) so
-// the shared sidebar chrome can render it without importing the v1 sidebar.
-// Behavior is unchanged from the v1 original.
-
 import { useRef } from "react";
 import { appStore } from "../store/appStore";
 import type { Project, SessionMeta } from "../store/projects";
 import { ProjectTile } from "./ProjectTile";
 import { SettingsEntry } from "./settings/SettingsEntry";
 
-// Compact project navigation: identity stays visible while secondary controls
-// move into the Add and Settings footer buttons.
 export function ProjectRail({
   projects,
   sessions,
@@ -130,7 +124,6 @@ function RailOverflow({
       >
         <span className="text-base leading-none" aria-hidden="true">+</span>
       </button>
-      {/* Same settings entry as full mode, icon-only. */}
       <SettingsEntry compact />
     </div>
   );

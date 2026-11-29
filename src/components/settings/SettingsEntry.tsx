@@ -1,6 +1,3 @@
-// The settings entry point: gear + "settings" pinned at the bottom of the
-// projects sidebar (icon-only in rail mode). Opens the full-page settings view.
-
 import { settingsViewStore } from "../../store/settingsView";
 import { GearIcon } from "./icons";
 

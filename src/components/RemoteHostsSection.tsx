@@ -1,9 +1,3 @@
-// KödSSH's "Remote" sidebar section: host list, ad-hoc connections, pinned
-// host paths, remote provider detection, and one-click launches over
-// ssh_exec, and launch them one click into a remote session — all gated behind
-// entitlements.hasFeature("ssh.pro"), with an honest lock row for free users.
-// Connecting/launching reuse launchInSession exactly like every other launcher.
-
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
@@ -58,17 +52,10 @@ export function RemoteHostsSection({
   projectTree = false,
 }: {
   entitlements?: Entitlements;
-  // Injectable stores (same DI shape as HarnessPane's `store` prop): tests
-  // pass fakes instead of the real Tauri-backed singletons so connect flows
-  // never touch actual ssh/PTY IPC.
   sshStore?: StoreApi<SshState>;
   projectsStore?: StoreApi<ProjectsState>;
-  // Opens the remote-files tab (M11d) — injected so tests can assert the
-  // "browse files" affordance without a real files store/editor pane.
   filesStore?: StoreApi<FilesState>;
   chatThreadsStore?: StoreApi<ChatState>;
-  // The sidebar presents pins as project groups with nested sessions. Settings
-  // keeps the denser host-management cards.
   projectTree?: boolean;
 }) {
   const state = useStore(sshStore);
@@ -96,27 +83,17 @@ export function RemoteHostsSection({
     [remoteTargets],
   );
 
-  // Lazy hydration: the store does nothing until this section first renders
-  // (mirrors HarnessPane's own rescan-on-mount posture — M11a deliberately
-  // shipped no auto-init).
   useEffect(() => {
     if (!projectTree && state.status === "idle")
       void sshStore.getState().init();
   }, [projectTree, sshStore, state.status]);
 
   const entitled = entitlements.hasFeature("ssh.pro");
-  // KödSSH predates the signed-token selector and still receives its own
-  // injected `ssh.pro` entitlement. Multi-backend is newer and must use the
-  // real selector so a free user cannot bypass its gate through a manually
-  // persisted endpoint record.
   const hasMultiBox = useStore(licenseStore, (state) =>
     state.hasFeature(FEATURES.localMultiBox),
   );
   const localBackends = localBackendOptions(localModelPreferences, hasMultiBox);
 
-  // Detect agent CLIs on any pinned target that hasn't been probed yet (Pro).
-  // Reading detections via getState() keeps this from re-firing every time a
-  // probe result lands — it only runs when the pinned list changes.
   useEffect(() => {
     if (!entitled || projectTree) return;
     for (const target of remoteTargets) {
@@ -126,18 +103,10 @@ export function RemoteHostsSection({
     }
   }, [entitled, projectTree, remoteTargets, sshStore]);
 
-  // Free-tier cap. The counted unit is the OPEN remote TAB, not a live
-  // connection: when ssh exits the user lands back in their local shell but
-  // the session (tab) stays open — and stays counted — until it's closed.
-  // The lock-row copy states exactly that. isRemoteSession uses the durable
-  // marker (#121), so a manually renamed remote tab still counts.
   const countRemoteTabs = (all: SessionMeta[]) =>
     all.filter((s) => !s.exited && isRemoteSession(s)).length;
   const limited = !entitled && countRemoteTabs(sessions) >= 1;
 
-  // Shared launcher: builds nothing itself — the caller passes a ready command —
-  // but centralizes the active-project check, the free-tier cap re-check, and
-  // error surfacing that every connect/launch path needs.
   const dispatch = async (
     command: string,
     base: string,
@@ -146,9 +115,6 @@ export function RemoteHostsSection({
   ): Promise<boolean> => {
     setConnectError(null);
     if (countsAgainstFreeCap && !entitled) {
-      // Re-derive the count from the store at click time, not from the render
-      // closure — two rapid clicks in the same frame must not both slip past
-      // the cap before React re-renders.
       if (countRemoteTabs(projectsStore.getState().sessions) >= 1) {
         setLimitHit(true);
         return false;
@@ -190,11 +156,6 @@ export function RemoteHostsSection({
     void sshStore.getState().init();
   };
 
-  // The main sidebar is a project tree, not an SSH management surface.
-  // Host discovery, ad-hoc connections, provider probes, and advanced target
-  // actions stay in Settings → Advanced → KödSSH. Saved targets mirror the
-  // KödChat project
-  // groups above them and keep their chats/terminals nested in one place.
   if (projectTree) {
     return (
       <section
@@ -242,7 +203,6 @@ export function RemoteHostsSection({
     );
   }
 
-  // ssh itself is unusable — nothing else in this section can work either.
   if (state.status === "error" && !state.sshPath) {
     return (
       <div className="mt-2 border-t border-border pt-2">
@@ -268,15 +228,12 @@ export function RemoteHostsSection({
         <p className="px-2 py-1 text-xs text-text-dim">loading hosts…</p>
       )}
 
-      {/* A config read failure (not the same as "ssh missing") still leaves
-          ad-hoc connect usable — only the parsed host list is degraded. */}
       {state.status === "error" && state.sshPath && (
         <p className="px-2 py-1 text-xs text-text-dim">
           could not read ssh config: {state.error}
         </p>
       )}
 
-      {/* Pinned remote projects (Pro): detected agents + one-click launch. */}
       {entitled && remoteTargets.length > 0 && (
         <div className="mb-1 space-y-1">
           {remoteTargets.map((target) => (
@@ -419,8 +376,6 @@ export function RemoteHostsSection({
         </p>
       )}
 
-      {/* Honest free-tier lock row for remote projects: names a real host so the
-          value is concrete, not boilerplate (same posture as HarnessPane). */}
       {!entitled && state.status === "ready" && (
         <p
           role="status"
@@ -505,8 +460,6 @@ function FolderIcon() {
   );
 }
 
-// Display-only wrapper around buildSshLaunch for the connect button's
-// tooltip — never throws, since a malformed alias must not crash the row.
 function sshLaunchTitle(host: SshHost): string {
   try {
     return buildSshLaunch(host);
@@ -538,11 +491,6 @@ function HostRow({
       <div className="flex items-center gap-1">
         <button
           onClick={onConnect}
-          // Reuse the real choke point rather than hand-rolling the same
-          // string a second time (M11e security sweep: every ssh command
-          // string kodade builds lives in src/ssh/command.ts). Falls back to
-          // the bare alias if it somehow fails the allowlist — a tooltip
-          // must never throw during render.
           title={sshLaunchTitle(host)}
           className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded px-2 text-left text-xs text-text-dim hover:bg-surface-hover hover:text-text"
         >
@@ -816,12 +764,7 @@ function PinnedTargetRow({
   const ready = AVAILABLE_PROVIDERS.filter(
     (p) => states[p.id]?.status === "ready",
   );
-  // Detection has run for this target and produced no usable agent CLI.
   const done = detection !== undefined && !anyPending;
-  // Real probe errors (timeout, rejected exec — a slow/dead/non-POSIX remote)
-  // vs. the plain "not found" every uninstalled provider reports. Only the
-  // former is worth a dedicated line; "not found" is already implied by a
-  // provider's absence from the launch-button row above.
   const failedWithReason = AVAILABLE_PROVIDERS.flatMap((p) => {
     const st = states[p.id];
     return st?.status === "failed" && st.reason !== "not found"
@@ -865,9 +808,6 @@ function PinnedTargetRow({
         >
           ↻
         </button>
-        {/* Remote file tree (M11d, Pro): opens the read-only browser tab —
-            this row only renders inside `entitled && ...`, so the affordance
-            is already Pro-gated by the parent's guard. */}
         <button
           type="button"
           onClick={onBrowse}
@@ -888,9 +828,6 @@ function PinnedTargetRow({
         </button>
       </div>
 
-      {/* Every remote call has a visible state: detecting, launch buttons, or a
-          plain "nothing found" (covers not-installed and unsupported/dead
-          remotes alike — a failed POSIX probe is never a crash). */}
       <div className="mt-1 flex flex-wrap items-center gap-1 pl-4">
         {anyPending && <span className="text-[11px] text-text-dim">detecting agents…</span>}
         {!anyPending &&
@@ -935,10 +872,6 @@ function PinnedTargetRow({
         )}
       </div>
 
-      {/* Per-provider failure detail (M11e): a probe error (timeout, rejected
-          exec — a slow/dead/non-POSIX remote) reads very differently from a
-          clean "not found", so surface each failed provider's own reason
-          instead of collapsing everything into the generic line above. */}
       {done && failedWithReason.length > 0 && (
         <ul className="mt-0.5 space-y-0.5 pl-4">
           {failedWithReason.map(({ id, reason }) => (

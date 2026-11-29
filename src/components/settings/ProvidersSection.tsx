@@ -1,13 +1,3 @@
-// The Providers settings section: the agent CLIs Ködade knows about, whether
-// each one is installed, a sign-in shortcut for the ones that are, and which
-// provider a new chat starts on.
-//
-// Signing in is not gated on this pane. An auth failure inside a chat thread
-// (or a KödWork task) offers the same login button inline, so these buttons are
-// a convenience — the same affordance in the place you keep provider state.
-// Either way it opens a real terminal running the provider's own login
-// command; Ködade wraps that flow and never sees or stores the credential.
-
 import { useStore } from "zustand";
 import { appStore, chatStore, providersStore } from "../../store/appStore";
 import type { ChatState } from "../../chat/store";
@@ -23,13 +13,10 @@ import { canOpenLoginTerminal, openLoginTerminal } from "../../providers/login";
 import { SettingsCard, SettingsRow } from "./SettingsCard";
 
 export function ProvidersSection({
-  // Sign-in goes through the same shared helper the chat and KödWork surfaces
-  // use, so a remote project gets the remote-aware command and session.
   onLogin = (providerId) =>
     openLoginTerminal(appStore, providerId).catch((error) => {
       console.error("kodade: login terminal failed", error);
     }),
-  // Ollama has no sign-in; its button starts the local server instead.
   onStartOllama = (command, providerId) =>
     appStore
       .getState()
@@ -60,10 +47,6 @@ export function ProvidersSection({
         isChatSession(session),
     );
   });
-  // A login terminal now hosts at project scope, so the sign-in button only
-  // needs an open project — not a selected chat (v2.0 P4 slice 3). The Ollama
-  // start button below is a separate server-start affordance and keeps its own
-  // chat gate.
   const canLogInHere = useStore(appStore, canOpenLoginTerminal);
   const ollama = useStore(chatThreadsStore, (state) => state.ollama);
 
