@@ -427,7 +427,7 @@ export function LocalModelsSection() {
             />
           </label>
           {isMac && (
-            <p className="text-[10px] text-text-dim">
+            <p className="text-2xs text-text-dim">
               {MLX_CONTEXT_ADVISORY_NOTE}
             </p>
           )}
