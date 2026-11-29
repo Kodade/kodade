@@ -22,6 +22,10 @@ production public key has to reach the release build from outside the source.
   key and keep passing.
 - The fallback is a plain `||` on a string literal, so a build with a configured
   key folds it away and the dev key is not in the shipped JavaScript.
+- The define is read through a `typeof` guard, because the KödLocal CLI imports
+  the same module under tsx and esbuild, where Vite defines do not exist. The
+  CLI therefore uses the dev key; it is a development resource and the public
+  bundle refuses it (`verify-public-release.mjs`).
 - `pnpm tauri:build:public` fails closed twice, and only on the release path:
   - before Tauri starts, `node scripts/verify-public-release.mjs --license-key`
     refuses a missing key, a key that is not 64 hex characters, or the dev key;
