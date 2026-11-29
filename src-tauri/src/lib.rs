@@ -145,7 +145,6 @@ pub fn run() {
             commands::config_read_optional_text,
             commands::config_baseline_text,
             commands::config_env,
-            commands::config_rename,
             commands::config_write,
             commands::config_remove_file,
             commands::config_backup,

@@ -19,9 +19,9 @@ Catalog (`src/local/models.ts`):
 - `normalizeEndpointBaseURL` accepts only HTTP transports, because only those
   mean anything to the OpenAI backend. It rejects embedded credentials so an
   API key cannot reach the settings document or the picker.
-- Saved endpoints are metadata only. No key is persisted (issue #154 tracks a
-  secret store). `src/local/models.test.ts` pins that API keys never hydrate
-  from the plain settings document.
+- Saved endpoints are metadata only. No key is persisted (see ADR 0131).
+  `src/local/models.test.ts` pins that API keys never hydrate from the plain
+  settings document.
 - Endpoint metadata lives beside the model catalog in the versioned projects
   document. It is entitlement-gated at the UI and launch seam. Gating never
   deletes a user's saved entries.

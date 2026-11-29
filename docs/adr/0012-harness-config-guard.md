@@ -33,18 +33,18 @@ MCP configs) outside the project. `configguard.rs`, `config.rs`, and the
   the parent and re-attach the literal final component, so a rename of a
   dotfiles-symlinked skill renames the link, never its target.
   `parent_canonical_join` containment catches a symlinked parent that escapes.
-- `RenameEntry` may only toggle `.disabled` on an entry directly inside a
-  `skills` or `agents` directory, so `config_rename` can never rename an
-  instruction file or MCP config. The container name is checked on the raw
-  parent, not the resolved one, so a whole-directory stow layout
-  (`.claude/skills -> ~/dotfiles/kodade-skills`) keeps working. That literal
+- `RenameEntry` authorizes only an entry directly inside a `skills` or `agents`
+  directory, so it can never reach an instruction file or MCP config. Its one
+  caller is the external skill link snapshot; no command renames an entry. The
+  container name is checked on the raw parent, not the resolved one, so a
+  whole-directory stow layout (`.claude/skills -> ~/dotfiles/kodade-skills`)
+  keeps working. That literal
   check is spoofable, so a resolved container that is itself an allowlisted
   root is rejected: a project `.claude/skills` symlinked to `~/.claude` or to
   the project root would expose the root's own `CLAUDE.md` and `.mcp.json`. An
   existing plain file also needs a known artifact shape; a skill directory only
   needs container membership; a not-yet-existing destination is gated by
-  membership plus the command's suffix-equality check
-  (`new_path` equals `path` plus or minus `.disabled`).
+  membership alone.
 - Backups are `<name>.kodade-bak-<timestamp>` siblings. They are readable and
   restorable through the guard (`ReadBackup`) but never authorized as
   artifacts, and the TypeScript scan skips them. The infix needs a non-empty

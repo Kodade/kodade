@@ -27,12 +27,12 @@ throw on one bad location.
 - A broken symlink surfaces as status `orphaned-symlink`, never a silent empty
   row. A non-markdown top-level file is not a skill, but an orphaned link
   always shows because its target is gone and its type is unknown.
-- A symlink carries its resolved target. Enable and disable act on the link
-  entry itself and never write through it into the dotfiles repo.
-- The `.disabled` suffix is KödHarness's own reversible disable mechanic; no
-  CLI ships one. A disabled entry stays listed with `enabled: false`, its
-  display name has the suffix stripped, and its id uses the stripped name so
-  re-enabling keeps its identity.
+- A symlink carries its resolved target, and mutations act on the link entry
+  itself, never through it into the dotfiles repo.
+- A `.disabled` suffix is a leftover of an earlier Ködade disable mechanic; no
+  CLI ships one and Ködade no longer writes it. A disabled entry stays listed
+  with `enabled: false`, its display name has the suffix stripped, and its id
+  uses the stripped name.
 - Backup siblings named `<name>.kodade-bak-<iso>` (written by `config_backup`
   and `config_write`) are readable and restorable through the guard but are
   never artifacts. Editor cruft and VCS directories are skipped; skill and
@@ -43,7 +43,7 @@ throw on one bad location.
   subagent.
 - Failures are data. A missing location is normal and produces nothing. An
   unreadable location, a binary or oversized instruction or MCP file, or an
-  unparseable MCP config becomes a `HarnessScanError` or one malformed
+  unparseable MCP config (JSON or TOML) becomes a `HarnessScanError` or one malformed
   read-only artifact. Errors travel in the inventory, so the pane renders an
   inline `role="alert"` banner without a side channel.
 - `ScanContext` carries `home` (from the login shell's `ShellEnvironment`) and

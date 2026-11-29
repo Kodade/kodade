@@ -110,4 +110,6 @@ Store and sign-in (`src/providers/store.ts`, `src/providers/login.ts`):
 
 - Each flag was verified against a specific CLI version. Re-check a flag when
   that CLI's major behavior changes.
-- Issue #153 tracks a shortcut in `loginCommandFor` for a renamed remote binary.
+- `loginCommandFor` rewrites the leading binary of `provider.login` with
+  `provider.remote.bin` for a remote host, and uses `remote.launch` when the
+  provider has no login line.

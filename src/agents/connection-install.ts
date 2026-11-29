@@ -34,7 +34,7 @@ export type ConnectionMapping =
 function configFor(
   transport: ConnectionTransport,
   dialect: McpDialect,
-): Record<string, unknown> | null {
+): Record<string, unknown> {
   switch (dialect) {
     case "claude-json":
       if (transport.kind === "http") return { type: "http", url: transport.url };
@@ -66,16 +66,13 @@ export function mapConnectionToTarget(
   if (!dialect) {
     return { ok: false, reason: "Ködade doesn't know this config's MCP format." };
   }
-  const config = configFor(connection.transport, dialect);
-  if (!config) {
-    return {
-      ok: false,
-      reason:
-        "This CLI's config can't express this connection's transport — install " +
-        "it with the CLI's own tooling instead.",
-    };
-  }
-  return { ok: true, spec: { name: connectionServerName(connection), config } };
+  return {
+    ok: true,
+    spec: {
+      name: connectionServerName(connection),
+      config: configFor(connection.transport, dialect),
+    },
+  };
 }
 
 export type InstalledProbe = {

@@ -378,178 +378,20 @@ describe("adapter scan() over a fixture ConfigIpc", () => {
   });
 });
 
-describe("adapter mutation (M10d skills enable/disable)", () => {
+describe("adapter plan guards", () => {
   const ROOT = "/Users/keith/proj";
-  const SKILLS = "/Users/keith/proj/.claude/skills";
 
-  function dirEntry(name: string, children: ConfigDirEntry[] = []): ConfigDirEntry {
-    return {
-      name,
-      path: `${SKILLS}/${name}`,
-      isDir: true,
-      isSymlink: false,
-      target: null,
-      orphaned: false,
-      children,
-    };
-  }
-
-  function skillArtifact(overrides: Partial<HarnessArtifact> = {}): HarnessArtifact {
-    return {
-      id: "claude:project:skill:code-review",
-      cli: "claude",
-      scope: "project",
-      kind: "skill",
-      name: "code-review",
-      path: `${SKILLS}/code-review`,
-      source: { via: "dir" },
-      enabled: true,
-      status: "ok",
-      detail: { kind: "skill", manifestPath: `${SKILLS}/code-review/SKILL.md` },
-      ...overrides,
-    };
-  }
-
-  it("plan → apply → verify → restore round-trips a dir skill disable", async () => {
-    const config = new MockConfig();
-    config.scans.set(SKILLS, {
-      status: "listing",
-      root: SKILLS,
-      entries: [dirEntry("code-review")],
-    });
-    const adapter = createHarnessAdapter("claude", config);
-    const artifact = skillArtifact();
-
-    const change = await adapter.plan({
-      artifactId: artifact.id,
-      action: "disable",
-      projectRoot: ROOT,
-      artifact,
-    });
-    expect(change).toMatchObject({
-      format: "dir-rename",
-      before: `${SKILLS}/code-review`,
-      after: `${SKILLS}/code-review.disabled`,
-      backupPath: "",
-      projectRoot: ROOT,
-    });
-
-    const receipt = await adapter.apply(change);
-    expect(config.renameCalls).toEqual([
-      { path: `${SKILLS}/code-review`, newPath: `${SKILLS}/code-review.disabled`, projectRoot: ROOT },
-    ]);
-    expect(receipt.hash).toBe("");
-
-    expect(await adapter.verify(receipt)).toEqual({ ok: true });
-
-    await adapter.restore(receipt);
-    expect(config.renameCalls[1]).toEqual({
-      path: `${SKILLS}/code-review.disabled`,
-      newPath: `${SKILLS}/code-review`,
-      projectRoot: ROOT,
-    });
-  });
-
-  it("verifies a single-file skill by content fingerprint, failing on tamper", async () => {
-    const config = new MockConfig();
-    const path = `${SKILLS}/solo.md`;
-    config.scans.set(SKILLS, {
-      status: "listing",
-      root: SKILLS,
-      entries: [
-        { name: "solo.md", path, isDir: false, isSymlink: false, target: null, orphaned: false, children: null },
-      ],
-    });
-    config.reads.set(path, { kind: "text", content: "# solo skill\n" });
-    const adapter = createHarnessAdapter("claude", config);
-    const artifact = skillArtifact({
-      id: "claude:project:skill:solo",
-      name: "solo",
-      path,
-      source: { via: "file" },
-      detail: { kind: "skill", manifestPath: path },
-    });
-
-    const change = await adapter.plan({
-      artifactId: artifact.id,
-      action: "disable",
-      projectRoot: ROOT,
-      artifact,
-    });
-    const receipt = await adapter.apply(change);
-    expect(receipt.hash).not.toBe("");
-    expect(await adapter.verify(receipt)).toEqual({ ok: true });
-
-    config.reads.set(`${path}.disabled`, { kind: "text", content: "tampered" });
-    const tampered = await adapter.verify(receipt);
-    expect(tampered.ok).toBe(false);
-  });
-
-  it("toggles a symlinked skill via the LINK path, never the target", async () => {
-    const config = new MockConfig();
-    const link = `${SKILLS}/x-post`;
-    config.scans.set(SKILLS, {
-      status: "listing",
-      root: SKILLS,
-      entries: [
-        {
-          name: "x-post",
-          path: link,
-          isDir: true,
-          isSymlink: true,
-          target: "/dotfiles/skills/x-post",
-          orphaned: false,
-          children: [],
-        },
-      ],
-    });
-    const adapter = createHarnessAdapter("claude", config);
-    const artifact = skillArtifact({
-      id: "claude:project:skill:x-post",
-      name: "x-post",
-      path: link,
-      source: { via: "symlink", target: "/dotfiles/skills/x-post" },
-    });
-
-    const change = await adapter.plan({
-      artifactId: artifact.id,
-      action: "disable",
-      projectRoot: ROOT,
-      artifact,
-    });
-    expect(change.before).toBe(link);
-    const receipt = await adapter.apply(change);
-    expect(config.renameCalls[0]).toEqual({
-      path: link,
-      newPath: `${link}.disabled`,
-      projectRoot: ROOT,
-    });
-    expect(await adapter.verify(receipt)).toEqual({ ok: true });
-  });
-
-  it("verify fails when the rescan doesn't show the rename landing", async () => {
-    const config = new MockConfig();
-    config.scans.set(SKILLS, { status: "listing", root: SKILLS, entries: [] });
-    const adapter = createHarnessAdapter("claude", config);
-    const artifact = skillArtifact();
-
-    const change = await adapter.plan({
-      artifactId: artifact.id,
-      action: "disable",
-      projectRoot: ROOT,
-      artifact,
-    });
-    const receipt = await adapter.apply(change);
-    const result = await adapter.verify(receipt);
-    expect(result.ok).toBe(false);
-  });
-
-  it("plan refuses toggling a non-skill kind, and structured actions need a payload", async () => {
+  it("rejects the retired enable and disable actions", async () => {
     const adapter = createHarnessAdapter("claude", new MockConfig());
-    const instruction = skillArtifact({ kind: "instruction", name: "CLAUDE.md" });
-    await expect(
-      adapter.plan({ artifactId: instruction.id, action: "disable", projectRoot: ROOT, artifact: instruction }),
-    ).rejects.toThrow(/only skills and subagents/);
+    for (const action of ["enable", "disable"]) {
+      await expect(
+        adapter.plan({ artifactId: "x", action: action as never, projectRoot: ROOT }),
+      ).rejects.toThrow(/does not implement/);
+    }
+  });
+
+  it("structured actions need a payload", async () => {
+    const adapter = createHarnessAdapter("claude", new MockConfig());
     await expect(
       adapter.plan({ artifactId: "x", action: "add-mcp-server", projectRoot: ROOT }),
     ).rejects.toThrow(/payload/);

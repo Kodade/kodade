@@ -31,7 +31,8 @@ only KödLocal has a tool loop, harness context, and KödMem memory.
   and is truncated before local history is evicted. Only complete earlier
   turns are checkpointed and removed; active-turn and repair messages are
   never part of the elided prefix, so a half-generated fragment cannot be
-  checkpointed.
+  checkpointed. Token counts are a conservative class-weighted estimate, not a
+  tokenizer count (ADR 0130).
 - The harness for the local agent (`src/local/harness.ts`) assembles the same
   AGENTS.md and enabled skill artifacts the matrix scans. A project-scope skill
   with the same name replaces the global one. Only Codex's global skills root

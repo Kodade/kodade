@@ -445,9 +445,13 @@ export function isOllamaChat(provider: Provider | undefined): boolean {
 
 export function loginCommandFor(provider: Provider, remote = false): string {
   if (!remote || !provider.remote) return provider.login ?? provider.launch;
-  return provider.remote.bin === provider.bin
-    ? (provider.login ?? provider.remote.launch)
-    : provider.remote.launch;
+  if (!provider.login) return provider.remote.launch;
+  return rewriteLeadingBin(provider.login, provider.bin, provider.remote.bin);
+}
+
+function rewriteLeadingBin(command: string, from: string, to: string): string {
+  if (command === from) return to;
+  return command.startsWith(`${from} `) ? `${to}${command.slice(from.length)}` : command;
 }
 
 export function versionToken(raw: string): string {

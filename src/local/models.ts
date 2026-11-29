@@ -159,6 +159,9 @@ export type SavedLocalEndpoint = {
   notes?: string;
 };
 
+export const ENDPOINT_KEY_NOTICE =
+  "Ködade does not store API keys. A backend that needs one should sit behind a proxy or tunnel on your network that adds it.";
+
 export type LocalBackendOption = SavedLocalEndpoint & { local: boolean };
 
 export const DEFAULT_LOCAL_ENDPOINT: LocalBackendOption = {
