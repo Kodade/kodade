@@ -75,3 +75,5 @@ Decisions that the code cannot show on its own. Code carries no comments
 | [0111](0111-changed-this-session-flags.md) | Changed-this-session flags for pre-hydration settings |
 | [0115](0115-workspace-row-plus-is-chat-only.md) | The workspace row's + creates a chat |
 | [0116](0116-one-terminal-pane-per-workspace.md) | A workspace opens in one terminal pane |
+| [0130](0130-kodlocal-token-estimate.md) | KödLocal token budget is a conservative class-weighted estimate |
+| [0131](0131-saved-endpoints-have-no-api-key.md) | Saved KödLocal endpoints stay key-free |

@@ -9,6 +9,7 @@ import { detectMacPlatform } from "../shortcuts/bindings";
 import {
   bytesLabel,
   CURATED_LOCAL_MODELS,
+  ENDPOINT_KEY_NOTICE,
   estimateModelMemory,
   isLocalModelPath,
   localBackendOptions,
@@ -373,9 +374,7 @@ export function LocalModelsSection() {
                   </button>
                 </div>
                 <p className="mt-1">
-                  API keys are not stored here: Ködade has no secure secret
-                  store yet, so endpoint credentials are intentionally excluded
-                  from plaintext settings.
+                  {ENDPOINT_KEY_NOTICE}
                 </p>
                 {localBackendOptions(preferences, true)
                   .filter((endpoint) => !endpoint.local)

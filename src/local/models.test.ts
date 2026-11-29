@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CURATED_LOCAL_MODELS,
+  ENDPOINT_KEY_NOTICE,
   estimateModelMemory,
   isGgufPath,
   isLocalModelPath,
@@ -130,6 +131,29 @@ describe("KödLocal model manager policy", () => {
     expect(normalizeEndpointBaseURL("https://box.test/openai/v1/")).toBe(
       "https://box.test/openai/v1",
     );
+  });
+
+  it("never hydrates an API key from a stored endpoint and says keys are not stored", () => {
+    const preferences = normalizeLocalModelPreferences({
+      savedEndpoints: [
+        {
+          id: "keyed",
+          label: "Keyed",
+          baseURL: "https://box.test/v1",
+          apiKey: "sk-secret",
+          apiKeyRef: "keychain:keyed",
+        },
+      ],
+    });
+
+    expect(JSON.stringify(preferences)).not.toContain("sk-secret");
+    expect(preferences.savedEndpoints[0]).toEqual({
+      id: "keyed",
+      label: "Keyed",
+      baseURL: "https://box.test/v1",
+    });
+    expect(ENDPOINT_KEY_NOTICE).toMatch(/does not store API keys/);
+    expect(ENDPOINT_KEY_NOTICE).toMatch(/proxy or tunnel/);
   });
 
   it("applies measured and size-class tool tiers honestly", () => {
