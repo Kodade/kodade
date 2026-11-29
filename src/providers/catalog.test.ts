@@ -1,6 +1,3 @@
-// versionToken trims the varied `--version` banners the CLIs print down to a
-// short chip label. Parsing lives in TypeScript (Rust returns raw stdout).
-
 import { describe, expect, it } from "vitest";
 import { resolveLocations } from "../harness/locations";
 import { releaseManifestFor } from "../release/manifest";
@@ -38,13 +35,9 @@ describe("provider catalog", () => {
     expect(ids).toEqual(["claude", "codex", "grok", "opencode", "ollama", "kodade-local"]);
   });
 
-  // Sign-in is reachable from a chat thread, so the command Ködade types has
-  // to actually start each CLI's own login flow (issue #63).
   it("knows how every chat provider signs in", () => {
     const command = (id: string) =>
       loginCommandFor(PROVIDERS.find((provider) => provider.id === id)!);
-    // Every shipped CLI has a one-purpose sign-in flow, so none of them is
-    // dropped into a TUI to hunt for the login screen.
     expect(command("claude")).toBe("claude auth login");
     expect(command("grok")).toBe("grok login");
     expect(command("codex")).toBe("codex login");
@@ -55,8 +48,6 @@ describe("provider catalog", () => {
     const opencode = PROVIDERS.find((provider) => provider.id === "opencode")!;
     const local = PROVIDERS.find((provider) => provider.id === "kodade-local")!;
     expect(loginCommandFor(opencode, true)).toBe("opencode auth login");
-    // KödLocal ships as a differently named remote binary, so the remote
-    // launch wins over any local login line.
     expect(loginCommandFor(local, true)).toBe(local.remote?.launch);
   });
 

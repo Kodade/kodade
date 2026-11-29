@@ -28,9 +28,6 @@ type SetupInput = {
   readOnly: boolean;
 };
 
-// The MCP server discovers Kodade's app-data database itself. The generated
-// client config only scopes the server to the registered workspace and records
-// the CLI name for audit provenance.
 export function buildMemoryMcpSetup({
   workspaceId,
   workspaceRoot,
@@ -44,9 +41,6 @@ export function buildMemoryMcpSetup({
     state: "ready",
     spec(client) {
       return {
-        // Claude's config is per-project, but Codex has one global config. Keep
-        // distinct workspace entries there so its safe merge never confuses two
-        // KödMem roots for the same user.
         name: client === "codex" ? `kodade-mem-${workspaceId}` : "kodade-mem",
         config: {
           command: binaryPath,

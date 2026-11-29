@@ -1,13 +1,8 @@
-// Provider store tests against a mock detection IPC and a fake launcher — no
-// Rust, no terminal. Pins detection (installed/missing/refresh) and the
-// launch-guard behavior.
-
 import { describe, expect, it } from "vitest";
 import { MockLocalIpc, MockProvider } from "../ipc/mock";
 import type { Provider } from "./catalog";
 import { createProvidersStore } from "./store";
 
-// A small fixed catalog so tests don't depend on the shipping provider list.
 const TEST_PROVIDERS: Provider[] = [
   {
     id: "claude",
@@ -51,8 +46,7 @@ describe("providers store", () => {
   it("detectAll marks installed (with trimmed version) vs missing", async () => {
     const { store, ipc } = makeStore();
     ipc.versions.set("claude", "claude 1.2.3");
-    ipc.versions.set("ollama", "ollama version is 0.4.1"); // odd shape, still trims
-    // codex left unset → not installed.
+    ipc.versions.set("ollama", "ollama version is 0.4.1");
 
     await store.getState().detectAll();
     const s = store.getState();
@@ -66,7 +60,6 @@ describe("providers store", () => {
     });
     expect(s.statuses.codex).toEqual({ status: "missing", version: null });
     expect(s.detecting).toBe(false);
-    // Every provider was probed by its bin.
     expect(ipc.detected.sort()).toEqual(["claude", "codex", "ollama"]);
   });
 
@@ -75,7 +68,6 @@ describe("providers store", () => {
     await store.getState().detectAll();
     expect(store.getState().statuses.codex.status).toBe("missing");
 
-    // User installs codex, then hits refresh.
     ipc.versions.set("codex", "codex-cli 0.9.0");
     await store.getState().detectAll();
     expect(store.getState().statuses.codex).toEqual({
@@ -99,7 +91,7 @@ describe("providers store", () => {
     });
     ipc.versions.set("claude", "claude 1.0.0");
 
-    await store.getState().detectAll(); // must resolve, not reject
+    await store.getState().detectAll();
     expect(store.getState().statuses.claude.status).toBe("installed");
     expect(store.getState().statuses.codex).toEqual({
       status: "missing",
@@ -112,9 +104,9 @@ describe("providers store", () => {
     ipc.versions.set("claude", "claude 1.2.3");
     await store.getState().detectAll();
 
-    await store.getState().launch("claude"); // installed → launches
-    await store.getState().launch("codex"); // missing → guarded, no-op
-    await store.getState().launch("nope"); // unknown id → no-op
+    await store.getState().launch("claude");
+    await store.getState().launch("codex");
+    await store.getState().launch("nope");
 
     expect(launches).toEqual([{ command: "claude", base: "claude" }]);
   });

@@ -13,9 +13,6 @@ type LabelCandidate = {
   segments: string[];
 };
 
-// Derive compact labels for a collection of pinned/open remote targets.
-// Basenames stay concise; same-host basename collisions grow leftward until
-// the path suffix is distinct (normally one parent segment is enough).
 export function remoteTargetLabels(
   targets: readonly RemoteTarget[],
 ): Map<string, RemoteTargetLabel> {

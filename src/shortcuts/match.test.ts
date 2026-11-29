@@ -1,6 +1,3 @@
-// Pure combo-matching tests: parsing, mac Mod handling, exact-modifier
-// matching, and the terminal-focus gate. No DOM, no stores.
-
 import { afterEach, describe, expect, it } from "vitest";
 import {
   canonicalKeyForCode,
@@ -13,7 +10,6 @@ import { BINDINGS, setComboOverrides } from "./bindings";
 
 afterEach(() => setComboOverrides({}));
 
-// Build a KeyEventLike with everything off, then override.
 function ev(over: Partial<KeyEventLike>): KeyEventLike {
   return { key: "", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...over };
 }
@@ -39,7 +35,6 @@ describe("eventMatchesCombo — mac Mod handling", () => {
 
   it("Mod is Cmd (metaKey) on mac", () => {
     expect(eventMatchesCombo(ev({ key: "t", metaKey: true }), combo, true)).toBe(true);
-    // Ctrl on mac is NOT Mod — the shell owns Ctrl chords.
     expect(eventMatchesCombo(ev({ key: "t", ctrlKey: true }), combo, true)).toBe(false);
   });
 
@@ -55,13 +50,11 @@ describe("eventMatchesCombo — exact modifiers, no partials", () => {
     expect(eventMatchesCombo(ev({ key: "]", metaKey: true, shiftKey: true }), combo, true)).toBe(
       true,
     );
-    // Missing Shift → no match (partial modifiers never match).
     expect(eventMatchesCombo(ev({ key: "]", metaKey: true }), combo, true)).toBe(false);
   });
 
   it("a Mod combo does not match when an extra modifier is held", () => {
     const combo = parseCombo("Mod-t");
-    // Cmd+Alt+T is not Cmd+T.
     expect(eventMatchesCombo(ev({ key: "t", metaKey: true, altKey: true }), combo, true)).toBe(
       false,
     );
@@ -98,17 +91,13 @@ describe("matchEvent — table lookup + terminal-focus gate", () => {
   });
 
   it("terminal focus lets Cmd chords through but blocks nothing bare here", () => {
-    // App chords still fire while the terminal is focused (deliberate chords).
     expect(matchEvent(ev({ key: "t", metaKey: true }), { isMac: true, terminalFocused: true })).toBe(
       "new-session",
     );
   });
 
   it("terminal focus does not swallow bare keys or plain Ctrl combos", () => {
-    // A bare key: not an app chord, and with a terminal focused it must be
-    // ignored so the shell receives it. (None of our combos are bare anyway.)
     expect(matchEvent(ev({ key: "a" }), { isMac: true, terminalFocused: true })).toBe(null);
-    // Ctrl+C on mac is a shell signal, never an app chord.
     expect(matchEvent(ev({ key: "c", ctrlKey: true }), { isMac: true, terminalFocused: true })).toBe(
       null,
     );
@@ -127,7 +116,6 @@ describe("matchEvent — KödWhisper overrides", () => {
   });
 });
 
-// Review round: shifted punctuation and autorepeat.
 describe("shifted brackets and autorepeat", () => {
   it("maps bracket key codes back to their canonical combo keys", () => {
     expect(canonicalKeyForCode("BracketRight")).toBe("]");
@@ -136,7 +124,6 @@ describe("shifted brackets and autorepeat", () => {
   });
 
   it("matches Mod-Shift-] via event.code when Shift turns key into '}'", () => {
-    // US layout: ⌘⇧] reports key "}" — the physical code must still match.
     const id = matchEvent(
       { key: "}", code: "BracketRight", metaKey: true, ctrlKey: false, altKey: false, shiftKey: true },
       { isMac: true, terminalFocused: false },
@@ -158,7 +145,6 @@ describe("shifted brackets and autorepeat", () => {
   });
 });
 
-// --- Editor tab bindings (v1.1) ---
 describe("editor tab bindings", () => {
   it("the tab actions are present in the binding table", () => {
     const ids = new Set(BINDINGS.map((b) => b.id));
@@ -191,8 +177,6 @@ describe("editor tab bindings", () => {
   });
 
   it("Ctrl-Tab does NOT fire while a terminal is focused (belongs to the shell)", () => {
-    // Ctrl-based (non-Mod) chords are gated out when the terminal owns focus,
-    // exactly like bare keys — the shell keeps them.
     expect(
       matchEvent(
         { key: "Tab", metaKey: false, ctrlKey: true, altKey: false, shiftKey: false },
@@ -202,8 +186,6 @@ describe("editor tab bindings", () => {
   });
 
   it("Mod-w still fires while a terminal is focused (it IS an app chord)", () => {
-    // Cmd+W is Mod-based, so it survives the gate (otherwise the shell would
-    // never get a close-tab and Cmd+W would close the whole window).
     expect(
       matchEvent(
         { key: "w", metaKey: true, ctrlKey: false, altKey: false, shiftKey: false },

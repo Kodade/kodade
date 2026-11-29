@@ -6,10 +6,6 @@ import {
   parseWorktreeList,
 } from "./parse";
 
-// Fixture captured verbatim from `git diff --cached -M` on a real repo with
-// an added file, a CRLF-line-ending file, a deletion, a plain modification,
-// a detected rename, and a binary file — the exact mix of shapes the review
-// engine needs to cover.
 const MULTI_FILE_DIFF =
   "diff --git a/add.txt b/add.txt\n" +
   "new file mode 100644\n" +
@@ -75,7 +71,6 @@ describe("parseUnifiedDiff", () => {
     expect(add).toMatchObject({ oldPath: null, newPath: "add.txt", status: "added", adds: 2, dels: 0 });
     expect(add.hunks[0].lines.map((l) => l.content)).toEqual(["brand new file", "second line"]);
 
-    // CRLF survives exactly: each line's content still ends in "\r".
     expect(crlf.status).toBe("modified");
     expect(crlf.hunks[0].lines.map((l) => l.content)).toEqual([
       "line a\r",
@@ -137,10 +132,6 @@ describe("parseUnifiedDiff", () => {
   });
 });
 
-// Fixture captured verbatim from `git diff --cached --numstat -M -z` for the
-// same change set: a plain add, a modification, a deletion, a detected
-// rename (empty path field + two NUL-terminated path tokens), and a binary
-// entry ("-\t-").
 const NUMSTAT_Z =
   "2\t0\tadd.txt\0" +
   "1\t1\tcrlf.txt\0" +
@@ -171,9 +162,6 @@ describe("parseNumstat", () => {
   });
 });
 
-// Fixture captured verbatim from `git status --porcelain=v2 -z`: an added
-// (staged) file, a modified file, a deleted file, a staged rename, and an
-// untracked file.
 const STATUS_V2_Z =
   "1 A. N... 000000 100644 100644 0000000000000000000000000000000000000000 5e86699ea2ff6aba1dc8779bbebbfe2cc04bcaf3 add.txt\0" +
   "1 M. N... 100644 100644 100644 fc5a082b85ce94e0d54990bf2231652cb85a60a6 f6c87d2b1cc55c5a9625572db31989155932ba86 crlf.txt\0" +
@@ -204,8 +192,6 @@ describe("parseStatusPorcelainV2", () => {
   });
 });
 
-// Fixture captured verbatim from `git worktree list --porcelain` with a
-// primary checkout on a branch and a second detached worktree.
 const WORKTREE_LIST =
   "worktree /repo\n" +
   "HEAD 7ad81d58e8f29de4e9e74f21bddb5fc6cf046cc0\n" +

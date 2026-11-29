@@ -224,8 +224,6 @@ describe("quoteRemoteArgv", () => {
   });
 
   it("keeps the bare bin name recoverable inside the quotes (mock keys on it)", () => {
-    // The detection MockSsh scripts outcomes by matching the bin substring in
-    // the joined argv, so quoting must not obscure it.
     expect(quoteRemoteArgv(["command", "-v", "codex"]).join(" ")).toContain(
       "codex",
     );
@@ -245,10 +243,6 @@ describe("assertHost", () => {
   });
 });
 
-// Minimal POSIX-ish word splitter standing in for the LOCAL shell the launch
-// line is typed into: honors single- and double-quoted spans (the only quoting
-// quotePosix emits), splits on spaces otherwise. Lets tests assert what the
-// local shell would actually hand ssh as discrete arguments.
 function shellWords(line: string): string[] {
   const words: string[] = [];
   let current = "";
@@ -292,10 +286,6 @@ describe("buildSshProjectLaunch", () => {
   });
 
   it("wraps the whole remote command (cd && exec) as ONE local argument", () => {
-    // Explicit "posix" throughout this describe block: happy-dom's navigator
-    // reports a non-Mac platform, so the default (OS-detected) localShell
-    // would otherwise resolve to "powershell" here — see the dedicated
-    // Windows describe block below for that branch.
     const launch = buildSshProjectLaunch(
       { host: "box", path: "/home/keith/app" },
       undefined,
@@ -304,9 +294,6 @@ describe("buildSshProjectLaunch", () => {
     expect(launch).toBe(
       `ssh -t box 'cd '"'"'/home/keith/app'"'"' && exec "$SHELL" -l'`,
     );
-    // What the LOCAL shell hands ssh: exactly [ssh, -t, box, <remote command>].
-    // The `&&`, the cd path, and $SHELL all live INSIDE that single quoted
-    // argument, so the REMOTE shell — never the local one — interprets them.
     expect(shellWords(launch)).toEqual([
       "ssh",
       "-t",
@@ -338,14 +325,10 @@ describe("buildSshProjectLaunch", () => {
     ["double quote", '/tmp/a"b'],
   ])("neutralizes a hostile path (%s) through BOTH quoting layers", (_label, path) => {
     const launch = buildSshProjectLaunch({ host: "box", path }, undefined, "posix");
-    // Local layer: still exactly one remote-command argument after `ssh -t box`
-    // — no hostile byte escapes the outer single-quoting onto the local line.
     const local = shellWords(launch);
     expect(local).toHaveLength(4);
     expect(local.slice(0, 3)).toEqual(["ssh", "-t", "box"]);
     expect(local[3]).toBe(`cd ${quotePosix(path)} && exec "$SHELL" -l`);
-    // Remote layer: when the remote shell splits that argument, the path comes
-    // back byte-for-byte as cd's single operand (nested quoting held).
     expect(shellWords(local[3])[1]).toBe(path);
   });
 
@@ -362,12 +345,6 @@ describe("buildSshProjectLaunch", () => {
     );
   });
 
-  // M11e: the outer (LOCAL shell) quoting must match whatever shell
-  // launchInSession actually types the line into. POSIX quoting typed into a
-  // Windows local shell is the bug this branch fixes — PowerShell doesn't
-  // understand '"'"' escaping and cmd doesn't treat single quotes as quoting
-  // at all, so unconditionally reusing quotePosix as the outer layer breaks
-  // (or silently mis-parses) the line on Windows.
   describe("Windows local-shell outer quoting", () => {
     it("wraps the remote command with PowerShell single-quote escaping", () => {
       const launch = buildSshProjectLaunch(
@@ -375,10 +352,6 @@ describe("buildSshProjectLaunch", () => {
         undefined,
         "powershell",
       );
-      // Inner layer (remote/POSIX) is unchanged: cd's argument is still
-      // POSIX single-quoted (quotePosix wraps the path in '...'). Outer layer
-      // (PowerShell) wraps THAT string in its own single quotes, doubling the
-      // two `'` characters quotePosix already emitted around the path.
       const inner = `cd ${quotePosix("/home/keith/app")} && exec "$SHELL" -l`;
       expect(launch).toBe(`ssh -t box '${inner.replace(/'/g, "''")}'`);
     });
@@ -389,10 +362,6 @@ describe("buildSshProjectLaunch", () => {
         undefined,
         "powershell",
       );
-      // Inner POSIX quoting still wraps the path for the remote shell; the
-      // OUTER PowerShell layer doubles the ' that closes/reopens the inner
-      // POSIX escape, instead of emitting POSIX's '"'"' sequence (which
-      // PowerShell would parse as string-end + two bogus tokens).
       const inner = `cd ${quotePosix("/home/it's")} && exec "$SHELL" -l`;
       expect(launch).toBe(`ssh -t box '${inner.replace(/'/g, "''")}'`);
       expect(launch).not.toContain(`'"'"'`);
@@ -405,9 +374,6 @@ describe("buildSshProjectLaunch", () => {
         "cmd",
       );
       const inner = `cd ${quotePosix("/srv/api")} && exec claude`;
-      // cmd has no single-quote quoting, so the outer wrap must be double
-      // quotes (which DO suppress cmd's own &/| handling for the span); any
-      // embedded " is backslash-escaped for the receiving argv parser.
       expect(launch).toBe(`ssh -t box "${inner.replace(/"/g, '\\"')}"`);
     });
 
@@ -447,12 +413,9 @@ describe("buildRemoteListArgv", () => {
 
   it("wraps the whole find pipeline in a single sh -c argument", () => {
     const argv = buildRemoteListArgv("/repo", 4, 2000);
-    // Three quoted argv elements: 'sh' '-c' '<probe>' — the probe (with its
-    // |, &&-free pipeline and -exec escapes) never leaks as separate words.
     expect(argv).toHaveLength(3);
     expect(argv[0]).toBe("'sh'");
     expect(argv[1]).toBe("'-c'");
-    // The remote shell sees the probe as ONE word once it strips the quoting.
     const probe = shellWords(`x ${argv[2]}`)[1];
     expect(probe).toContain("cd '/repo' && find . -maxdepth 4");
     expect(probe).toContain("head -n 2001");
@@ -469,9 +432,6 @@ describe("buildRemoteListArgv", () => {
   ])("neutralizes a hostile path (%s) inside the probe", (_label, path) => {
     const argv = buildRemoteListArgv(path, 4, 2000);
     expect(argv).toHaveLength(3);
-    // Unwrap the outer remote-shell quoting on the probe element, then split
-    // the probe as the remote shell would: the hostile path must come back
-    // byte-for-byte as cd's single operand.
     const probe = shellWords(`x ${argv[2]}`)[1];
     expect(shellWords(probe)[1]).toBe(path);
   });
@@ -505,7 +465,6 @@ describe("buildRemotePreviewArgv", () => {
     ["command substitution", "/repo/$(whoami).txt"],
   ])("neutralizes a hostile file path (%s)", (_label, path) => {
     const argv = buildRemotePreviewArgv(path, 1024);
-    // The path survives the remote shell's word-split as ONE argument.
     expect(shellWords(`x ${argv[3]}`)[1]).toBe(path);
   });
 });

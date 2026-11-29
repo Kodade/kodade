@@ -1,12 +1,5 @@
-// Compiles a set of review comments into one plain-text fix prompt for the
-// agent session that wrote the code. Comments never mutate files — this is
-// the read-only handoff: quote the relevant diff excerpt so the agent has
-// exact context, then hand off the comment text.
-
 import type { FileDiff, ReviewComment } from "./model";
 
-// Lines from `file`'s hunks whose line number falls in [startLine, endLine],
-// rendered with their diff marker (+/-/space) so add/del context is legible.
 function excerptFor(file: FileDiff, startLine: number, endLine: number): string {
   const rows: string[] = [];
   for (const hunk of file.hunks) {

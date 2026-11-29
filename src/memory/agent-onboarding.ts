@@ -165,7 +165,6 @@ async function externalSkillState(
         }
         foundExact = true;
       } catch {
-        // An absent/non-symlink candidate is not an externally managed skill.
       }
     }
     if (result[client] !== "conflict" && foundExact) result[client] = "external";
@@ -273,9 +272,6 @@ export async function buildAgentOnboardingPlan(
     throw new Error("an externally managed kodmem-project skill differs from Ködade's contract");
   }
   const managedOwners = (["claude", "codex"] as const).filter((client) => external[client] !== "external");
-  // Always inspect both project-local targets. A newly installed global skill
-  // must not hide a stale or modified Ködade-owned project copy that takes
-  // precedence in the client.
   const skillModel = await inspectProjectSkill(
     config,
     sourceBundle(),
@@ -477,8 +473,6 @@ export async function buildAgentOnboardingPlan(
     });
   }
 
-  // Install workflow first, then instructions, then machine-local discovery
-  // config. Removal reverses that dependency order.
   const requests = action === "connect"
     ? [...skillRequests, ...instructionRequests, ...mcpRequests]
     : [...mcpRequests, ...instructionRequests, ...skillRequests];

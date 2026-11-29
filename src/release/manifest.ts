@@ -1,7 +1,3 @@
-// One compile-time product boundary for the public app. This is deliberately
-// separate from licensing: unavailable development features cannot be restored
-// with persisted state, a shortcut, or an entitlement.
-
 export type ReleaseProfile = "public" | "development";
 export type DevelopmentFeature =
   | "local"
@@ -24,16 +20,8 @@ export function releaseManifestFor(profile: ReleaseProfile): ReleaseManifest {
       local: enabled,
       voice: enabled,
       ssh: enabled,
-      // KödWork graduated into the supported product in v1.7.0. Keep it in
-      // this manifest so older persisted layouts still fail closed on builds
-      // that explicitly disable it, without tying it to unrelated dev tools.
       work: true,
-      // The v2 tabbed shell graduated into the supported product in v2.0.0.
-      // Keep it in this manifest so a build that explicitly disables it still
-      // fails closed, without tying the shell to unrelated dev tools.
       shell: true,
-      // The embedded KödBrowser pane (issue #62) is archived: public builds
-      // ship without it, and the code stays here so it can be revived.
       browser: enabled,
     }),
   });

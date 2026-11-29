@@ -41,7 +41,6 @@ describe("compiled public surface", () => {
 
   it("compiles without the archived embedded browser (#62)", () => {
     expect(RELEASE_MANIFEST.features.browser).toBe(false);
-    // No button, no pane, and chat links leave for the OS browser.
     expect(browserPaneAvailable(null)).toBe(false);
     expect(chatLinkTarget(null)).toBe("external");
   });
@@ -83,8 +82,6 @@ describe("compiled public surface", () => {
   });
 
   it("omits development settings, providers, and shortcuts", () => {
-    // Four sections, and the Advanced page carries the harness alone: no
-    // development block renders and there is nothing to restore.
     expect(availableSettingsSections().map((section) => section.id)).toEqual([
       "general",
       "providers",

@@ -171,7 +171,6 @@ describe("memory store", () => {
     const store = createMemoryStore({ ipc });
 
     await store.getState().openWorkspace("/work/kodade");
-    // Opening a workspace must not touch the knowledge surface in this slice.
     expect(ipc.workspaceKnowledgeSurface).not.toHaveBeenCalled();
     expect(store.getState().knowledgeSurface).toBeNull();
 
@@ -218,8 +217,6 @@ describe("memory store", () => {
     await store.getState().load(workspace.id);
 
     await expect(store.getState().setUpLocalKnowledge()).resolves.toBeNull();
-    // The registration survives the failed knowledge step, and so does the
-    // surface: enabling succeeded, only its files are missing.
     expect(store.getState().workspace).toEqual(workspace);
     expect(store.getState().error).toContain("inaccessible");
     expect(store.getState().knowledgeSurface).toEqual(surface);
@@ -260,7 +257,6 @@ describe("memory store", () => {
     await expect(store.getState().loadKnowledgeSurface()).resolves.toBeNull();
     expect(store.getState().knowledgeSurfaceError).toContain("locked");
 
-    // A successful retry clears it; "no surface" then means exactly that.
     vi.mocked(ipc.workspaceKnowledgeSurface).mockResolvedValue(null);
     await expect(store.getState().loadKnowledgeSurface()).resolves.toBeNull();
     expect(store.getState().knowledgeSurfaceError).toBeNull();
@@ -280,8 +276,6 @@ describe("memory store", () => {
 
   it("never enables local knowledge for a workspace that predates it", async () => {
     const ipc = mockMemoryIpc();
-    // A legacy vault-mapped workspace: it already has a surface, derived from
-    // its mapping, and loading it must not touch the knowledge commands.
     vi.mocked(ipc.workspaceProjectMapping).mockResolvedValue({
       workspaceId: workspace.id,
       projectId: "kodade",
@@ -307,7 +301,6 @@ describe("memory store", () => {
     expect(ipc.applyProjectScaffold).not.toHaveBeenCalled();
     expect(store.getState().knowledgeSurface).toBeNull();
 
-    // Only the explicit read resolves it, and it stays "vault".
     expect((await store.getState().loadKnowledgeSurface())?.mode).toBe("vault");
     expect(ipc.enableLocalKnowledge).not.toHaveBeenCalled();
   });

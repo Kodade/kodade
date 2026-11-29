@@ -7,8 +7,6 @@ describe("isAllowedExternalUrl", () => {
     (url) => expect(isAllowedExternalUrl(url)).toBe(true),
   );
 
-  // file:// is refused on purpose: macOS `open` on a file URL can LAUNCH the
-  // target (an .app, an installer) — no doc click gets that power.
   it.each([
     "javascript:alert(1)",
     "data:text/html,nope",
@@ -21,8 +19,6 @@ describe("isAllowedExternalUrl", () => {
     const link = document.createElement("a");
     link.setAttribute("href", "docs/readme.md");
 
-    // The DOM property is absolute in a browser, but the gate must inspect the
-    // raw attribute so it remains a rejected relative link.
     expect(link.href).toContain("docs/readme.md");
     expect(rawAllowedAnchorHref(link)).toBeNull();
   });

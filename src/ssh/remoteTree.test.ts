@@ -15,14 +15,12 @@ describe("parseRemoteFind", () => {
     const listing = parseRemoteFind("/repo", stdout, 2000);
 
     expect(listing.truncated).toBe(false);
-    // Dirs first, then alphabetical (case-insensitive: "link" < "README").
     expect(listing.nodes.map((n) => n.name)).toEqual(["src", "link.txt", "README.md"]);
     const src = listing.nodes.find((n) => n.name === "src")!;
     expect(src.type).toBe("dir");
     expect(src.children?.map((c) => c.name)).toEqual(["lib", "app.ts"]);
     const lib = src.children!.find((c) => c.name === "lib")!;
     expect(lib.children?.map((c) => c.name)).toEqual(["util.ts"]);
-    // Symlinks are treated as files for tree purposes.
     const link = listing.nodes.find((n) => n.name === "link.txt")!;
     expect(link.type).toBe("file");
   });
@@ -50,7 +48,7 @@ describe("parseRemoteFind", () => {
     const stdout = [
       "F:/repo/a.txt",
       "garbage line with no marker",
-      "X:/repo/unknown-marker.txt", // unrecognized type marker
+      "X:/repo/unknown-marker.txt",
       "",
     ].join("\n");
     const listing = parseRemoteFind("/repo", stdout, 2000);
@@ -70,13 +68,6 @@ describe("parseRemoteFind", () => {
   });
 
   it("known limitation: a literal newline inside a filename corrupts it into a spurious entry, not a crash", () => {
-    // find prints "F:/repo/weird\nname.txt" (one file whose name contains a
-    // newline) as two separate lines. The first half ("F:/repo/weird")
-    // happens to still match the marker+path shape, so it's admitted as a
-    // (wrong) entry named "weird"; the second half has no marker and is
-    // dropped. This is the documented v1 gap: such a file never appears
-    // under its real name, but parsing never throws or drops unrelated
-    // entries because of it.
     const stdout = ["F:/repo/weird", "name.txt", "F:/repo/normal.txt"].join("\n");
     const listing = parseRemoteFind("/repo", stdout, 2000);
     expect(listing.nodes.map((n) => n.name).sort()).toEqual(["normal.txt", "weird"]);
@@ -115,10 +106,6 @@ describe("parseRemoteFind", () => {
   });
 
   it("keeps a home-relative `~/…` root working: entries land under the literal tilde path", () => {
-    // The regression behind the "empty directory" pane for tilde pins: the
-    // probe expands `"$HOME"` remotely, so absolute output can never
-    // prefix-match a `~/…` root. Relative rejoining sidesteps the expansion
-    // entirely.
     const stdout = ["D:.", "D:./src", "F:./src/app.ts"].join("\n");
 
     const listing = parseRemoteFind("~/code/repo", stdout, 2000);
