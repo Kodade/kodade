@@ -26,8 +26,6 @@ const MAX_SCAN_FILES: usize = 512;
 const MAX_CONTEXT_SOURCE_CHARS: usize = 4_000;
 const MAX_CONTEXT_CHARS: usize = 24_000;
 const MAX_CONTEXT_TITLE_CHARS: usize = 200;
-// KödMCP runs without the frontend, so its mapped Markdown projection owns a
-// native serialized-size ceiling that includes metadata and JSON escaping.
 const MAX_CONTEXT_JSON_BYTES: usize = 32 * 1024;
 
 pub(super) fn collect_project_documents(

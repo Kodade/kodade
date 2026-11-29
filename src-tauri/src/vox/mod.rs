@@ -48,8 +48,6 @@ pub enum VoxCaptureState {
 pub enum VoxEvent {
     Level { rms: f32 },
     State { state: VoxCaptureState },
-    // Streaming partial hypothesis (KödWhisper Pro). Only emitted for a capture
-    // started with streaming enabled; the text is the stabilized prefix.
     Partial { text: String },
     Error { message: String },
 }
@@ -132,9 +130,6 @@ pub async fn vox_init(
     wait_for_actor(reply).await
 }
 
-// Expert input-device picker (Settings): every microphone name the host
-// currently exposes. Enumeration can block briefly on some platforms, so it
-// runs off the async runtime like the other vox commands.
 #[tauri::command(rename_all = "camelCase")]
 pub async fn vox_list_input_devices() -> Result<Vec<String>, String> {
     require_development_feature("KödWhisper")?;
@@ -143,9 +138,6 @@ pub async fn vox_list_input_devices() -> Result<Vec<String>, String> {
         .map_err(|e| format!("list microphone devices task failed: {e}"))
 }
 
-// initial_prompt / streaming carry KödWhisper Pro intelligence (vocabulary bias
-// + streaming partials). The engine stays tier-blind: TS decides whether to set
-// them, and an absent flag simply means the classic free-tier decode.
 #[tauri::command(rename_all = "camelCase")]
 pub async fn vox_start(
     app: AppHandle,
@@ -201,9 +193,6 @@ pub async fn vox_download_model(
     url: String,
     dest_path: String,
     expected_sha256: Option<String>,
-    // Expert storage-location override (an absolute directory the user picked
-    // via the native folder dialog). None keeps the default appDataDir/models
-    // root. Either way download::download_model confines dest_path inside it.
     model_root: Option<String>,
     on_progress: Channel<VoxDownloadProgress>,
 ) -> Result<VoxDownloadResult, String> {

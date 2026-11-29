@@ -216,9 +216,6 @@ impl MemoryStore {
         validate_no_likely_credential("workspace id", workspace_id)?;
         self.run_with_recovery(|| {
             let connection = self.connection()?;
-            // Local knowledge surfaces are an explicit opt-in row. Every other
-            // workspace - including every legacy config - falls through to the
-            // unchanged projects-vault mapping query below.
             if let Some(surface) =
                 super::local_knowledge_surface_with_connection(&connection, workspace_id)?
             {

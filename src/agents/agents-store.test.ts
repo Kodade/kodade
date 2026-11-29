@@ -1,6 +1,3 @@
-// Agents app-state store (#64, slice 2): the reactive mirror over the persona
-// store, per-scope isolation of the mirror, mutation error capture, and run
-// selection. Driven against the real persona store over MockStorage.
 
 import { describe, expect, it } from "vitest";
 import { MockStorage } from "../ipc/mock";
@@ -48,7 +45,6 @@ describe("createAgentsStore", () => {
     expect(projP).not.toBeNull();
     expect(store.getState().personasFor(APP)).toStrictEqual([appP]);
     expect(store.getState().personasFor(PROJ)).toStrictEqual([projP]);
-    // The mirror is keyed per scope.
     expect(store.getState().personas[personaScopeKey(APP)]).toStrictEqual([appP]);
     expect(store.getState().personas[personaScopeKey(PROJ)]).toStrictEqual([projP]);
   });
@@ -75,19 +71,16 @@ describe("createAgentsStore", () => {
 
   it("captures a mutation failure instead of throwing", async () => {
     const { storage, store } = setup();
-    // A corrupt document makes the persona store refuse writes.
     storage.docs.set("agents/personas.json", "{ not json");
     await store.getState().load();
     const result = await store.getState().createPersona(APP, { providerId: "claude" });
     expect(result).toBeNull();
     expect(store.getState().mutationError).toBeTruthy();
-    // A later successful path clears the error.
   });
 
   it("clears the mutation error on the next successful mutation", async () => {
     const { store } = setup();
     await store.getState().load();
-    // Blank provider fails validation.
     const bad = await store.getState().createPersona(APP, { providerId: "  " });
     expect(bad).toBeNull();
     expect(store.getState().mutationError).toBeTruthy();
@@ -107,16 +100,13 @@ describe("createAgentsStore", () => {
 
   it("re-mirrors a scope synced before load resolved", async () => {
     const storage = new MockStorage();
-    // Seed a project persona directly on disk through a separate store.
     const seeder = createPersonaStore({ storage, newId: () => "seed", now: () => 1 });
     await seeder.load();
     await seeder.create(PROJ, { providerId: "claude", name: "Helper" });
 
     const store = createAgentsStore({ store: createPersonaStore({ storage }) });
-    // Sync the project scope BEFORE load — it mirrors an empty list at first.
     store.getState().syncScope(PROJ);
     expect(store.getState().personasFor(PROJ)).toStrictEqual([]);
-    // load() re-mirrors every known scope from the now-read document.
     await store.getState().load();
     expect(store.getState().personasFor(PROJ).map((p) => p.name)).toStrictEqual([
       "Helper",

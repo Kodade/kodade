@@ -835,9 +835,6 @@ pub(super) fn plan_database_writes(
                 &source_sha256,
                 origin_count,
             )?;
-            // Worklog markers sharing a day are rewritten in one CAS
-            // postimage below. Decision notes have unique canonical paths and
-            // can be planned independently.
             merge_writes.retain(|write| write.public.source_kind != "sqlite-checkpoint");
             writes.extend(merge_writes);
             checkpoint_marker_merges
@@ -1289,9 +1286,6 @@ pub(super) fn render_legacy_note(
             );
             portable
                 .entry(key)
-                // A byte-identical checkout can have an older filesystem
-                // timestamp after clone/copy. The latest observation keeps a
-                // second local registration from aging portable provenance.
                 .and_modify(|modified_at: &mut i64| {
                     *modified_at = (*modified_at).max(origin.modified_at)
                 })

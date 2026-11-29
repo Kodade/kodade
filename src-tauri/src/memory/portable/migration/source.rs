@@ -267,9 +267,6 @@ pub(super) fn collect_legacy_file(
     Ok(())
 }
 
-/// Canonical provenance cannot depend on checkout-local filesystem mtimes.
-/// Preserve an explicit timestamp embedded in the source when available;
-/// otherwise use the stable unknown value `0`.
 fn portable_source_timestamp(relative_path: &str, text: &str) -> i64 {
     for line in text.lines().map(str::trim) {
         let value = ["Updated:", "updated_at:", "updatedAt:"]

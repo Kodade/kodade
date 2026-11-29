@@ -1,7 +1,5 @@
 use super::*;
 
-// The validated decoded operation payload is capped at 8 MiB; this larger
-// envelope allows worst-case JSON escaping while bounding pre-serde allocation.
 const MAX_JOURNAL_ENVELOPE_BYTES: u64 = 64 * 1024 * 1024;
 
 pub(super) fn file_hash_optional(path: &Path) -> Result<Option<String>> {

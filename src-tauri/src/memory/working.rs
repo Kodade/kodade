@@ -99,12 +99,6 @@ impl MemoryStore {
                     .into(),
             ));
         }
-        // One knowledge surface per workspace, checked for local surfaces only:
-        // a vault mapping still activates legacy working memory before its
-        // cutover, and portable_authority above already covers it afterwards.
-        // A local surface that is enabled but not yet scaffolded has no
-        // Project.md marker, so it reports no authority while still owning this
-        // workspace's knowledge - hence the direct config check.
         if self
             .workspace_knowledge_surface(workspace_id)?
             .is_some_and(|surface| surface.mode == super::KnowledgeSurfaceMode::Local)

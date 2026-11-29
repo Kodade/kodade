@@ -6,8 +6,6 @@ use serde_json::{json, Value};
 
 use crate::memory::{Checkpoint, MemoryRecord, WorkspaceContext};
 
-// CallToolResult carries both text and structured JSON. Leave room for the
-// JSON-RPC envelope so the complete stdio response stays below 64 KiB.
 const MAX_TOOL_RESULT_BYTES: usize = 60 * 1024;
 const MAX_PINNED_DECISIONS: usize = 3;
 const MAX_OPEN_TASKS: usize = 5;
@@ -161,8 +159,6 @@ pub(super) fn structured_provider_context(mut context: WorkspaceContext) -> Call
         return result;
     }
 
-    // Pathological metadata and JSON escaping can still exceed the ordinary
-    // projection. Retain the highest-priority item from every context lane.
     mark_project_truncated(&mut value, &mut projection);
     reduce_context_collections(&mut value, 1, &mut projection);
     bound_all_strings(&mut value, 64, "", &mut projection);
@@ -171,8 +167,6 @@ pub(super) fn structured_provider_context(mut context: WorkspaceContext) -> Call
         return result;
     }
 
-    // The final deterministic fallback preserves the response keys while
-    // emptying optional collections and bounding every remaining scalar.
     reduce_context_collections(&mut value, 0, &mut projection);
     projection.update_returned_counts(ProjectionCounts::from_value(&value));
     if let Some(result) = result_within_budget(&value, &projection) {

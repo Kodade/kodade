@@ -635,9 +635,6 @@ pub(super) fn cutover_artifacts_from_text(
             continue;
         }
         if trimmed.starts_with(MIGRATION_NOTE_PREFIX) {
-            // A generated repository wrapper was handled from its exact
-            // canonical slot above. Historical marker examples in imported
-            // Markdown are inert user content.
             continue;
         } else if trimmed.starts_with("<!-- kodmem-memory ") {
             let marker: RecordMarker = parse_canonical_marker(trimmed, "<!-- kodmem-memory ")?;
@@ -857,8 +854,6 @@ pub(super) fn cutover_targets(
             write.evidence.clone()
         };
         if artifacts.is_empty() {
-            // Coalesced duplicates are satisfied by the primary write to the
-            // same target and intentionally add no second receipt.
             if write.public.action == LegacyMigrationAction::SkipDuplicate
                 && writes.iter().any(|peer| {
                     peer.contents.is_some()

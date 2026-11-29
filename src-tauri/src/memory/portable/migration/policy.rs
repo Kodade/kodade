@@ -186,8 +186,6 @@ fn migration_pattern_matches(pattern: &str, target: &str) -> bool {
     }
 }
 
-/// Collect the canonical project Markdown described by the shared scaffold.
-/// Migration callers supply their own bound but do not redeclare product lanes.
 pub(super) fn scaffold_markdown_paths(
     location: &ProjectLocation,
     max_files: usize,

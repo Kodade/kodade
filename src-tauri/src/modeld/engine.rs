@@ -18,9 +18,6 @@ pub enum ModelFormat {
 
 impl ModelFormat {
     pub fn from_path(path: &Path) -> Result<Self, EngineError> {
-        // A complete MLX snapshot is a directory, even if a user happened to
-        // name that directory with a `.gguf` suffix. Only actual GGUF files
-        // take the extension path below.
         if path.is_dir() {
             return is_mlx_directory(path).then_some(Self::Mlx).ok_or_else(|| {
                 EngineError::unsupported(format!("unsupported model format for {}", path.display()))
@@ -36,10 +33,6 @@ impl ModelFormat {
     }
 }
 
-// MLX model snapshots are directories. Checking the two required artifacts
-// here makes format selection deterministic for the registry, the desktop
-// custom-path validation, and the engine itself. A directory that merely
-// happens to contain a JSON file is never treated as runnable model weights.
 fn is_mlx_directory(path: &Path) -> bool {
     if !path.is_dir() || !path.join("config.json").is_file() {
         return false;
@@ -59,9 +52,6 @@ fn is_mlx_directory(path: &Path) -> bool {
         })
 }
 
-// The admission check needs an on-disk estimate before an engine allocates
-// native memory. HF snapshots commonly use file symlinks into the blob cache,
-// so count linked files but do not recursively follow linked directories.
 pub fn model_path_bytes(path: &Path, format: ModelFormat) -> Result<u64, EngineError> {
     match format {
         ModelFormat::Gguf => std::fs::metadata(path)
@@ -299,15 +289,10 @@ impl fmt::Display for EngineError {
 
 impl std::error::Error for EngineError {}
 
-// Seam #2: model engines own native state and token generation; transport and
-// TypeScript callers stay independent of the selected model format.
 pub trait InferenceEngine: Send + Sync {
     fn name(&self) -> &'static str;
     fn supports(&self, format: ModelFormat) -> bool;
     fn load(&self, path: &Path, params: LoadParams) -> Result<ModelHandle, EngineError>;
-    // The daemon must reject a model before native loading when its estimated
-    // footprint cannot fit. File bytes are the portable baseline; engines can
-    // override this for a more precise estimate without changing HTTP callers.
     fn estimate_load_footprint(
         &self,
         path: &Path,
@@ -327,7 +312,6 @@ struct ActiveEngine {
     generation: u64,
 }
 
-// Explicit selection-by-format lives here, never in HTTP handlers.
 pub struct EngineRegistry {
     engines: Vec<Arc<dyn InferenceEngine>>,
     active: Arc<Mutex<Option<ActiveEngine>>>,
@@ -392,9 +376,6 @@ impl EngineRegistry {
 
         let model = engine.load(&path, params)?;
         if model.footprint_bytes > available {
-            // The portable preflight is deliberately conservative, but never
-            // keep a model resident if the native engine reports it exceeds
-            // the daemon's own budget after loading.
             let _ = engine.unload(&model.id);
             return Err(EngineError::insufficient_memory(format!(
                 "model needs {} bytes but only {available} bytes fit within the {budget}-byte RAM budget",
@@ -439,10 +420,6 @@ impl EngineRegistry {
         let engine = Arc::clone(&current.engine);
         let model_id = current.model.id.clone();
         let result = engine.chat_stream(request);
-        // An engine-side process crash is terminal for the resident model. Do
-        // not retain a stale handle that would make /v1/models claim it is
-        // usable. Unsupported requests (for example MLX + grammar) leave a
-        // healthy model loaded for ordinary chat.
         let source = match result {
             Ok(receiver) => receiver,
             Err(error) => {
@@ -461,9 +438,6 @@ impl EngineRegistry {
             .name("kodade-modeld-stream-observer".to_string())
             .spawn(move || observe_stream(source, deltas, active_for_worker, generation));
         if let Err(error) = observer {
-            // The engine may already have started native generation. Unload it
-            // before clearing the registry so no resident child is orphaned by
-            // a failed observer-thread allocation.
             let _ = engine.unload(&model_id);
             clear_active_generation(&self.active, generation);
             return Err(EngineError::internal(format!(
@@ -500,8 +474,6 @@ impl EngineRegistry {
             .unwrap_or_else(|| self.engines[0].memory_report())
     }
 
-    // Graceful daemon shutdown owns the loaded engine lifecycle explicitly.
-    // Engine Drop remains a final safety net for early-return/error paths.
     pub fn shutdown(&self) {
         let current = self.active.lock().unwrap().take();
         if let Some(current) = current {

@@ -1,9 +1,3 @@
-//! Native-only migration from repo-local KödMem data to projects-vault Markdown.
-//!
-//! The plan is always recomputed under the portable project lock. Legacy
-//! sources are backed up and retained; the cutover receipt is the final vault
-//! write and only authorizes source snapshots explicitly named by digest.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{Read as _, Write as _};

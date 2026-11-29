@@ -31,8 +31,6 @@ pub struct ProjectScaffoldPlan {
     pub project_id: String,
     pub project_display_name: String,
     pub mode: KnowledgeSurfaceMode,
-    /// Base directory the operation paths resolve against: the vault root for
-    /// vault surfaces, the workspace root for local surfaces.
     pub vault_root: String,
     pub fingerprint: String,
     pub operations: Vec<ScaffoldOperation>,
@@ -70,7 +68,6 @@ struct RequiredArtifact {
     content: Option<String>,
 }
 
-/// One artifact resolved against the plan base directory.
 struct PlannedArtifact {
     relative_path: String,
     path: PathBuf,
@@ -79,8 +76,6 @@ struct PlannedArtifact {
     is_project_note: bool,
 }
 
-/// A local knowledge surface owns its whole directory, so it ships a
-/// self-ignoring `.gitignore` instead of touching the user's own ignore file.
 const LOCAL_GITIGNORE: &str = "*\n";
 
 #[derive(Deserialize)]
@@ -116,8 +111,6 @@ impl MemoryStore {
                 )
             })?;
         validate_project_display_name(&surface.project_display_name)?;
-        // The plan base directory: relative operation paths resolve against it.
-        // Vault surfaces use the vault root; local surfaces use the workspace.
         let base = match surface.mode {
             KnowledgeSurfaceMode::Vault => {
                 let vault = self.projects_vault()?.ok_or_else(|| {
@@ -406,9 +399,6 @@ fn artifact_path(project_root: &Path, suffix: &str) -> PathBuf {
     }
 }
 
-/// Resolve every scaffold artifact against the plan base. Vault surfaces get
-/// `10-Projects/<id>/…` exactly as before; local surfaces get
-/// `.kodade/knowledge/…` plus the self-ignoring `.gitignore`.
 fn planned_artifacts(
     surface: &WorkspaceKnowledgeSurface,
     base: &Path,
@@ -447,10 +437,6 @@ fn planned_artifacts(
             is_project_note: false,
         });
     }
-    // Both surfaces share one scaffold policy, so a local Project.md keeps the
-    // "projects-vault" authority marker verbatim. That string means "this
-    // folder is the portable KödMem authority" and is retained for portable
-    // format compatibility; it is not a claim about Obsidian.
     for artifact in required_artifacts(&surface.project_id, &surface.project_display_name)? {
         planned.push(PlannedArtifact {
             path: artifact_path(&project_root, &artifact.suffix),
@@ -702,7 +688,6 @@ fn scaffold_policy() -> Result<ScaffoldPolicy> {
     Ok(policy)
 }
 
-/// Return the declarative scaffold paths used by portable project scanners.
 pub(super) fn project_scaffold_paths() -> Result<(Vec<String>, Vec<String>)> {
     let mut files = Vec::new();
     let mut directories = Vec::new();

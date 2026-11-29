@@ -1,10 +1,3 @@
-//! KödMem knowledge-surface model tests.
-//!
-//! The vault fixtures in `tests/fixtures/knowledge/` were recorded from the
-//! pre-change tree (schema version 12) by `knowledge_surface_capture.rs`. The
-//! invariant tests below replay that real persisted shape and assert the
-//! resolved paths, vault writes, and stored config are unchanged.
-
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,7 +12,6 @@ const FIXTURE_LAYOUT: &str = include_str!("fixtures/knowledge/vault-project-layo
 const FIXTURE_WORKSPACE_ID: &str = "ws_0f4d2c1a9b8e7f6a5d4c3b2a19087766";
 const FIXTURE_PROJECT_ID: &str = "fixture-project";
 const FIXTURE_PROJECT_NAME: &str = "Fixture project";
-// Recorded verbatim from the fixture dump.
 const FIXTURE_MAPPING_CREATED_AT: i64 = 1787198735728;
 
 struct VaultFixture {
@@ -31,8 +23,6 @@ struct VaultFixture {
 }
 
 impl VaultFixture {
-    /// Materialize the recorded vault-mapped setup: the on-disk project folder
-    /// plus the schema-12 SQLite database, both exactly as recorded.
     fn load() -> Self {
         let temp = tempfile::tempdir().expect("temp");
         let vault = temp.path().join("vault");
@@ -69,7 +59,6 @@ impl VaultFixture {
         connection.execute_batch(&sql).expect("load fixture dump");
         drop(connection);
 
-        // Opening the store runs every pending migration, including the new one.
         let store = MemoryStore::open(&db).expect("open store");
         Self {
             _temp: temp,
@@ -127,8 +116,6 @@ fn legacy_vault_mapping_resolves_to_the_recorded_paths() {
     assert_eq!(mapping.created_at, FIXTURE_MAPPING_CREATED_AT);
     assert_eq!(mapping.updated_at, FIXTURE_MAPPING_CREATED_AT);
 
-    // A mapping with no stored mode resolves to the vault surface, rooted at
-    // the exact pre-change path.
     let surface = fixture
         .store
         .workspace_knowledge_surface(FIXTURE_WORKSPACE_ID)
@@ -141,7 +128,6 @@ fn legacy_vault_mapping_resolves_to_the_recorded_paths() {
         fixture.project_root().to_string_lossy()
     );
 
-    // The vault still lists exactly the recorded logical project.
     let vault = fixture
         .store
         .projects_vault()
@@ -157,8 +143,6 @@ fn legacy_vault_mapping_resolves_to_the_recorded_paths() {
         vec![FIXTURE_PROJECT_ID]
     );
 
-    // Scaffolding a fully materialized project is still a no-op against the
-    // vault root.
     let plan = fixture
         .store
         .preview_project_scaffold(FIXTURE_WORKSPACE_ID)
@@ -218,7 +202,6 @@ fn migrating_a_legacy_config_writes_no_knowledge_config_and_moves_no_data() {
         .expect("schema version");
     assert_eq!(schema_version, 13, "the new migration must be applied");
 
-    // Additive only: the legacy mapping is never rewritten into the new table.
     let config_rows: i64 = connection
         .query_row(
             "SELECT COUNT(*) FROM workspace_knowledge_config",
@@ -237,13 +220,10 @@ fn migrating_a_legacy_config_writes_no_knowledge_config_and_moves_no_data() {
     assert_eq!(kind, "vault");
     drop(connection);
 
-    // Nothing moved on disk, and the workspace gained no knowledge directory.
     assert_eq!(relative_tree(&fixture.project_root()), before);
     assert_eq!(relative_tree(&fixture.workspace_root), workspace_before);
     assert!(!fixture.workspace_root.join(".kodade").exists());
 
-    // Zero data movement means byte equality, not just matching path sets:
-    // every recorded file still holds its recorded content.
     let layout: serde_json::Value = serde_json::from_str(FIXTURE_LAYOUT).expect("layout json");
     let mut compared = 0;
     for entry in layout["entries"].as_array().expect("entries") {
@@ -318,7 +298,6 @@ fn a_local_project_id_can_never_become_a_vault_mapping_target() {
         .enable_local_knowledge(&local_workspace.id)
         .expect("enable local");
 
-    // The local project stays out of the vault picker...
     let vault = fixture
         .store
         .projects_vault()
@@ -329,7 +308,6 @@ fn a_local_project_id_can_never_become_a_vault_mapping_target() {
         .iter()
         .any(|project| project.id == surface.project_id));
 
-    // ...and cannot be claimed by a vault mapping.
     let error = fixture
         .store
         .map_workspace_to_project(
@@ -360,8 +338,6 @@ fn a_local_workspace_cannot_also_hold_a_vault_mapping() {
         .enable_local_knowledge(&local_workspace.id)
         .expect("enable local");
 
-    // Mapping a locally-configured workspace onto a fresh vault project would
-    // leave both rows in place, so it is refused outright.
     let error = fixture
         .store
         .map_workspace_to_project(
@@ -376,7 +352,6 @@ fn a_local_workspace_cannot_also_hold_a_vault_mapping() {
         "unexpected error: {error}"
     );
 
-    // Exactly one surface survives the refusal, and no vault folder was made.
     let surface = fixture
         .store
         .workspace_knowledge_surface(&local_workspace.id)
@@ -394,7 +369,6 @@ fn a_local_workspace_cannot_also_hold_a_vault_mapping() {
         .join("both-state-vault")
         .exists());
 
-    // Turning local knowledge off clears the way for the vault mapping.
     fixture
         .store
         .disable_local_knowledge(&local_workspace.id)
@@ -410,8 +384,6 @@ fn a_local_workspace_cannot_also_hold_a_vault_mapping() {
         .expect("vault mapping after disabling local knowledge");
     assert_eq!(mapping.project_id, "both-state-vault");
 }
-
-// -- local knowledge surface -------------------------------------------------
 
 struct LocalFixture {
     _temp: TempDir,
@@ -473,14 +445,12 @@ fn local_mode_resolves_the_knowledge_root_inside_the_workspace() {
         fixture.knowledge_root().to_string_lossy()
     );
 
-    // Enabling twice is idempotent and never creates a second project.
     let again = fixture
         .store
         .enable_local_knowledge(&fixture.workspace_id)
         .expect("enable local twice");
     assert_eq!(again, surface);
 
-    // Local projects stay out of the vault picker.
     let plan = fixture
         .store
         .preview_project_scaffold(&fixture.workspace_id)
@@ -550,8 +520,6 @@ fn local_scaffold_is_idempotent_and_self_ignoring() {
                 && operation.kind == ScaffoldOperationKind::CreateFile
         ));
 
-    // The knowledge directory ignores itself; the user's own .gitignore is
-    // never touched.
     assert_eq!(
         fs::read_to_string(fixture.knowledge_root().join(".gitignore")).expect("gitignore"),
         "*\n"
@@ -559,7 +527,6 @@ fn local_scaffold_is_idempotent_and_self_ignoring() {
     assert!(!fixture.workspace_root.join(".gitignore").exists());
     assert!(fixture.knowledge_root().join("Project.md").is_file());
 
-    // Re-previewing after a complete scaffold plans nothing.
     let tree = relative_tree(&fixture.knowledge_root());
     let repeat = fixture
         .store
@@ -617,7 +584,6 @@ fn local_mode_writes_checkpoints_into_the_workspace_knowledge_root() {
         tree.iter().any(|path| path.starts_with("Worklog/")),
         "the local surface must own the same writer paths: {tree:?}"
     );
-    // Nothing escaped the knowledge root.
     let workspace_tree = relative_tree(&fixture.workspace_root);
     for path in &workspace_tree {
         assert!(
@@ -645,13 +611,11 @@ fn local_knowledge_round_trips_through_disable_and_re_enable() {
         .expect("surface query")
         .is_none());
 
-    // Disabling twice is a no-op, not an error.
     fixture
         .store
         .disable_local_knowledge(&fixture.workspace_id)
         .expect("disable local twice");
 
-    // Nothing referenced the local project, so re-enabling reclaims its ID.
     let second = fixture
         .store
         .enable_local_knowledge(&fixture.workspace_id)
@@ -671,7 +635,6 @@ fn disabling_local_knowledge_is_refused_for_a_vault_mapping() {
         error.to_string().contains("projects vault"),
         "unexpected error: {error}"
     );
-    // The mapping survives the refusal untouched.
     assert!(fixture
         .store
         .workspace_project_mapping(FIXTURE_WORKSPACE_ID)
@@ -686,8 +649,6 @@ fn an_enabled_local_surface_blocks_repo_local_working_memory_before_scaffolding(
         .store
         .enable_local_knowledge(&fixture.workspace_id)
         .expect("enable local");
-    // No scaffold yet, so there is no Project.md authority marker; the guard
-    // must still refuse on the stored config alone.
     assert!(!fixture.knowledge_root().exists());
     let error = fixture
         .store
@@ -718,8 +679,6 @@ fn an_enabled_but_unscaffolded_local_surface_reports_a_sync_error() {
     let knowledge = context
         .project_knowledge
         .expect("project knowledge context");
-    // 4b owns the UX for this state; the model just has to surface it rather
-    // than fail the whole context load.
     let error = knowledge.sync.error.expect("unscaffolded sync error");
     assert!(
         error.contains("inaccessible"),
@@ -756,8 +715,6 @@ fn a_local_surface_has_no_obsidian_link() {
 
 #[test]
 fn local_project_ids_fold_accents_the_way_the_vault_setup_form_does() {
-    // Matches projectIdFromName in ProjectsVaultSetup.tsx, verified against the
-    // TypeScript implementation for each of these inputs.
     for (display_name, expected) in [
         ("Ködade", "kodade"),
         ("Café", "cafe"),

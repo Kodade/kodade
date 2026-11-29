@@ -48,9 +48,6 @@ fn resolve_mcp_binary_path(
     resource_dir: Option<&Path>,
     executable: Option<&Path>,
 ) -> Option<PathBuf> {
-    // `Contents/MacOS` is stable across the public and development bundles.
-    // Resource paths differ by profile, so recording either one in a client
-    // config makes that connection fail after switching package flavors.
     let sibling = executable
         .and_then(Path::parent)
         .map(|directory| directory.join(mcp_binary_name()));

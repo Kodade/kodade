@@ -1,22 +1,7 @@
-// Cross-platform process-tree lifecycle.
-//
-// portable-pty exposes a ConPTY child only after CreateProcess and cannot pass
-// PROC_THREAD_ATTRIBUTE_JOB_LIST at process creation. A per-session Job Object
-// therefore has a small post-spawn assignment race. Windows closes that gap with
-// a process-wide root Job Object established BEFORE any Kodade child spawn;
-// children inherit it automatically, and KILL_ON_JOB_CLOSE guarantees cleanup
-// when the app exits. Per-session jobs still provide targeted teardown. Closing
-// a session also snapshots its parent chain before stopping the shell, then
-// explicitly terminates those recorded descendants after the shell stops, which
-// covers children created before per-session assignment completed.
-
 use std::process::Child;
 #[cfg(windows)]
 use std::sync::atomic::{AtomicBool, Ordering};
 
-// Negated pid for kill(2) group signals. Rejects pids that would not name one
-// group: 0 and 1 negate to the caller's own group and "every process" (-1),
-// and pids above i32::MAX wrap into a positive single-process target.
 #[cfg(unix)]
 pub(crate) fn group_signal_target(pid: u32) -> Option<i32> {
     i32::try_from(pid)
@@ -35,7 +20,6 @@ pub struct ProcessTree {
     terminated: AtomicBool,
 }
 
-// Must run before spawning any PTY, shell probe, provider, or gh process.
 pub fn prepare_spawn() -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -48,10 +32,6 @@ pub fn prepare_spawn() -> Result<(), String> {
 }
 
 impl ProcessTree {
-    // Best-effort per-child assignment. The process already inherited the root
-    // job before this call; a fast exit or assignment failure therefore cannot
-    // escape app-exit cleanup, and targeted teardown falls back to retained
-    // identity-bound process handles.
     pub fn attach(pid: u32) -> Self {
         #[cfg(windows)]
         {
@@ -90,8 +70,6 @@ impl ProcessTree {
         Self::attach(child.id())
     }
 
-    // Exact identity retained by the Windows process handle. Callers may read
-    // it for proof/correlation, but cannot mutate or replace the handle.
     #[cfg(windows)]
     pub fn retained_identity(&self) -> Option<(u32, u64)> {
         self.root.as_ref().map(windows::ProcessIdentity::identity)
@@ -114,9 +92,6 @@ impl ProcessTree {
             let Some(group) = group_signal_target(self.pid) else {
                 return Err(format!("terminate process group {}: invalid id", self.pid));
             };
-            // SAFETY: kill takes scalar arguments and dereferences nothing; group
-            // is a validated negative pgid, so it cannot signal our own group or
-            // every process.
             let rc = unsafe { libc::kill(group, libc::SIGKILL) };
             if rc == 0 {
                 Ok(())
@@ -139,12 +114,10 @@ impl ProcessTree {
 #[cfg(windows)]
 impl Drop for ProcessTree {
     fn drop(&mut self) {
-        // Natural shell/probe exit must also clean up disowned descendants.
         let _ = self.terminate();
     }
 }
 
-// Terminate through the tree first, with Child::kill as a last-resort fallback.
 pub fn terminate_child(tree: &ProcessTree, child: &mut Child) {
     if tree.terminate().is_err() {
         let _ = child.kill();
@@ -156,8 +129,6 @@ pub fn process_is_running(pid: u32) -> bool {
     windows::process_is_running(pid)
 }
 
-// Debug-only integration seam: fail exactly the next per-session assignment on
-// this thread without interfering with the process-wide root Job Object.
 #[cfg(all(windows, debug_assertions))]
 #[doc(hidden)]
 pub fn force_next_session_job_assignment_failure_for_test() {
@@ -263,8 +234,6 @@ mod windows {
 
     pub(super) struct JobHandle(HANDLE);
 
-    // A Job Object handle is an owned kernel handle. Windows permits it to move
-    // between threads, and all operations here are thread-safe kernel calls.
     unsafe impl Send for JobHandle {}
     unsafe impl Sync for JobHandle {}
 
@@ -323,8 +292,6 @@ mod windows {
 
     struct OwnedHandle(HANDLE);
 
-    // Owned kernel handles may be used from any thread; CloseHandle and the
-    // process APIs used here are thread-safe.
     unsafe impl Send for OwnedHandle {}
     unsafe impl Sync for OwnedHandle {}
 
@@ -422,8 +389,6 @@ mod windows {
     ) -> Result<(), String> {
         const MAX_POST_STOP_PASSES: usize = 16;
 
-        // Resolve the parent chain and retain identity-bound process handles
-        // before stopping anything. A PID is never reopened after this point.
         let mut descendants = match root {
             Some(root) => descendant_handles(root)?,
             None => Vec::new(),
@@ -442,16 +407,11 @@ mod windows {
             .ok_or_else(|| format!("retained root identity unavailable for process {root_pid}"))
             .and_then(|root| root.wait_for_exit(Duration::from_millis(500)));
 
-        // The shell is stopped now. Kill deepest descendants first so nothing can
-        // remain alive merely because it was created before per-session attach.
         descendants.sort_by_key(|(_, depth)| std::cmp::Reverse(*depth));
         for (process, _) in descendants {
             let _ = process.terminate();
         }
 
-        // A descendant can be created after the first snapshot but before the
-        // root actually stops. Re-enumerate from the retained root identity
-        // until one full post-stop pass observes no validated descendants.
         for _ in 0..MAX_POST_STOP_PASSES {
             let Some(root) = root else {
                 break;
@@ -493,8 +453,6 @@ mod windows {
         let candidates: HashMap<u32, ProcessIdentity> = entries
             .iter()
             .filter(|entry| entry.pid != root.pid)
-            // PID ancestry is only a candidate selector. No selected handle is
-            // acted on until every edge passes creation-time validation below.
             .filter(|entry| raw_descendant_depth(entry.pid, root.pid, &by_pid).is_some())
             .filter_map(|entry| {
                 ProcessIdentity::open_candidate(entry.pid)

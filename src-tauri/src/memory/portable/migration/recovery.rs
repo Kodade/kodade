@@ -1138,9 +1138,6 @@ pub(super) fn validate_backup(
     Ok(())
 }
 
-/// Rebuild the exact pre-migration plan from the retained source snapshot and
-/// the journaled target preimages. Backup and adjacent app-data metadata are
-/// therefore never their own trust anchor for retrying generated writes.
 pub(super) fn validate_backup_source_binding(
     store: &MemoryStore,
     location: &ProjectLocation,
@@ -1342,9 +1339,6 @@ fn cutover_target_relative_is_valid(target: &CutoverTarget, relative: &str) -> R
     }
 }
 
-/// Bind recovery mutations to the identity encoded by their exact generated
-/// postimage. Lane-prefix checks alone are insufficient for an untrusted
-/// recovery envelope because they can redirect rollback within an allowed lane.
 fn migration_write_route_is_exact(write: &PlannedWrite) -> Result<bool> {
     let operation = &write.public;
     let Some(contents) = write.contents.as_deref() else {

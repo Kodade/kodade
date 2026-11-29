@@ -279,9 +279,6 @@ pub(super) fn collect_checkpoints_with_budget(
     for path in paths {
         let text = read_bounded_canonical_file(location, &path, budget)?;
         if super::migration::migration_source_modified_at(&text)?.is_some() {
-            // Imported legacy wrappers are project documents. Their verbatim
-            // body may document old checkpoint syntax, but never owns live
-            // canonical checkpoint entries.
             continue;
         }
         super::super::validate_no_likely_credential("canonical Worklog", &text).map_err(|_| {

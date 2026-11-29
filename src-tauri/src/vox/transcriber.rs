@@ -34,8 +34,6 @@ impl Transcriber for WhisperTranscriber {
             .map_err(|e| format!("create Whisper inference state: {e}"))?;
         let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
         params.set_language(Some(options.language));
-        // Vocabulary bias (KödWhisper Pro): the project's identifiers as leading
-        // context so whisper favors them over their spoken homophones.
         if let Some(prompt) = options.initial_prompt {
             params.set_initial_prompt(prompt);
         }

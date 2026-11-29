@@ -1,7 +1,3 @@
-// Cross-platform shell environment. This is the single source of truth for
-// shell selection, profile-aware command invocation, home-directory fallback,
-// display names, and safe executable lookup.
-
 use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -38,9 +34,6 @@ pub struct ShellEnvironment {
 }
 
 impl ShellEnvironment {
-    // Discover the user's platform shell. Linux falls back through passwd,
-    // bash and sh; macOS retains zsh. Windows prefers modern PowerShell,
-    // then Windows PowerShell, then ComSpec/cmd.exe.
     pub fn current() -> Self {
         #[cfg(windows)]
         {
@@ -75,8 +68,6 @@ impl ShellEnvironment {
         }
     }
 
-    // Explicit construction is useful to deterministic integration tests and
-    // to callers that already selected a shell through application settings.
     pub fn new(executable: PathBuf, kind: ShellKind, home: PathBuf) -> Self {
         Self {
             executable,
@@ -111,9 +102,6 @@ impl ShellEnvironment {
             .to_string()
     }
 
-    // Arguments for a long-lived interactive PTY. PowerShell profiles load by
-    // default; -NoLogo only removes the banner. cmd receives no flags so its
-    // normal prompt and AutoRun behavior remain the user's own.
     pub fn interactive_args(&self) -> Vec<OsString> {
         match self.kind {
             ShellKind::Posix => vec![OsString::from("-l")],
@@ -122,10 +110,6 @@ impl ShellEnvironment {
         }
     }
 
-    // Arguments for one bounded, non-interactive profile-aware command. PowerShell
-    // still loads the user's profile, while -NonInteractive prevents a profile or
-    // probe from stopping to request input. Callers may only build `command` from
-    // fixed text and names accepted by is_safe_bin.
     pub(crate) fn command_args(&self, command: &str) -> Vec<OsString> {
         match self.kind {
             ShellKind::Posix => vec!["-l".into(), "-c".into(), command.into()],
@@ -135,15 +119,10 @@ impl ShellEnvironment {
                 "-Command".into(),
                 command.into(),
             ],
-            // /D prevents registry AutoRun commands from mutating a bounded probe;
-            // /S gives /C one predictable command-string parsing mode.
             ShellKind::Cmd => vec!["/D".into(), "/S".into(), "/C".into(), command.into()],
         }
     }
 
-    // Resolve a validated bare executable through the selected shell profile,
-    // returning only an existing absolute file. This supports npm .cmd shims on
-    // Windows without accepting caller-supplied paths or shell syntax.
     pub fn resolve_executable(&self, bin: &str) -> Option<PathBuf> {
         if !is_safe_bin(bin) {
             return None;
@@ -166,9 +145,6 @@ impl ShellEnvironment {
         }
     }
 
-    // Resolve a headless provider and capture only the PATH from that exact
-    // login-shell invocation. The provider name is positional data; the probe
-    // text is fixed, bounded, and cannot be extended with caller shell text.
     pub fn resolve_executable_with_login_path(
         &self,
         bin: &str,
@@ -189,8 +165,6 @@ impl ShellEnvironment {
             } else {
                 POSIX_RESOLVE_AND_PATH_PROBE
             });
-            // Fish puts every post-command argument in $argv. POSIX shells
-            // assign the first to $0, so give them a fixed label before `bin`.
             if !fish {
                 args.push("kodade-resolve".into());
             }
@@ -199,13 +173,10 @@ impl ShellEnvironment {
             return parse_posix_resolve_and_path(&output);
         }
 
-        // Keep the established PowerShell/cmd lookup and child environment on
-        // Windows. The packaged-app PATH mismatch addressed here is POSIX-only.
         self.resolve_executable(bin).map(|path| (path, None))
     }
 }
 
-// NSS lookup uses the effective user's passwd entry, including directory services.
 #[cfg(target_os = "linux")]
 fn linux_passwd_shell() -> Option<PathBuf> {
     use std::os::unix::ffi::OsStrExt;
@@ -213,8 +184,6 @@ fn linux_passwd_shell() -> Option<PathBuf> {
     loop {
         let mut entry = std::mem::MaybeUninit::<libc::passwd>::uninit();
         let mut result = std::ptr::null_mut();
-        // SAFETY: entry and buffer are writable for the call; strings are copied
-        // before either allocation is dropped. getpwuid_r avoids static storage.
         let rc = unsafe {
             libc::getpwuid_r(
                 libc::geteuid(),
@@ -231,15 +200,10 @@ fn linux_passwd_shell() -> Option<PathBuf> {
         if rc != 0 || result.is_null() {
             return None;
         }
-        // SAFETY: getpwuid_r returned 0 with a non-null result, so it fully
-        // initialized entry.
         let entry = unsafe { entry.assume_init() };
         if entry.pw_shell.is_null() {
             return None;
         }
-        // SAFETY: pw_shell is non-null (checked above) and points to a
-        // NUL-terminated string inside buffer, which outlives this borrow; the
-        // bytes are copied into the returned PathBuf.
         let bytes = unsafe { std::ffi::CStr::from_ptr(entry.pw_shell) }.to_bytes();
         return Some(PathBuf::from(OsStr::from_bytes(bytes)));
     }
@@ -330,8 +294,6 @@ fn run_shell_args(shell: &ShellEnvironment, args: &[OsString], output_cap: u64) 
 fn parse_posix_resolve_and_path(output: &[u8]) -> Option<(PathBuf, Option<OsString>)> {
     use std::os::unix::ffi::OsStringExt;
 
-    // Profile output may precede the probe. Read only the final three NUL
-    // delimiters emitted by the fixed command: executable, PATH, terminator.
     let end = output.iter().rposition(|byte| *byte == 0)?;
     let path_start = output[..end].iter().rposition(|byte| *byte == 0)?;
     let executable_start = output[..path_start].iter().rposition(|byte| *byte == 0)?;
@@ -461,8 +423,6 @@ fn windows_extensions(pathext: Option<&OsStr>) -> Vec<String> {
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
-    // npm agent CLIs commonly install `.cmd` launchers. Keep both supported
-    // types available even under a hand-edited PATHEXT that omits one of them.
     for extension in WINDOWS_EXTENSIONS {
         if !parsed.iter().any(|candidate| candidate == extension) {
             parsed.push((*extension).to_string());

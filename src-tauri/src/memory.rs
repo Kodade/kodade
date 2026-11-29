@@ -152,8 +152,6 @@ impl DerefMut for LockedConnection {
 
 impl Drop for LockedConnection {
     fn drop(&mut self) {
-        // Windows will not rename an open SQLite database. Close SQLite and
-        // all of its statements before allowing exclusive recovery to begin.
         drop(self.connection.take());
         if let Some(lock) = &self.recovery_lock {
             let _ = FileExt::unlock(lock);
@@ -640,16 +638,6 @@ impl MemoryStore {
     }
 
     fn initialize(&self) -> Result<()> {
-        // Serialize first-open migration and the rollback->WAL journal
-        // transition across every concurrent opener (threads and processes).
-        // Holding the recovery lock exclusively means one opener runs the
-        // migration while the rest wait on the OS file lock instead of racing
-        // SQLite's page locks. Under a concurrent first open the migration write
-        // transaction and the journal-mode change run while the database is
-        // still in rollback-journal mode, where a lock upgrade can return
-        // SQLITE_BUSY immediately even with a busy_timeout set. Once WAL is
-        // established, per-operation connections take a shared lock and rely on
-        // busy_timeout for normal write concurrency.
         let lock = self.open_recovery_lock()?;
         lock.lock_exclusive()?;
         let result = self.initialize_recovery_locked();
@@ -664,9 +652,6 @@ impl MemoryStore {
 
     fn initialize_connection(connection: &mut Connection) -> Result<()> {
         migrate(connection)?;
-        // Journal mode is persistent database state. Set it while opening the
-        // store, not on every short-lived operation, so concurrent writers do
-        // not contend on a repeated mode transition.
         connection.pragma_update(None, "journal_mode", "WAL")?;
         connection.pragma_update(None, "synchronous", "NORMAL")?;
         quick_check(connection)?;
@@ -690,9 +675,6 @@ impl MemoryStore {
     }
 
     fn recover_corrupt_database_locked(&self, recovery: &mut RecoveryState) -> Result<()> {
-        // Another process may have replaced this database while this caller
-        // waited for the file lock. Running the full initializer here both
-        // recognizes that replacement and guarantees it is migrated and valid.
         match self.initialize_recovery_locked() {
             Ok(()) => return Ok(()),
             Err(error) if is_corruption(&error) => {}
@@ -880,8 +862,6 @@ impl MemoryStore {
             let connection = self.connection()?;
             let workspace = workspace_with_connection(&connection, workspace_id)?;
             let canonical_filter = if portable_active {
-                // COALESCE keeps mapped workspaces on the identical mapping
-                // lookup and only falls through for local knowledge surfaces.
                 " AND canonical_project_id = COALESCE(
                     (SELECT project_id FROM workspace_project_mappings WHERE workspace_id = ?1),
                     (SELECT project_id FROM workspace_knowledge_config
@@ -2095,9 +2075,6 @@ impl MemoryStore {
     pub fn purge_workspace(&self, workspace_id: &str) -> Result<()> {
         self.run_with_recovery(|| {
             let connection = self.connection()?;
-            // This is deliberately the one mutation without an audit entry:
-            // deleting a workspace cascades to mcp_audit, so an inserted purge
-            // record would disappear in the same transaction and mislead users.
             let deleted =
                 connection.execute("DELETE FROM workspaces WHERE id = ?1", [workspace_id])?;
             if deleted != 1 {
@@ -2134,9 +2111,6 @@ impl MemoryStore {
         }
     }
 
-    /// Lists only tombstones still inside this workspace's configured restore window.
-    /// Retention removes expired rows in batches; the cutoff also prevents a stale,
-    /// not-yet-purged row from being presented as restorable.
     pub fn deleted_memories(&self, workspace_id: &str, limit: u32) -> Result<Vec<MemoryRecord>> {
         Ok(self
             .deleted_memory_page(DeletedMemoryQuery {
@@ -2471,8 +2445,6 @@ impl MemoryStore {
     }
 
     fn connection(&self) -> Result<LockedConnection> {
-        // Corruption must unwind every shared connection before recovery takes
-        // the exclusive lock; recovering here would attempt a lock upgrade.
         self.checked_connection()
     }
 
@@ -3307,9 +3279,6 @@ fn migrate(connection: &mut Connection) -> Result<()> {
             ELSE 'summary'
          END;",
     )?;
-    // Knowledge surfaces. Purely additive: existing logical projects keep the
-    // vault kind, and no config row is written for existing mappings, so a
-    // mapped workspace resolves exactly as it did before this migration.
     apply_migration(
         &transaction,
         13,

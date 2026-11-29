@@ -1,7 +1,3 @@
-// macOS MLX engine. MLX Python bindings remain outside the Rust process: this
-// engine owns a loopback-only `mlx_lm server` child and proxies it through the
-// existing daemon transport so callers never discover the sidecar port.
-
 use std::fmt::Write as _;
 use std::io::Write;
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
@@ -34,12 +30,6 @@ const PYTHON_PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 const PROCESS_STOP_GRACE: Duration = Duration::from_secs(2);
 const ERROR_BODY_CAP: u64 = 16 * 1024;
 
-// mlx_lm.server currently exposes no API-key option or Authorization check.
-// This exec-style supervisor imports the upstream server in the spawned Python
-// process, installs a constant-time bearer check on every method, adopts the
-// listener modeld reserved before spawn, and treats stdin EOF as parent death.
-// The upstream model loader/server runs on a worker thread so the main thread
-// can remain blocked on the liveness pipe without a shell or polling process.
 const SIDECAR_SUPERVISOR: &str = r#"
 import hmac
 import os
@@ -159,18 +149,11 @@ impl MlxEngine {
     fn ensure_live_sidecar(&self) -> Result<SidecarEndpoint, EngineError> {
         let mut loaded = self.loaded.lock().unwrap();
         let Some(sidecar) = loaded.as_mut() else {
-            // This state can only be reached through the registry after an
-            // in-flight proxy observed a sidecar failure. Make it internal so
-            // EngineRegistry clears its stale active handle on this request.
             return Err(EngineError::internal(
                 "MLX sidecar is unavailable; model unloaded",
             ));
         };
         match sidecar.process.child.try_wait() {
-            // mlx_lm advertises the canonical model directory as its model
-            // identifier. The daemon's public id is intentionally friendlier
-            // (the directory basename), so keep the translation inside this
-            // proxy instead of forwarding a client-facing id to the sidecar.
             Ok(None) => {
                 if let Err(error) = sidecar.listener.verify(sidecar.port) {
                     let failed = loaded.take().unwrap();
@@ -267,10 +250,6 @@ impl InferenceEngine for MlxEngine {
         let generation = self.next_generation.fetch_add(1, Ordering::Relaxed);
         let mut pending = spawn_sidecar(&python, &path, &reservation, &capability)?;
         reservation.prevent_future_inheritance()?;
-        // The child inherited the exact bound descriptor. Keep modeld's copy
-        // for this generation too: modeld never accepts from it, but retaining
-        // the descriptor prevents a port takeover even if the child exits in
-        // the narrow interval between identity verification and connection.
         let listener =
             wait_for_owned_listener(port, pending.process_mut(), SIDECAR_LISTENER_TIMEOUT)?;
         let endpoint = SidecarEndpoint {
@@ -349,9 +328,6 @@ impl InferenceEngine for MlxEngine {
                 }
             });
         if let Err(error) = worker {
-            // Thread creation failed after generation state was captured. Kill
-            // that exact sidecar before the registry observes the terminal
-            // internal error and clears its own matching generation.
             mark_sidecar_unavailable(&self.loaded, generation);
             return Err(EngineError::internal(format!(
                 "start MLX stream proxy: {error}"
@@ -444,9 +420,6 @@ fn model_handle(path: &Path, params: LoadParams) -> Result<ModelHandle, EngineEr
         name: model_name(path),
         path: path.to_path_buf(),
         metadata: ModelMetadata {
-            // mlx_lm.server does not expose a context-size control. Preserve
-            // the user's request only as advisory metadata instead of claiming
-            // the sidecar enforces it.
             context_length: params.context_length,
             context_length_is_advisory: true,
             quant: None,
@@ -514,8 +487,6 @@ fn random_capability() -> Result<String, EngineError> {
 }
 
 fn sidecar_args(model: &Path, reservation: &ReservedLoopbackPort) -> Vec<String> {
-    // Keep the fixed host literal in one constructor so neither a model path
-    // nor a future caller can widen the sidecar's network exposure.
     vec![
         "-c".into(),
         SIDECAR_SUPERVISOR.into(),
@@ -756,8 +727,6 @@ async fn proxy_chat_stream(
         .build()
         .map_err(|error| EngineError::internal(format!("create MLX proxy client: {error}")))?;
     let body = json!({
-        // The outer daemon has already matched request.model against the
-        // resident handle. mlx_lm expects its own canonical path id here.
         "model": endpoint.model,
         "messages": request.messages,
         "temperature": request.sampling.temperature,
@@ -765,9 +734,6 @@ async fn proxy_chat_stream(
         "max_tokens": request.sampling.max_tokens,
         "seed": request.sampling.seed,
         "stream": true,
-        // mlx_lm emits exact completion usage in its terminal SSE event when
-        // asked. That lets the outer daemon report measured tok/s without
-        // guessing from UTF-8 chunks.
         "stream_options": { "include_usage": true },
     });
     let send = client
@@ -849,9 +815,6 @@ async fn proxy_chat_stream(
                 }
                 event_data.push_str(data.trim_start());
             }
-            // SSE comments and fields other than `data` are keepalives or
-            // metadata. Returning to select here keeps cancellation active
-            // even when the upstream only emits progress comments.
         }
         if saw_done {
             break;
@@ -1093,9 +1056,6 @@ fn process_owns_loopback_listener(pid: libc::pid_t, port: u16) -> Result<bool, E
         if fd.proc_fdtype != libc::PROX_FDTYPE_SOCKET as u32 {
             continue;
         }
-        // socket_fdinfo is private Darwin ABI. The SDK-stable structure is 792
-        // bytes on supported 64-bit macOS; use an aligned opaque buffer and
-        // read only the documented TCP fields from sys/proc_info.h.
         let mut info = [0_u64; SOCKET_FDINFO_SIZE / 8];
         let read = unsafe {
             libc::proc_pidfdinfo(
@@ -1142,9 +1102,6 @@ impl ManagedProcessGroup {
         if self.stopped {
             return;
         }
-        // Closing the liveness pipe is the crash-containment path. Explicit
-        // teardown additionally signals the retained group id even if its
-        // leader already exited, so helpers cannot survive as orphans.
         self.stdin.take();
         let _ = unsafe { libc::kill(-self.pgid, libc::SIGTERM) };
         let started = Instant::now();
@@ -1385,8 +1342,6 @@ mod tests {
 
     #[test]
     #[ignore]
-    // This helper intentionally exits before its descendant so the parent test
-    // can prove retained-PGID teardown after the leader has already gone.
     #[allow(clippy::zombie_processes)]
     fn fake_sidecar_process() {
         let Ok(mode) = std::env::var("KODADE_MLX_FAKE_MODE") else {

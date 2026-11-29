@@ -1,7 +1,3 @@
-// Shared KödLocal license token persistence. Rust does not inspect tiers or
-// features; it only mirrors the already-verified token string into app data so
-// the TypeScript CLI can run the same offline verifier outside the webview.
-
 use std::path::Path;
 
 pub const LICENSE_TOKEN_FILE: &str = "kodade-license.token";

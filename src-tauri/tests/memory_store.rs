@@ -2214,11 +2214,7 @@ fn independent_stores_serialize_simultaneous_operation_recovery() {
                 assert_eq!(page.total, 0);
                 successful_retries += 1;
             }
-            Err(MemoryError::WorkspaceNotRegistered(_)) => {
-                // A peer can finish recovery before this store begins its
-                // search. The replacement is healthy but intentionally has no
-                // workspace registration, matching cross-process recovery.
-            }
+            Err(MemoryError::WorkspaceNotRegistered(_)) => {}
             Err(error) => panic!("independent store recovery failed: {error}"),
         }
     }
@@ -2397,7 +2393,6 @@ fn corruption_recovery_child_process_helper() {
                 .expect("commit a real WAL frame");
             assert!(PathBuf::from(format!("{}-wal", database.display())).exists());
             assert!(PathBuf::from(format!("{}-shm", database.display())).exists());
-            // Deliberately skip SQLite destructors to model a crashed writer.
             std::process::exit(0);
         }
         "recover" => {
@@ -2424,11 +2419,7 @@ fn corruption_recovery_child_process_helper() {
             });
             match search {
                 Ok(page) => assert_eq!(page.total, 0),
-                Err(MemoryError::WorkspaceNotRegistered(_)) => {
-                    // A peer may finish recovery after this process opens the
-                    // original store but before its search starts. The fresh
-                    // database intentionally has no workspace registration.
-                }
+                Err(MemoryError::WorkspaceNotRegistered(_)) => {}
                 Err(error) => panic!("child operation recovers and retries once: {error}"),
             }
             let backup = store.recovery_backup().is_some();
@@ -3294,8 +3285,6 @@ fn retention_mutations_audit_caller_provenance_while_purge_removes_that_history(
         .all(|entry| entry.session_id.as_deref() == provenance.session_id.as_deref()));
     assert!(audit.iter().all(|entry| entry.occurred_at > 0));
 
-    // Purge is intentionally exceptional: the workspace foreign-key cascade
-    // deletes its audit history, so recording a purge audit would be dishonest.
     store
         .purge_workspace(&workspace.id)
         .expect("purge removes KödMem data and its audit history");
@@ -5190,7 +5179,6 @@ fn legacy_migration_rollback_restores_preimages_and_refuses_later_edits() {
     assert!(state_target.to_string().contains("artifacts"));
     assert!(migrated.contains("Legacy rollback source"));
 
-    // Restore the recorded postimage to exercise the safe rollback path.
     std::fs::write(&state_path, migrated_state).unwrap();
     let rolled_back = fixture
         .store

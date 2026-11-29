@@ -1,5 +1,3 @@
-// Headless activity model for the adaptive workspace. It accepts only
-// low-sensitivity metadata: never terminal text, file contents, or keystrokes.
 
 export const RECENT_ACTIVITY_MS = 5 * 60 * 1_000;
 export const STABILITY_WINDOW_MS = 5 * 1_000;
@@ -132,15 +130,11 @@ type SessionActivity = {
   attention: Attention;
   attentionProvenance: AttentionProvenance | null;
   attentionReason: string | null;
-  // Last accepted explicit attention report. This is independent from terminal
-  // activity so delayed provider/MCP reports cannot overwrite newer attention.
   attentionAt: number;
   pinned: boolean;
   selected: boolean;
   createdAt: number;
   lastActivityAt: number;
-  // This is transient projection bookkeeping, never persistence. It prevents
-  // a one-poll status blip from immediately shrinking a card.
   densityHold: Density;
   densityHoldUntil: number;
 };
@@ -180,8 +174,6 @@ function baseDensity(session: SessionActivity, now: number): Density {
 function densityFor(session: SessionActivity, now: number): Density {
   let density = baseDensity(session, now);
 
-  // A recently active session gets a short settling grace after its recency
-  // boundary, without a timer or any state mutation during projection.
   if (
     density === "compact" &&
     now < session.lastActivityAt + RECENT_ACTIVITY_MS + STABILITY_WINDOW_MS
@@ -340,8 +332,6 @@ export function createActivityModule(
           if (!session) return;
           applyDensityTransition(session, at, () => {
             noteActivity(session, at);
-            // Only terminal output from a non-selected session becomes unread.
-            // It is intentionally never enough to infer needs-user.
             if (!session.selected && session.attention === "none") {
               session.attention = "unread";
               session.attentionProvenance = null;
