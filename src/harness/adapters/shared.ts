@@ -13,22 +13,10 @@ import type {
   VerifyResult,
 } from "../contract";
 import { lineDiff, mergeMcpServer, removeMcpServer, type McpFormat } from "../merge";
-import { nativeDirname } from "../../platform/native-path";
 import { harnessReadHalf } from "./read";
 
 function sha256Hex(text: string): string {
   return bytesToHex(sha256(utf8ToBytes(text)));
-}
-
-const DISABLED_SUFFIX = ".disabled";
-
-function togglePath(before: string, action: "enable" | "disable"): string {
-  if (action === "disable") {
-    return before.endsWith(DISABLED_SUFFIX) ? before : `${before}${DISABLED_SUFFIX}`;
-  }
-  return before.endsWith(DISABLED_SUFFIX)
-    ? before.slice(0, -DISABLED_SUFFIX.length)
-    : before;
 }
 
 function fingerprint(text: string): string {
@@ -74,9 +62,6 @@ export function createHarnessAdapter(
 
     async plan(change: HarnessChangeRequest): Promise<ConfigChange> {
       switch (change.action) {
-        case "enable":
-        case "disable":
-          return planToggle(change);
         case "edit":
           return planEdit(config, change);
         case "remove-file":
@@ -120,12 +105,6 @@ export function createHarnessAdapter(
           hash: "",
           change,
         };
-      }
-      if (change.format === "dir-rename") {
-        const priorText = await readText(config, change.before, change.projectRoot);
-        const hash = priorText === null ? "" : fingerprint(priorText);
-        await config.rename(change.before, change.after, change.projectRoot);
-        return { path: change.after, backupPath: "", appliedAt: now(), hash, change };
       }
       if (change.fileOperation === "remove") {
         const backupPath = await config.backup(change.path, change.projectRoot);
@@ -173,52 +152,25 @@ export function createHarnessAdapter(
           ? { ok: true }
           : { ok: false, reason: "the installed skill files do not match the planned pack" };
       }
-      if (receipt.change.format !== "dir-rename") {
-        if (receipt.change.fileOperation === "remove") {
-          try {
-            const current = await config.readOptionalText(
-              receipt.path,
-              receipt.change.projectRoot,
-            );
-            return current === null
-              ? { ok: true }
-              : { ok: false, reason: "the managed file is still present" };
-          } catch {
-            return { ok: false, reason: "the removed file state could not be verified" };
-          }
+      if (receipt.change.fileOperation === "remove") {
+        try {
+          const current = await config.readOptionalText(
+            receipt.path,
+            receipt.change.projectRoot,
+          );
+          return current === null
+            ? { ok: true }
+            : { ok: false, reason: "the managed file is still present" };
+        } catch {
+          return { ok: false, reason: "the removed file state could not be verified" };
         }
-        const text = await readText(config, receipt.path, receipt.change.projectRoot);
-        if (text === null) {
-          return { ok: false, reason: "the written config could not be re-read" };
-        }
-        if (fingerprint(text) !== receipt.hash) {
-          return { ok: false, reason: "the config on disk does not match what was written" };
-        }
-        return { ok: true };
       }
-      const { change, hash } = receipt;
-      const dir = nativeDirname(change.after);
-      if (!dir) return { ok: false, reason: "could not resolve the artifact's directory" };
-      const scan = await config.scan(dir, change.projectRoot);
-      if (scan.status !== "listing") {
-        return { ok: false, reason: `could not rescan ${dir} (${scan.status})` };
+      const text = await readText(config, receipt.path, receipt.change.projectRoot);
+      if (text === null) {
+        return { ok: false, reason: "the written config could not be re-read" };
       }
-      const renamed = scan.entries.some((entry) => entry.path === change.after);
-      const originalGone = !scan.entries.some((entry) => entry.path === change.before);
-      if (!renamed) {
-        return { ok: false, reason: "the renamed entry was not found after apply" };
-      }
-      if (!originalGone) {
-        return { ok: false, reason: "the original entry still exists after apply" };
-      }
-      if (hash) {
-        const afterText = await readText(config, change.after, change.projectRoot);
-        if (afterText === null) {
-          return { ok: false, reason: "the renamed file could not be re-read" };
-        }
-        if (fingerprint(afterText) !== hash) {
-          return { ok: false, reason: "the file's contents changed during the rename" };
-        }
+      if (fingerprint(text) !== receipt.hash) {
+        return { ok: false, reason: "the config on disk does not match what was written" };
       }
       return { ok: true };
     },
@@ -238,28 +190,23 @@ export function createHarnessAdapter(
         );
         return;
       }
-      if (receipt.change.format !== "dir-rename") {
-        if (receipt.change.fileOperation === "remove") {
-          await config.restore(
-            receipt.path,
-            receipt.backupPath,
-            receipt.change.projectRoot,
-          );
-          return;
-        }
-        if (!receipt.backupPath) {
-          await config.removeFile(
-            receipt.path,
-            sha256Hex(receipt.change.after),
-            receipt.change.projectRoot,
-          );
-          return;
-        }
-        await config.restore(receipt.path, receipt.backupPath, receipt.change.projectRoot);
+      if (receipt.change.fileOperation === "remove") {
+        await config.restore(
+          receipt.path,
+          receipt.backupPath,
+          receipt.change.projectRoot,
+        );
         return;
       }
-      const { change } = receipt;
-      await config.rename(change.after, change.before, change.projectRoot);
+      if (!receipt.backupPath) {
+        await config.removeFile(
+          receipt.path,
+          sha256Hex(receipt.change.after),
+          receipt.change.projectRoot,
+        );
+        return;
+      }
+      await config.restore(receipt.path, receipt.backupPath, receipt.change.projectRoot);
     },
   };
 }
@@ -275,35 +222,6 @@ function sameFileHashes(
   return a.length === b.length && a.every(
     (file, index) => file.path === b[index].path && file.sha256 === b[index].sha256,
   );
-}
-
-function planToggle(change: HarnessChangeRequest): ConfigChange {
-  const artifact = change.artifact;
-  if (!artifact) {
-    throw new Error("harness.plan needs the target artifact");
-  }
-  if (change.action !== "enable" && change.action !== "disable") {
-    throw new Error(`planToggle called for "${change.action}"`);
-  }
-  if (artifact.kind !== "skill" && artifact.kind !== "subagent") {
-    throw new Error(`only skills and subagents can be toggled, not ${artifact.kind}`);
-  }
-  const before = artifact.path;
-  const after = togglePath(before, change.action);
-  if (before === after) {
-    throw new Error(`skill is already ${change.action}d`);
-  }
-  const verb = change.action;
-  const via = artifact.source.via === "symlink" ? " (symlink — the link entry is renamed)" : "";
-  return {
-    path: before,
-    format: "dir-rename",
-    before,
-    after,
-    diff: [{ before, after, context: `${verb} ${artifact.name}${via}` }],
-    backupPath: "",
-    projectRoot: change.projectRoot,
-  };
 }
 
 function planSkillDir(change: HarnessChangeRequest): ConfigChange {

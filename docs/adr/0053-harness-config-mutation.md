@@ -14,8 +14,8 @@ format-preserving MCP merge is `harness/merge.ts`.
 
 Reads:
 - `harness/adapters/read.ts` stays dependency-light because the desktop's full
-  adapters and KödLocal's bundled Node CLI both use it, and the headless bundle
-  must not pull in mutation parsers.
+  adapters and KödLocal's bundled Node CLI both use it. Its only parser
+  dependency is `smol-toml`, which reads Codex's `[mcp_servers.*]` tables.
 - `scan` returns an envelope of artifacts plus an optional error, so an
   unreadable location's `HarnessScanError` reaches the inventory without a side
   channel or a phantom "unreadable" artifact.
@@ -43,12 +43,6 @@ Mutations:
   `verify` rescans or rereads, and `restore` inverts. `ConfigChange` carries
   `projectRoot` end to end because the guarded config IPC authorizes writes per
   root.
-- A `dir-rename` toggles a `.disabled` suffix, reversibly, because no CLI ships
-  a disable switch. The rename acts on the link for a symlinked skill and never
-  writes through into a dotfiles target. The inverse rename is the restore, so
-  there is no byte backup. Single-file skills are fingerprinted before the
-  rename and checked after; a directory has no fingerprint, and its presence at
-  the new path with the source gone is the evidence.
 - Byte writes (markdown edit, structured merge) go through the guarded
   `config_write`, which backs up the prior file and enforces the sha-256
   optimistic-concurrency hash. `plan` reads the current bytes for the diff and
@@ -90,4 +84,5 @@ before top-level table headers, which `smol-toml` always uses for nested objects
 
 - Changing a third-party config never reformats it.
 - Windows quirks live in data (`windows` overrides), not in adapter code.
-- The `dir-rename` kind has no live producer; its removal is tracked in issue #145.
+- There is no enable or disable mutation and no `dir-rename` change kind. The
+  only mutations are byte writes, file removal, and skill directory installs.

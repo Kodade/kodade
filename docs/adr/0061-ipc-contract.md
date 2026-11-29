@@ -41,8 +41,6 @@ signatures.
 - Config access is guarded. `projectRoot` rides on every call so `configguard`
   adds it to the per-call allowlist next to the home-based roots. Writes
   reject with a clear error string and cannot escape the guard.
-  - `config_rename` only adds or strips `.disabled` and acts on the link entry,
-    never through a symlink.
   - `config_write` is atomic with optimistic concurrency: a mismatched
     `expectedHash` rejects and prior bytes are backed up first.
   - Rollback removal deletes only a file whose current hash matches the bytes

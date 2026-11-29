@@ -675,12 +675,10 @@ export class MockConfig implements ConfigIpc {
   readQueries: { path: string; projectRoot: string }[] = [];
   envQueries = 0;
 
-  renameCalls: { path: string; newPath: string; projectRoot: string }[] = [];
   writeCalls: { path: string; contents: string; expectedHash: string; projectRoot: string }[] = [];
   removeFileCalls: { path: string; expectedHash: string; projectRoot: string }[] = [];
   backupCalls: { path: string; projectRoot: string }[] = [];
   restoreCalls: { path: string; backupPath: string; projectRoot: string }[] = [];
-  failRenameWith: string | null = null;
   failConfigWriteWith: string | null = null;
   failBackupWith: string | null = null;
   failRestoreWith: string | null = null;
@@ -705,8 +703,6 @@ export class MockConfig implements ConfigIpc {
     expectedFiles: ConfigFileHash[] | null;
     projectRoot: string;
   }[] = [];
-  deferConfigRename = false;
-  private configRenameResolvers: (() => void)[] = [];
 
   envResult: ConfigEnv = {
     home: "/Users/keith",
@@ -748,18 +744,6 @@ export class MockConfig implements ConfigIpc {
   env(): Promise<ConfigEnv> {
     this.envQueries++;
     return Promise.resolve(this.envResult);
-  }
-
-  async rename(path: string, newPath: string, projectRoot: string): Promise<void> {
-    this.renameCalls.push({ path, newPath, projectRoot });
-    if (this.failRenameWith !== null) throw new Error(this.failRenameWith);
-    this.applyRename(path, newPath);
-    if (this.deferConfigRename) {
-      await new Promise<void>((resolve) => this.configRenameResolvers.push(resolve));
-    }
-  }
-  resolveRename() {
-    this.configRenameResolvers.shift()?.();
   }
 
   write(path: string, contents: string, expectedHash: string, projectRoot: string): Promise<string> {
@@ -863,28 +847,6 @@ export class MockConfig implements ConfigIpc {
       this.dirSnapshots.set(path, { status: "snapshot", path, files: backup.files });
     }
     return Promise.resolve();
-  }
-
-  private applyRename(from: string, to: string) {
-    if (this.reads.has(from)) {
-      this.reads.set(to, this.reads.get(from)!);
-      this.reads.delete(from);
-    }
-    if (this.readFailPaths.has(from)) {
-      this.readFailPaths.delete(from);
-      this.readFailPaths.add(to);
-    }
-    const dir = nativeDirname(from);
-    if (!dir) return;
-    const scan = this.scans.get(dir);
-    if (scan && scan.status === "listing") {
-      for (const entry of scan.entries) {
-        if (entry.path === from) {
-          entry.path = to;
-          entry.name = nativeBasename(to);
-        }
-      }
-    }
   }
 }
 

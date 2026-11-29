@@ -1903,22 +1903,6 @@ mod config_env_tests {
 }
 
 #[tauri::command]
-pub fn config_rename(path: String, new_path: String, project_root: String) -> Result<(), String> {
-    let disable = new_path == format!("{path}.disabled");
-    let enable = path == format!("{new_path}.disabled");
-    if !disable && !enable {
-        return Err(format!(
-            "rename must only add or strip the .disabled suffix: {path} -> {new_path}"
-        ));
-    }
-    let shell = ShellEnvironment::current();
-    let guard = ConfigGuard::new(shell.home(), std::path::Path::new(&project_root));
-    let from = guard.authorize(&path, Access::RenameEntry)?;
-    let to = guard.authorize(&new_path, Access::RenameEntry)?;
-    fs::rename(&from, &to)
-}
-
-#[tauri::command]
 pub fn config_write(
     path: String,
     contents: String,
@@ -2160,102 +2144,6 @@ pub fn ssh_exec(host: String, argv: Vec<String>, timeout_ms: u64) -> Result<SshE
     require_development_feature("KödSSH")?;
     let shell = ShellEnvironment::current();
     ssh::exec(&shell, &host, &argv, timeout_ms)
-}
-
-#[cfg(test)]
-mod config_rename_tests {
-    use super::*;
-    use std::path::PathBuf;
-
-    fn temp_project(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("kodade-cmd-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join(".claude").join("skills")).unwrap();
-        std::fs::canonicalize(&dir).unwrap()
-    }
-
-    #[test]
-    fn config_rename_rejects_an_arbitrary_rename() {
-        let project = temp_project("rename-arbitrary");
-        let skill = project.join(".claude").join("skills").join("code-review");
-        std::fs::create_dir_all(&skill).unwrap();
-        let bogus = project.join(".claude").join("skills").join("evil");
-        let err = config_rename(
-            skill.to_string_lossy().to_string(),
-            bogus.to_string_lossy().to_string(),
-            project.to_string_lossy().to_string(),
-        )
-        .expect_err("an arbitrary rename must be rejected");
-        assert!(
-            err.contains("add or strip the .disabled suffix"),
-            "got: {err}"
-        );
-        let _ = std::fs::remove_dir_all(&project);
-    }
-
-    #[test]
-    fn config_rename_disables_then_reenables_a_skill_dir() {
-        let project = temp_project("rename-toggle");
-        let skills = project.join(".claude").join("skills");
-        let skill = skills.join("code-review");
-        std::fs::create_dir_all(skill.join("bits")).unwrap();
-        let disabled = skills.join("code-review.disabled");
-
-        config_rename(
-            skill.to_string_lossy().to_string(),
-            disabled.to_string_lossy().to_string(),
-            project.to_string_lossy().to_string(),
-        )
-        .unwrap();
-        assert!(!skill.exists() && disabled.is_dir());
-
-        config_rename(
-            disabled.to_string_lossy().to_string(),
-            skill.to_string_lossy().to_string(),
-            project.to_string_lossy().to_string(),
-        )
-        .unwrap();
-        assert!(skill.is_dir() && !disabled.exists());
-        let _ = std::fs::remove_dir_all(&project);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn config_rename_renames_the_symlink_not_its_target() {
-        use std::os::unix::fs::symlink;
-        let project = temp_project("rename-symlink");
-        let dotfiles = project
-            .parent()
-            .unwrap()
-            .join(format!("kodade-dotfiles-{}", std::process::id()));
-        let target = dotfiles.join("x-post");
-        std::fs::create_dir_all(&target).unwrap();
-        std::fs::write(target.join("SKILL.md"), "skill body").unwrap();
-        let skills = project.join(".claude").join("skills");
-        let link = skills.join("x-post");
-        symlink(&target, &link).unwrap();
-
-        let disabled = skills.join("x-post.disabled");
-        config_rename(
-            link.to_string_lossy().to_string(),
-            disabled.to_string_lossy().to_string(),
-            project.to_string_lossy().to_string(),
-        )
-        .unwrap();
-
-        assert!(!link.exists());
-        assert!(std::fs::symlink_metadata(&disabled)
-            .unwrap()
-            .file_type()
-            .is_symlink());
-        assert!(target.is_dir(), "dotfiles target dir must be untouched");
-        assert_eq!(
-            std::fs::read_to_string(target.join("SKILL.md")).unwrap(),
-            "skill body"
-        );
-        let _ = std::fs::remove_dir_all(&project);
-        let _ = std::fs::remove_dir_all(&dotfiles);
-    }
 }
 
 #[cfg(test)]

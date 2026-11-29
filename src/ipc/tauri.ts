@@ -232,8 +232,6 @@ export const tauriConfig: ConfigIpc = {
   baselineText: (path: string, expectedHash: string, projectRoot: string) =>
     invoke<string>(CMD.configBaselineText, { path, expectedHash, projectRoot }),
   env: () => invoke<ConfigEnv>(CMD.configEnv),
-  rename: (path: string, newPath: string, projectRoot: string) =>
-    invoke<void>(CMD.configRename, { path, newPath, projectRoot }),
   write: (path: string, contents: string, expectedHash: string, projectRoot: string) =>
     invoke<string>(CMD.configWrite, { path, contents, expectedHash, projectRoot }),
   removeFile: (path: string, expectedHash: string, projectRoot: string) =>

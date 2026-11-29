@@ -50,12 +50,9 @@ export type PendingChangeOwner = {
 };
 
 export type PendingChange = {
-  cli: string;
   title: string;
-  change: ConfigChange;
-  artifact?: HarnessArtifact;
   owner: PendingChangeOwner;
-  items?: PendingChangeItem[];
+  items: PendingChangeItem[];
   validate?: () => Promise<VerifyResult>;
 };
 
@@ -99,20 +96,12 @@ async function stageBatch(
         change: await adapter.plan(plan.request),
       });
     }
-    const first = items[0];
-    if (!first) {
+    if (items.length === 0) {
       setState({ pendingChange: null, preparing: false });
       return;
     }
     setState({
-      pendingChange: {
-        cli: first.cli,
-        title,
-        change: first.change,
-        owner,
-        items,
-        validate,
-      },
+      pendingChange: { title, owner, items, validate },
       preparing: false,
     });
   } catch (error) {
@@ -140,7 +129,6 @@ export type HarnessState = {
   projectSkillLoading: boolean;
   projectSkillError: string | null;
 
-  prepareToggle(artifactId: string, projectRoot: string, owner?: PendingChangeOwner): Promise<void>;
   prepareEdit(
     artifactId: string,
     newText: string,
@@ -257,33 +245,6 @@ export function createHarnessStore(deps: HarnessDeps) {
       return deps.config.read(path, projectRoot);
     },
 
-    async prepareToggle(artifactId, projectRoot, owner = defaultOwner(projectRoot)) {
-      const artifact = get().inventory?.artifacts.find((a) => a.id === artifactId);
-      if (!artifact) {
-        set({ mutationError: "that artifact is no longer in the harness" });
-        return;
-      }
-      const adapter = adapterFor(artifact.cli);
-      if (!adapter) {
-        set({ mutationError: `no adapter for ${artifact.cli}` });
-        return;
-      }
-      const action = artifact.enabled ? "disable" : "enable";
-      set({ preparing: true, mutationError: null });
-      try {
-        const change = await adapter.plan({ artifactId, action, projectRoot, artifact });
-        set({
-          pendingChange: { cli: artifact.cli, title: `${action} ${artifact.name}`, change, artifact, owner },
-          preparing: false,
-        });
-      } catch (error) {
-        set({
-          preparing: false,
-          mutationError: error instanceof Error ? error.message : String(error),
-        });
-      }
-    },
-
     async prepareEdit(artifactId, newText, projectRoot, owner = defaultOwner(projectRoot)) {
       const artifact = get().inventory?.artifacts.find((a) => a.id === artifactId);
       if (!artifact) {
@@ -309,7 +270,11 @@ export function createHarnessStore(deps: HarnessDeps) {
           payload: { path: artifact.path, newText },
         });
         set({
-          pendingChange: { cli: artifact.cli, title: `edit ${artifact.name}`, change, artifact, owner },
+          pendingChange: {
+            title: `edit ${artifact.name}`,
+            owner,
+            items: [{ cli: artifact.cli, title: `edit ${artifact.name}`, change, artifact }],
+          },
           preparing: false,
         });
       } catch (error) {
@@ -363,7 +328,11 @@ export function createHarnessStore(deps: HarnessDeps) {
           },
         });
         set({
-          pendingChange: { cli: target.cli, title: `add MCP server ${spec.name}`, change, owner },
+          pendingChange: {
+            title: `add MCP server ${spec.name}`,
+            owner,
+            items: [{ cli: target.cli, title: `add MCP server ${spec.name}`, change }],
+          },
           preparing: false,
         });
       } catch (error) {
@@ -544,9 +513,7 @@ export function createHarnessStore(deps: HarnessDeps) {
     async confirmPendingChange(owner) {
       const pending = get().pendingChange;
       if (!pending || (owner && !isPendingChangeOwned(pending, owner))) return;
-      const items = pending.items ?? [
-        { cli: pending.cli, title: pending.title, change: pending.change, artifact: pending.artifact },
-      ];
+      const { items } = pending;
       const adapters = items.map((item) => adapterFor(item.cli));
       const missing = items.find((_, index) => !adapters[index]);
       if (missing) {

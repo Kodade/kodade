@@ -18,9 +18,9 @@ export function ChangeConfirmDialog({
   onConfirm: () => void;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
-  const { change, title } = pending;
-  const items = pending.items ?? [{ cli: pending.cli, title, change, artifact: pending.artifact }];
+  const { items, title } = pending;
   const isBatch = items.length > 1;
+  const change = items[0].change;
 
   useEffect(() => {
     dialogRef.current?.focus();
@@ -94,7 +94,7 @@ function BatchSummary({
   items,
   projectRoot,
 }: {
-  items: NonNullable<PendingChange["items"]>;
+  items: PendingChange["items"];
   projectRoot: string;
 }) {
   return (

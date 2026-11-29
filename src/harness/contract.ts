@@ -31,7 +31,7 @@ export type DiffHunk = {
 
 export type ConfigChange = {
   path: string;
-  format: "markdown" | "json" | "jsonc" | "toml" | "dir-rename" | "skill-dir";
+  format: "markdown" | "json" | "jsonc" | "toml" | "skill-dir";
   before: string;
   after: string;
   diff: DiffHunk[];
@@ -94,8 +94,6 @@ export type SkillDirPayload = {
 export type HarnessChangeRequest = {
   artifactId: string;
   action:
-    | "enable"
-    | "disable"
     | "edit"
     | "remove-file"
     | "add-mcp-server"

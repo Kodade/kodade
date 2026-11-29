@@ -64,7 +64,6 @@ export const CMD = {
   configReadOptionalText: "config_read_optional_text",
   configBaselineText: "config_baseline_text",
   configEnv: "config_env",
-  configRename: "config_rename",
   configWrite: "config_write",
   configRemoveFile: "config_remove_file",
   configBackup: "config_backup",
@@ -298,8 +297,6 @@ export interface ConfigIpc {
   readOptionalText(path: string, projectRoot: string): Promise<string | null>;
   baselineText(path: string, expectedHash: string, projectRoot: string): Promise<string>;
   env(): Promise<ConfigEnv>;
-
-  rename(path: string, newPath: string, projectRoot: string): Promise<void>;
   write(
     path: string,
     contents: string,

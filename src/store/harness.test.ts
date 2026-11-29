@@ -274,16 +274,16 @@ describe("createHarnessStore", () => {
 
 function skillFixture(overrides: Partial<HarnessArtifact> = {}): HarnessArtifact {
   return {
-    id: "claude:project:skill:code-review",
+    id: "claude:project:instruction:claude-md",
     cli: "claude",
     scope: "project",
-    kind: "skill",
-    name: "code-review",
-    path: "/root/.claude/skills/code-review",
-    source: { via: "dir" },
+    kind: "instruction",
+    name: "CLAUDE.md",
+    path: "/root/CLAUDE.md",
+    source: { via: "file" },
     enabled: true,
     status: "ok",
-    detail: { kind: "skill", manifestPath: "/root/.claude/skills/code-review/SKILL.md" },
+    detail: { kind: "instruction", lines: 1, bytes: 8 },
     ...overrides,
   };
 }
@@ -299,21 +299,21 @@ const LOC: ArtifactLocation = {
 function changeFor(artifact: HarnessArtifact): ConfigChange {
   return {
     path: artifact.path,
-    format: "dir-rename",
-    before: artifact.path,
-    after: `${artifact.path}.disabled`,
-    diff: [{ before: artifact.path, after: `${artifact.path}.disabled` }],
+    format: "markdown",
+    before: "old\n",
+    after: "new\n",
+    diff: [{ before: "old", after: "new" }],
     backupPath: "",
     projectRoot: "/root",
   };
 }
 
 function receiptFor(change: ConfigChange): ChangeReceipt {
-  return { path: change.after, backupPath: "", appliedAt: 1, hash: "", change };
+  return { path: change.path, backupPath: "", appliedAt: 1, hash: "", change };
 }
 
 describe("harness store mutation (M10d)", () => {
-  it("prepareToggle stages a plan without touching disk", async () => {
+  it("prepareEdit stages a single-item plan without touching disk", async () => {
     const config = new MockConfig();
     const artifact = skillFixture();
     const change = changeFor(artifact);
@@ -329,17 +329,15 @@ describe("harness store mutation (M10d)", () => {
     const store = createHarnessStore({ config, adapters: [adapter] });
     await store.getState().rescanScope("project", "/root");
 
-    await store.getState().prepareToggle(artifact.id, "/root");
+    await store.getState().prepareEdit(artifact.id, "new\n", "/root");
 
     expect(store.getState().preparing).toBe(false);
     expect(store.getState().pendingChange).toEqual({
-      cli: "claude",
-      title: "disable code-review",
-      change,
-      artifact,
+      title: "edit CLAUDE.md",
       owner: { surface: "harness", scopeId: "/root" },
+      items: [{ cli: "claude", title: "edit CLAUDE.md", change, artifact }],
     });
-    expect(config.renameCalls).toEqual([]);
+    expect(config.writeCalls).toEqual([]);
   });
 
   it("confirm applies, verifies, and rescans on success", async () => {
@@ -365,7 +363,7 @@ describe("harness store mutation (M10d)", () => {
     };
     const store = createHarnessStore({ config, adapters: [adapter] });
     await store.getState().rescanScope("project", "/root");
-    await store.getState().prepareToggle(artifact.id, "/root");
+    await store.getState().prepareEdit(artifact.id, "new\n", "/root");
 
     await store.getState().confirmPendingChange();
 
@@ -392,10 +390,9 @@ describe("harness store mutation (M10d)", () => {
     const store = createHarnessStore({ config, adapters: [adapter] });
     store.setState({
       pendingChange: {
-        cli: "claude",
         title: "add MCP server kodade-mem",
-        change,
         owner: { surface: "memory", scopeId: "ws_1" },
+        items: [{ cli: "claude", title: "add MCP server kodade-mem", change }],
       },
     });
 
@@ -424,7 +421,7 @@ describe("harness store mutation (M10d)", () => {
     };
     const store = createHarnessStore({ config, adapters: [adapter] });
     await store.getState().rescanScope("project", "/root");
-    await store.getState().prepareToggle(artifact.id, "/root");
+    await store.getState().prepareEdit(artifact.id, "new\n", "/root");
 
     await store.getState().confirmPendingChange();
 
@@ -445,17 +442,17 @@ describe("harness store mutation (M10d)", () => {
       plan: () => Promise.resolve(change),
       apply: () => Promise.resolve(receiptFor(change)),
       verify: () => Promise.resolve({ ok: false, reason: "content changed" }),
-      restore: () => Promise.reject(new Error("rename back was rejected")),
+      restore: () => Promise.reject(new Error("restore was rejected")),
     };
     const store = createHarnessStore({ config, adapters: [adapter] });
     await store.getState().rescanScope("project", "/root");
-    await store.getState().prepareToggle(artifact.id, "/root");
+    await store.getState().prepareEdit(artifact.id, "new\n", "/root");
 
     await store.getState().confirmPendingChange();
 
     const error = store.getState().mutationError;
     expect(error).toContain("verify failed: content changed");
-    expect(error).toContain("restore also failed: rename back was rejected");
+    expect(error).toContain("restore also failed: restore was rejected");
     expect(store.getState().pendingChange).toBeNull();
     expect(store.getState().applying).toBe(false);
   });
@@ -469,17 +466,17 @@ describe("harness store mutation (M10d)", () => {
       detect: () => Promise.resolve([LOC]),
       scan: () => Promise.resolve({ artifacts: [artifact], error: null }),
       plan: () => Promise.resolve(change),
-      apply: () => Promise.reject(new Error("guard rejected the rename")),
+      apply: () => Promise.reject(new Error("guard rejected the write")),
       verify: () => Promise.reject(new Error("unused")),
       restore: () => Promise.reject(new Error("unused")),
     };
     const store = createHarnessStore({ config, adapters: [adapter] });
     await store.getState().rescanScope("project", "/root");
-    await store.getState().prepareToggle(artifact.id, "/root");
+    await store.getState().prepareEdit(artifact.id, "new\n", "/root");
 
     await store.getState().confirmPendingChange();
 
-    expect(store.getState().mutationError).toContain("guard rejected the rename");
+    expect(store.getState().mutationError).toContain("guard rejected the write");
     expect(store.getState().pendingChange).toBeNull();
   });
 
@@ -497,7 +494,7 @@ describe("harness store mutation (M10d)", () => {
     };
     const store = createHarnessStore({ config, adapters: [adapter] });
     await store.getState().rescanScope("project", "/root");
-    await store.getState().prepareToggle(artifact.id, "/root");
+    await store.getState().prepareEdit(artifact.id, "new\n", "/root");
     expect(store.getState().pendingChange).not.toBeNull();
 
     store.getState().cancelPendingChange();
@@ -530,7 +527,7 @@ describe("harness store mutation (M10d)", () => {
     };
     const store = createHarnessStore({ config, adapters: [adapter] });
     await store.getState().rescanScope("project", "/root");
-    await store.getState().prepareToggle(artifact.id, "/root");
+    await store.getState().prepareEdit(artifact.id, "new\n", "/root");
 
     slowNext = true;
     const confirming = store.getState().confirmPendingChange();
@@ -588,10 +585,9 @@ describe("harness store KödSkills batches (M15)", () => {
     const store = createHarnessStore({ config, adapters: [adapter] });
     store.setState({
       pendingChange: {
-        cli: "claude",
         title: "onboard agents",
-        change,
         owner: { surface: "memory", scopeId: "ws_1" },
+        items: [{ cli: "claude", title: "onboard agents", change }],
         validate: () => Promise.resolve({ ok: false, reason: "actual context did not match" }),
       },
     });
@@ -667,9 +663,7 @@ describe("harness store KödSkills batches (M15)", () => {
     const store = createHarnessStore({ config, adapters: [adapter] });
     store.setState({
       pendingChange: {
-        cli: "claude",
         title: "install 2 KödSkills changes",
-        change: first,
         owner: { surface: "harness", scopeId: "/root" },
         items: [
           { cli: "claude", title: "install first", change: first },
@@ -726,9 +720,7 @@ describe("harness store KödSkills batches (M15)", () => {
     const store = createHarnessStore({ config, adapters: [adapter] });
     store.setState({
       pendingChange: {
-        cli: "claude",
         title: "install 2 KödSkills changes",
-        change: first,
         owner: { surface: "harness", scopeId: "/root" },
         items: [
           { cli: "claude", title: "install first", change: first },
@@ -822,8 +814,8 @@ describe("prepareAddMcpServer + listMcpTargets (M10e)", () => {
     await store.getState().prepareAddMcpServer(target, { name: "bridgememory", config: { command: "kodade-mcp" } }, ROOT);
 
     const pending = store.getState().pendingChange;
-    expect(pending?.cli).toBe("claude");
-    expect(pending?.change.touchedKeys).toEqual(["mcpServers.bridgememory"]);
+    expect(pending?.items[0].cli).toBe("claude");
+    expect(pending?.items[0].change.touchedKeys).toEqual(["mcpServers.bridgememory"]);
     expect(config.writeCalls).toEqual([]);
     expect(store.getState().mutationError).toBeNull();
   });
@@ -877,8 +869,8 @@ describe("prepareEdit (M10e instruction editing)", () => {
     await store.getState().prepareEdit(artifact!.id, "brand new\n", ROOT);
 
     const pending = store.getState().pendingChange;
-    expect(pending?.change.format).toBe("markdown");
-    expect(pending?.change.after).toBe("brand new\n");
+    expect(pending?.items[0].change.format).toBe("markdown");
+    expect(pending?.items[0].change.after).toBe("brand new\n");
     expect(config.writeCalls).toEqual([]);
   });
 });

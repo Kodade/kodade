@@ -23,8 +23,8 @@ through a plan, confirm, apply, verify flow.
   the last scope and project root so a post-mutation rescan can reuse them.
 - Reading an artifact's raw file for the `[view]` preview goes through the same
   guarded `ConfigIpc` as the scan, never a second seam.
-- Planning is disk-free. `prepareToggle`, `prepareEdit`, and
-  `prepareAddMcpServer` build the `ConfigChange` and stage it as
+- Planning is disk-free. `prepareEdit`, `prepareAddMcpServer`, and the batch
+  preparers build the `ConfigChange` and stage it as
   `pendingChange`. Nothing is written until `confirmPendingChange`. A planning
   failure surfaces through `mutationError` and stages nothing; a corrupt
   config, a duplicate server, or an over-broad diff all count as failures.
@@ -39,8 +39,11 @@ through a plan, confirm, apply, verify flow.
   owning its inverse. Either outcome rescans the last scope, and the staged
   change clears when done. `cancelPendingChange` clears it without touching
   disk.
-- `PendingChange.items` carries a batch. The single `change` and `artifact`
-  fields stay as the first item and the store applies `items` when present.
+- `PendingChange.items` is the only representation of the staged changes. A
+  single change is a one-item batch, and the dialog and
+  `confirmPendingChange` read `items` alone.
+- There is no enable or disable action. A `.disabled` entry on disk still scans
+  as a disabled artifact, but nothing in Ködade stages the rename.
 
 ## Consequences
 

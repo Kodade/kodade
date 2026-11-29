@@ -379,7 +379,7 @@ describe("HarnessTools", () => {
       button("review merge…")!.dispatchEvent(new MouseEvent("click", { bubbles: true })),
     );
     await flush();
-    expect(store.getState().pendingChange?.change.path).toBe("/Users/keith/.codex/config.toml");
+    expect(store.getState().pendingChange?.items[0].change.path).toBe("/Users/keith/.codex/config.toml");
 
     act(() => button("apply merge")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     await flush();
@@ -445,10 +445,9 @@ describe("HarnessTools", () => {
     const store = createHarnessStore({ config: new MockConfig(), adapters: [] });
     store.setState({
       pendingChange: {
-        cli: "claude",
         title: "add MCP server kodade-mem",
         owner: { surface: "memory", scopeId: "ws_other" },
-        change: {
+        items: [{ cli: "claude", title: "add MCP server kodade-mem", change: {
           path: "/repo/.mcp.json",
           format: "json",
           before: '{ "mcpServers": {} }\n',
@@ -459,7 +458,7 @@ describe("HarnessTools", () => {
           touchedKeys: ["mcpServers.kodade-mem"],
           expectedHash: "",
           isNewFile: false,
-        },
+        } }],
       },
     });
 
