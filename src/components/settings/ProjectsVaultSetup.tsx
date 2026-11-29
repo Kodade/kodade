@@ -145,7 +145,7 @@ export function ProjectsVaultSetup({
             repo-local KödMem remains active until migration is complete.
           </p>
           {vault && (
-            <p className="mt-1 truncate font-mono text-[10px] text-text-dim">
+            <p className="mt-1 truncate font-mono text-2xs text-text-dim">
               {vault.canonicalRoot}
             </p>
           )}
@@ -168,7 +168,7 @@ export function ProjectsVaultSetup({
 
       {vault && workspace && (
         <div className="mt-3 grid gap-2 border-t border-border pt-3 sm:grid-cols-[minmax(150px,0.8fr)_minmax(180px,1fr)_auto]">
-          <label className="grid gap-1 text-[10px] text-text-dim">
+          <label className="grid gap-1 text-2xs text-text-dim">
             logical project ID
             <input
               aria-label="logical project ID"
@@ -186,7 +186,7 @@ export function ProjectsVaultSetup({
               ))}
             </datalist>
           </label>
-          <label className="grid gap-1 text-[10px] text-text-dim">
+          <label className="grid gap-1 text-2xs text-text-dim">
             project name
             <input
               aria-label="logical project name"
@@ -213,7 +213,7 @@ export function ProjectsVaultSetup({
           </button>
           {mapping && (
             <>
-              <div className="text-[10px] text-text-dim sm:col-span-3">
+              <div className="text-2xs text-text-dim sm:col-span-3">
                 <span>Mapped to {mapping.projectId}</span>
                 <span className="mx-1">·</span>
                 <span>

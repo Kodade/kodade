@@ -34,7 +34,7 @@ export function AmbientPromptSettings() {
           onClick={() => setOpen((current) => !current)}
           className="flex min-w-0 items-start gap-2 text-left focus:outline-none focus:ring-1 focus:ring-accent"
         >
-          <span aria-hidden="true" className="mt-0.5 text-[10px] text-text-dim">
+          <span aria-hidden="true" className="mt-0.5 text-2xs text-text-dim">
             {open ? "▾" : "▸"}
           </span>
           <span className="min-w-0">

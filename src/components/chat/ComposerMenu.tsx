@@ -135,7 +135,7 @@ export function ComposerMenu({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{option.label}</span>
                   {option.description && (
-                    <span className="block truncate text-[10px] text-text-dim">
+                    <span className="block truncate text-2xs text-text-dim">
                       {option.description}
                     </span>
                   )}

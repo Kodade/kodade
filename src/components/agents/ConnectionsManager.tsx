@@ -236,18 +236,18 @@ function RegisteredList({
               <div className="min-w-0">
                 <p className="truncate text-text">
                   {connection.name}
-                  <span className="ml-2 text-[10px] text-text-dim">
+                  <span className="ml-2 text-2xs text-text-dim">
                     {connection.source === "catalog" ? "catalog" : "custom"} ·{" "}
                     {connection.transport.kind === "http" ? "remote" : "stdio"}
                   </span>
                 </p>
-                <p className="mt-0.5 truncate text-[10px] text-text-dim">
+                <p className="mt-0.5 truncate text-2xs text-text-dim">
                   {connection.transport.kind === "http"
                     ? connection.transport.url
                     : [connection.transport.command, ...connection.transport.args].join(" ")}
                 </p>
                 {connection.authNote && (
-                  <p className="mt-0.5 text-[10px] text-text-dim">Auth: {connection.authNote}</p>
+                  <p className="mt-0.5 text-2xs text-text-dim">Auth: {connection.authNote}</p>
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -255,7 +255,7 @@ function RegisteredList({
                   <button
                     type="button"
                     onClick={() => setConfirmingId(null)}
-                    className="rounded px-1.5 py-0.5 text-[10px] text-text-dim hover:text-text"
+                    className="rounded px-1.5 py-0.5 text-2xs text-text-dim hover:text-text"
                   >
                     cancel
                   </button>
@@ -271,7 +271,7 @@ function RegisteredList({
                     onRemove(connection.id);
                   }}
                   aria-label={arming ? `confirm remove ${connection.name}` : `remove ${connection.name}`}
-                  className={`rounded border px-2 py-0.5 text-[10px] ${
+                  className={`rounded border px-2 py-0.5 text-2xs ${
                     arming
                       ? "border-[color-mix(in_srgb,var(--kd-error)_55%,transparent)] text-[var(--kd-error)] hover:bg-[color-mix(in_srgb,var(--kd-error)_12%,transparent)]"
                       : "border-border text-text-dim hover:bg-surface-hover hover:text-text"
@@ -283,7 +283,7 @@ function RegisteredList({
             </div>
 
             {installs.length > 0 && (
-              <p className="mt-1 text-[10px] text-[var(--kd-success)]">
+              <p className="mt-1 text-2xs text-[var(--kd-success)]">
                 Installed in: {installs.map((i) => `${i.cli} (${abbreviate(i.path, projectRoot)})`).join(", ")}
               </p>
             )}
@@ -318,7 +318,7 @@ function TargetInstaller({
   const [index, setIndex] = useState(0);
   if (!targets) return null;
   if (targets.length === 0) {
-    return <p className="mt-1 text-[10px] text-text-dim">No MCP config file detected for any installed CLI.</p>;
+    return <p className="mt-1 text-2xs text-text-dim">No MCP config file detected for any installed CLI.</p>;
   }
   const scoped = targets[index];
   const mapping = scoped ? mapConnectionToTarget(connection, scoped.target) : null;
@@ -348,7 +348,7 @@ function TargetInstaller({
         {installBusy ? "Installing…" : "Install to CLI config…"}
       </button>
       {mapping && !mapping.ok && (
-        <span className="text-[10px] text-[var(--kd-warning)]">{mapping.reason}</span>
+        <span className="text-2xs text-[var(--kd-warning)]">{mapping.reason}</span>
       )}
     </div>
   );
@@ -367,25 +367,25 @@ function CatalogBrowser({
             <div className="min-w-0">
               <p className="text-text">
                 {entry.name}
-                <span className="ml-2 text-[10px] text-text-dim">{entry.provenance}</span>
+                <span className="ml-2 text-2xs text-text-dim">{entry.provenance}</span>
               </p>
-              <p className="mt-0.5 text-[10px] text-text-dim">{entry.summary}</p>
+              <p className="mt-0.5 text-2xs text-text-dim">{entry.summary}</p>
             </div>
             <a
               href={entry.docsUrl}
               target="_blank"
               rel="noreferrer"
-              className="shrink-0 text-[10px] text-accent hover:underline"
+              className="shrink-0 text-2xs text-accent hover:underline"
             >
               docs
             </a>
           </div>
           {entry.badges?.map((badge) => (
-            <p key={badge} className="mt-1 rounded bg-[color-mix(in_srgb,var(--kd-warning)_12%,transparent)] px-1.5 py-0.5 text-[10px] text-[var(--kd-warning)]">
+            <p key={badge} className="mt-1 rounded bg-[color-mix(in_srgb,var(--kd-warning)_12%,transparent)] px-1.5 py-0.5 text-2xs text-[var(--kd-warning)]">
               {badge}
             </p>
           ))}
-          <p className="mt-1 text-[10px] text-text-dim">Auth: {entry.authNote}</p>
+          <p className="mt-1 text-2xs text-text-dim">Auth: {entry.authNote}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {entry.transports.map((transport, i) => (
               <button
@@ -496,7 +496,7 @@ function CustomForm({ onCreate }: { onCreate: (input: ConnectionInput) => Promis
           placeholder="e.g. sets MY_TOKEN in your own environment"
           className="rounded border border-border bg-bg px-2 py-1 text-text"
         />
-        <span className="text-[10px] text-text-dim">
+        <span className="text-2xs text-text-dim">
           Notes only — never paste keys or secrets. Ködade doesn't store credentials.
         </span>
       </label>

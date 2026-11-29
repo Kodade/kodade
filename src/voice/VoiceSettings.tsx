@@ -172,7 +172,7 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
   function shortcutRow(id: ActionId, name: string, hasOverride: boolean) {
     const recording = recordingShortcut === id;
     return (
-      <div key={id} className="flex items-center gap-2 text-[10px]">
+      <div key={id} className="flex items-center gap-2 text-2xs">
         <span className="min-w-0 flex-1 text-text-dim">{name}</span>
         <kbd className="rounded border border-border bg-bg px-1.5 py-0.5 text-text">
           {recording ? "press shortcut…" : labelFor(id)}
@@ -215,10 +215,10 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
               preferences.pushToTalkCommandCombo !== null,
             )}
         </div>
-        <p className="mt-1.5 text-[10px] text-text-dim">
+        <p className="mt-1.5 text-2xs text-text-dim">
           Hold the key to dictate into the active terminal, or click the mic button.
         </p>
-        {shortcutMessage && <p role="status" className="mt-1 text-[10px] text-text-dim">{shortcutMessage}</p>}
+        {shortcutMessage && <p role="status" className="mt-1 text-2xs text-text-dim">{shortcutMessage}</p>}
       </section>
       <div className="mt-2 space-y-1.5">
         {models.map((model) => {
@@ -237,7 +237,7 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block text-text">{model.label}</span>
-                  <span className="block text-[10px] text-text-dim">{model.description}</span>
+                  <span className="block text-2xs text-text-dim">{model.description}</span>
                 </span>
               </label>
               <div className="mt-1 flex justify-end">
@@ -246,7 +246,7 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
                     type="button"
                     onClick={() => void store.getState().deleteModel(model.id)}
                     disabled={busy}
-                    className="rounded px-1.5 py-0.5 text-[10px] text-text-dim hover:bg-surface-hover hover:text-text disabled:opacity-50"
+                    className="rounded px-1.5 py-0.5 text-2xs text-text-dim hover:bg-surface-hover hover:text-text disabled:opacity-50"
                   >
                     delete
                   </button>
@@ -255,7 +255,7 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
                     type="button"
                     onClick={() => void store.getState().downloadModel(model.id)}
                     disabled={busy}
-                    className="rounded px-1.5 py-0.5 text-[10px] text-accent hover:bg-surface-hover disabled:opacity-50"
+                    className="rounded px-1.5 py-0.5 text-2xs text-accent hover:bg-surface-hover disabled:opacity-50"
                   >
                     {downloading ? "downloading…" : "download"}
                   </button>
@@ -267,7 +267,7 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
       </div>
 
       {upgradeSuggested && (
-        <p className="mt-1.5 rounded border border-border bg-bg px-2 py-1.5 text-[10px] text-text-dim">
+        <p className="mt-1.5 rounded border border-border bg-bg px-2 py-1.5 text-2xs text-text-dim">
           Your machine looks fast enough for {MODEL_BY_ID["small.en"].label.toLowerCase()} voice
           input.{" "}
           <button
@@ -298,14 +298,14 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
           </h3>
 
           {cleanupPro && (
-            <p className="mt-1 text-[10px] text-text-dim">
+            <p className="mt-1 text-2xs text-text-dim">
               Prompt cleanup is on — fillers, spoken symbols, and slash commands
               are tidied for the focused agent before you review.
             </p>
           )}
 
           {streamingPro && (
-            <p className="mt-1 text-[10px] text-text-dim">
+            <p className="mt-1 text-2xs text-text-dim">
               Streaming partials:{" "}
               {streamingCapable
                 ? "on — live text appears while you speak."
@@ -315,12 +315,12 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
 
           {vocabularyPro && (
             <div className="mt-2">
-              <span className="block text-[10px] font-semibold text-text">
+              <span className="block text-2xs font-semibold text-text">
                 Project vocabulary
               </span>
               {activeProject ? (
                 <>
-                  <p className="mt-0.5 text-[10px] text-text-dim">
+                  <p className="mt-0.5 text-2xs text-text-dim">
                     Custom terms for <span className="text-text">{activeProject.name}</span>,
                     biased into recognition and used to repair identifiers.
                   </p>
@@ -342,7 +342,7 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
                       type="button"
                       onClick={addVocabTerm}
                       disabled={!vocabDraft.trim()}
-                      className="rounded bg-accent px-2 py-0.5 text-[10px] text-accent-text hover:opacity-90 disabled:opacity-50"
+                      className="rounded bg-accent px-2 py-0.5 text-2xs text-accent-text hover:opacity-90 disabled:opacity-50"
                     >
                       add
                     </button>
@@ -352,7 +352,7 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
                       {vocabTerms.map((term) => (
                         <li
                           key={term}
-                          className="flex items-center gap-1 rounded border border-border bg-bg px-1.5 py-0.5 text-[10px] text-text"
+                          className="flex items-center gap-1 rounded border border-border bg-bg px-1.5 py-0.5 text-2xs text-text"
                         >
                           {term}
                           <button
@@ -369,7 +369,7 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
                   )}
                 </>
               ) : (
-                <p className="mt-0.5 text-[10px] text-text-dim">
+                <p className="mt-0.5 text-2xs text-text-dim">
                   Open a project to add custom terms.
                 </p>
               )}
@@ -378,17 +378,17 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
 
           {commandsPro && (
             <div className="mt-2">
-              <span className="block text-[10px] font-semibold text-text">
+              <span className="block text-2xs font-semibold text-text">
                 Voice commands
               </span>
-              <p className="mt-0.5 text-[10px] text-text-dim">
+              <p className="mt-0.5 text-2xs text-text-dim">
                 Hold <span className="text-text">{commandShortcut}</span> and speak a
                 command instead of dictating. Every command is confirmed before it
                 runs; unrecognized speech is dictated as usual.
               </p>
               <ul className="mt-1.5 space-y-0.5">
                 {COMMAND_REFERENCE.map((row) => (
-                  <li key={row.example} className="flex gap-2 text-[10px] text-text-dim">
+                  <li key={row.example} className="flex gap-2 text-2xs text-text-dim">
                     <span className="min-w-[84px] rounded bg-bg px-1 py-0.5 text-text">
                       “{row.example}”
                     </span>
@@ -396,7 +396,7 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
                   </li>
                 ))}
               </ul>
-              <label className="mt-2 flex items-center gap-2 text-[10px] text-text-dim">
+              <label className="mt-2 flex items-center gap-2 text-2xs text-text-dim">
                 <input
                   type="checkbox"
                   checked={preferences.commandAutoConfirm}
@@ -419,7 +419,7 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
         <div className="space-y-2.5 border-t border-border px-2 py-2">
           <div className="space-y-1.5">
             {models.map((model) => (
-              <div key={model.id} className="text-[10px] text-text-dim">
+              <div key={model.id} className="text-2xs text-text-dim">
                 <span className="font-semibold text-text">{model.label}</span>
                 <ul className="mt-0.5 list-none space-y-0.5">
                   <li>Speed: {model.speed}</li>
@@ -433,7 +433,7 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
           </div>
 
           <div>
-            <span className="block text-[10px] font-semibold text-text">Microphone</span>
+            <span className="block text-2xs font-semibold text-text">Microphone</span>
             <select
               value={preferences.inputDeviceId ?? ""}
               onChange={(event) =>
@@ -453,8 +453,8 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
 
           {pickFolderCapable && (
             <div>
-              <span className="block text-[10px] font-semibold text-text">Model storage location</span>
-              <p className="mt-0.5 truncate text-[10px] text-text-dim" title={preferences.modelsDir ?? undefined}>
+              <span className="block text-2xs font-semibold text-text">Model storage location</span>
+              <p className="mt-0.5 truncate text-2xs text-text-dim" title={preferences.modelsDir ?? undefined}>
                 {preferences.modelsDir ?? "Default (app data folder)"}
               </p>
               <div className="mt-1 flex gap-2">
@@ -462,7 +462,7 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
                   type="button"
                   onClick={() => void changeModelsDir(store)}
                   disabled={busy}
-                  className="rounded px-1.5 py-0.5 text-[10px] text-accent hover:bg-surface-hover disabled:opacity-50"
+                  className="rounded px-1.5 py-0.5 text-2xs text-accent hover:bg-surface-hover disabled:opacity-50"
                 >
                   change…
                 </button>
@@ -471,14 +471,14 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
                     type="button"
                     onClick={() => store.getState().setModelsDir(null)}
                     disabled={busy}
-                    className="rounded px-1.5 py-0.5 text-[10px] text-text-dim hover:bg-surface-hover hover:text-text disabled:opacity-50"
+                    className="rounded px-1.5 py-0.5 text-2xs text-text-dim hover:bg-surface-hover hover:text-text disabled:opacity-50"
                   >
                     reset to default
                   </button>
                 )}
               </div>
               {preferences.modelsDir !== null && preferences.installedModelIds.length === 0 && (
-                <p className="mt-1 text-[10px] text-text-dim">
+                <p className="mt-1 text-2xs text-text-dim">
                   Changing location doesn't move existing models — download again at the new
                   location.
                 </p>

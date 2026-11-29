@@ -392,7 +392,7 @@ function KodSkillsBadge({ cell, label }: { cell: KodSkillsCell; label: string })
     ? "text-text-dim"
     : "text-[var(--kd-warning)]";
   return (
-    <span className={`rounded border border-border px-1.5 py-0.5 text-[10px] ${tone}`} title={cell.reason}>
+    <span className={`rounded border border-border px-1.5 py-0.5 text-2xs ${tone}`} title={cell.reason}>
       {label}: {cell.reason}
     </span>
   );

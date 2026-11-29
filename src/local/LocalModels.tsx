@@ -273,20 +273,20 @@ export function LocalModelsSection() {
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
-          className="rounded px-1.5 py-1 text-[10px] text-accent hover:bg-surface-hover"
+          className="rounded px-1.5 py-1 text-2xs text-accent hover:bg-surface-hover"
         >
           {open ? "close" : "models…"}
         </button>
       </div>
       {!open && (
-        <p className="mt-1 text-[10px] text-text-dim">
+        <p className="mt-1 text-2xs text-text-dim">
           Download, load, and chat with your own GGUF{isMac ? " or MLX" : ""}{" "}
           models.
         </p>
       )}
       {open && (
         <div className="mt-2 space-y-2">
-          <div className="rounded border border-border bg-bg p-2 text-[10px] text-text-dim">
+          <div className="rounded border border-border bg-bg p-2 text-2xs text-text-dim">
             <div className="flex items-center justify-between gap-2">
               <span>daemon: {status?.running ? "running" : "stopped"}</span>
               <div className="flex gap-1">
@@ -328,7 +328,7 @@ export function LocalModelsSection() {
             {status?.message && <p className="mt-1">{status.message}</p>}
           </div>
 
-          <div className="rounded border border-border bg-bg p-2 text-[10px] text-text-dim">
+          <div className="rounded border border-border bg-bg p-2 text-2xs text-text-dim">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-text">Saved backends</span>
               <span>
@@ -411,7 +411,7 @@ export function LocalModelsSection() {
             )}
           </div>
 
-          <label className="block text-[10px] text-text-dim">
+          <label className="block text-2xs text-text-dim">
             Context length
             <input
               type="number"
@@ -443,7 +443,7 @@ export function LocalModelsSection() {
             return (
               <div
                 key={model.id}
-                className="rounded border border-border p-2 text-[10px]"
+                className="rounded border border-border p-2 text-2xs"
               >
                 <p className="font-semibold text-text">
                   {model.label} ·{" "}
@@ -494,7 +494,7 @@ export function LocalModelsSection() {
             );
           })}
 
-          <div className="rounded border border-border p-2 text-[10px]">
+          <div className="rounded border border-border p-2 text-2xs">
             <p className="font-semibold text-text">Add your own model</p>
             <div className="mt-1 flex gap-1">
               <input
@@ -570,7 +570,7 @@ export function LocalModelsSection() {
           </div>
 
           {memory?.loadedModels[0] && (
-            <div className="flex items-center justify-between rounded border border-border px-2 py-1 text-[10px] text-text-dim">
+            <div className="flex items-center justify-between rounded border border-border px-2 py-1 text-2xs text-text-dim">
               <span className="truncate">
                 loaded:{" "}
                 {[
@@ -593,7 +593,7 @@ export function LocalModelsSection() {
           {message && (
             <p
               role="status"
-              className="rounded border border-border bg-bg px-2 py-1.5 text-[10px] text-text-dim"
+              className="rounded border border-border bg-bg px-2 py-1.5 text-2xs text-text-dim"
             >
               {message}
             </p>

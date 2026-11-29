@@ -245,7 +245,7 @@ export function MemorySection({
           and sync. Enabling also sets up project knowledge in a git-ignored
           <code className="ml-1">.kodade/knowledge</code> directory.
         </p>
-        <p className="mt-2 break-all font-mono text-[10px] text-text-dim">
+        <p className="mt-2 break-all font-mono text-2xs text-text-dim">
           {databasePath ?? "Ködade app data/kodade-memory.sqlite3"}
         </p>
         {(setupError || error) && (
@@ -289,7 +289,7 @@ export function MemorySection({
                 <span className="block text-xs text-text">
                   {candidate.displayName}
                 </span>
-                <span className="block truncate font-mono text-[10px] text-text-dim">
+                <span className="block truncate font-mono text-2xs text-text-dim">
                   {candidate.canonicalRoot}
                 </span>
               </button>

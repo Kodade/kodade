@@ -18,7 +18,7 @@ export function ProjectColorChoices({
           aria-label={color.name}
           aria-pressed={selectedColor === color.id}
           onClick={() => onSelect(color.id)}
-          className="flex h-6 items-center justify-center rounded text-[10px] text-text-dim hover:bg-surface-hover focus:outline-none focus:ring-1 focus:ring-accent"
+          className="flex h-6 items-center justify-center rounded text-2xs text-text-dim hover:bg-surface-hover focus:outline-none focus:ring-1 focus:ring-accent"
         >
           <span
             data-project-color-swatch
@@ -33,7 +33,7 @@ export function ProjectColorChoices({
         aria-label="Auto color"
         aria-pressed={!selectedColor}
         onClick={() => onSelect(null)}
-        className="h-6 rounded text-[10px] text-text-dim hover:bg-surface-hover focus:outline-none focus:ring-1 focus:ring-accent"
+        className="h-6 rounded text-2xs text-text-dim hover:bg-surface-hover focus:outline-none focus:ring-1 focus:ring-accent"
       >
         auto
       </button>

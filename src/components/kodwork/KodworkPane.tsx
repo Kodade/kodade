@@ -73,7 +73,7 @@ function TaskFailure({
             Open a terminal to log in
           </button>
           {!canLogIn && (
-            <p id={guidanceId} className="mt-1 text-[10px] text-text-dim">
+            <p id={guidanceId} className="mt-1 text-2xs text-text-dim">
               {canOpen
                 ? "Open this task's project before opening a login terminal."
                 : "Open a project before opening a login terminal."}
@@ -250,16 +250,16 @@ function TaskComposer({
           Start task
         </button>
       </div>
-      {templatesLoading && <p className="mt-2 text-[10px] text-text-dim">Loading installed skill templates…</p>}
-      {templatesError && <p className="mt-2 text-[10px] text-text-dim">Skill templates unavailable: {templatesError}</p>}
+      {templatesLoading && <p className="mt-2 text-2xs text-text-dim">Loading installed skill templates…</p>}
+      {templatesError && <p className="mt-2 text-2xs text-text-dim">Skill templates unavailable: {templatesError}</p>}
       <ScheduleEditor task={task} workStore={workStore} />
       <TaskFailure task={task} projectsStore={projectsStore} className="mt-3" />
 
       {task.deniedTools.length > 0 && (
         <section className="mt-4 rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2">
-          <h2 className="text-[10px] uppercase tracking-[0.12em] text-amber-400">Denied tools</h2>
+          <h2 className="text-2xs uppercase tracking-[0.12em] text-amber-400">Denied tools</h2>
           {task.deniedTools.map((item, index) => <p key={`${item.tool}:${index}`} className="mt-1 break-all text-xs text-text">{item.tool}{item.detail ? ` · ${item.detail}` : ""}</p>)}
-          {task.access !== "full" && <p className="mt-1 text-[10px] text-text-dim">Choose a broader access level before resuming if this operation is expected.</p>}
+          {task.access !== "full" && <p className="mt-1 text-2xs text-text-dim">Choose a broader access level before resuming if this operation is expected.</p>}
         </section>
       )}
     </div>
@@ -325,7 +325,7 @@ function TaskProgress({
       </div>
 
       <section className="mt-4 rounded-lg border border-border bg-surface px-3 py-2">
-        <h2 className="text-[10px] uppercase tracking-[0.12em] text-text-dim">
+        <h2 className="text-2xs uppercase tracking-[0.12em] text-text-dim">
           Outcome
         </h2>
         <p className="mt-1 whitespace-pre-wrap break-words text-xs text-text">
@@ -337,8 +337,8 @@ function TaskProgress({
 
       {task.scheduleReceipts.length > 0 && (
         <section className="mt-4">
-          <h2 className="text-[10px] uppercase tracking-[0.12em] text-text-dim">Schedule receipts</h2>
-          <ul className="mt-1 space-y-1 text-[10px] text-text-dim">
+          <h2 className="text-2xs uppercase tracking-[0.12em] text-text-dim">Schedule receipts</h2>
+          <ul className="mt-1 space-y-1 text-2xs text-text-dim">
             {task.scheduleReceipts.slice(-5).reverse().map((receipt) => (
               <li key={`${receipt.scheduledFor}:${receipt.status}`}>
                 {new Date(receipt.scheduledFor).toLocaleString()} · {receipt.message}
@@ -350,7 +350,7 @@ function TaskProgress({
 
       {task.plan.length > 0 && (
         <section className="mt-4">
-          <h2 className="text-[10px] uppercase tracking-[0.12em] text-text-dim">Plan</h2>
+          <h2 className="text-2xs uppercase tracking-[0.12em] text-text-dim">Plan</h2>
           <ul className="mt-1 space-y-1">
             {task.plan.map((item, index) => (
               <PlanRow key={index} item={item} />
@@ -361,7 +361,7 @@ function TaskProgress({
 
       {task.tools.length > 0 && (
         <section className="mt-4">
-          <h2 className="text-[10px] uppercase tracking-[0.12em] text-text-dim">
+          <h2 className="text-2xs uppercase tracking-[0.12em] text-text-dim">
             Tool activity
           </h2>
           <ul className="mt-1 space-y-0.5">
@@ -416,7 +416,7 @@ function TaskProgress({
 
       {task.summary && (
         <section className="mt-4 rounded-lg border border-border bg-surface px-3 py-2">
-          <h2 className="text-[10px] uppercase tracking-[0.12em] text-text-dim">
+          <h2 className="text-2xs uppercase tracking-[0.12em] text-text-dim">
             Summary
           </h2>
           <p className="mt-1 whitespace-pre-wrap break-words text-xs text-text">
@@ -445,7 +445,7 @@ function Discussion({ task, workStore }: { task: KodworkTask; workStore: StoreAp
   const canDiscuss = !!task.resumeId;
   return (
     <section className="mt-4" aria-label="Conversation">
-      <h2 className="text-[10px] uppercase tracking-[0.12em] text-text-dim">Conversation</h2>
+      <h2 className="text-2xs uppercase tracking-[0.12em] text-text-dim">Conversation</h2>
       {task.discussion.length > 0 && (
         <ul className="mt-2 space-y-2">
           {task.discussion.map((entry, index) => (
@@ -457,7 +457,7 @@ function Discussion({ task, workStore }: { task: KodworkTask; workStore: StoreAp
                   : "border-border bg-surface text-text"
               }`}
             >
-              <span className="mb-0.5 block text-[10px] uppercase tracking-[0.1em] text-text-dim">
+              <span className="mb-0.5 block text-2xs uppercase tracking-[0.1em] text-text-dim">
                 {entry.role === "user" ? "You" : "Agent"}
               </span>
               {entry.text}
@@ -495,7 +495,7 @@ function Discussion({ task, workStore }: { task: KodworkTask; workStore: StoreAp
         </button>
       </form>
       {!canDiscuss && (
-        <p className="mt-1 text-[10px] text-text-dim">
+        <p className="mt-1 text-2xs text-text-dim">
           This task's run never captured a provider session id, so its conversation can't be
           resumed. Start a new task to continue this work.
         </p>
@@ -541,7 +541,7 @@ function ScheduleEditor({ task, workStore }: { task: KodworkTask; workStore: Sto
   return (
     <section className="mt-4 rounded-lg border border-border bg-surface px-3 py-2" aria-label="Task schedule">
       <div className="flex flex-wrap items-center gap-2">
-        <label className="text-[10px] uppercase tracking-[0.12em] text-text-dim" htmlFor={`kodwork-schedule-${task.id}`}>Schedule</label>
+        <label className="text-2xs uppercase tracking-[0.12em] text-text-dim" htmlFor={`kodwork-schedule-${task.id}`}>Schedule</label>
         <select id={`kodwork-schedule-${task.id}`} value={kind} onChange={(event) => setKind(event.target.value as typeof kind)} className="rounded border border-border bg-bg px-2 py-1 text-xs text-text">
           <option value="none">Not recurring</option>
           <option value="interval">Interval</option>
@@ -555,12 +555,12 @@ function ScheduleEditor({ task, workStore }: { task: KodworkTask; workStore: Sto
         </button>
       </div>
       {projected && (
-        <p className="mt-1 text-[10px] tabular-nums text-text-dim">
+        <p className="mt-1 text-2xs tabular-nums text-text-dim">
           Projected: {projected.totalTokens.toLocaleString()} tokens / 30 days · {projected.runsPer30Days} runs · {projected.averagePerRun.toLocaleString()} average
         </p>
       )}
       {task.recurrence && (
-        <p className="mt-1 text-[10px] text-text-dim">Next run while Ködade is open: {new Date(task.recurrence.nextRunAt).toLocaleString()}</p>
+        <p className="mt-1 text-2xs text-text-dim">Next run while Ködade is open: {new Date(task.recurrence.nextRunAt).toLocaleString()}</p>
       )}
     </section>
   );
@@ -576,10 +576,10 @@ function PermissionPrompt({ task, workStore }: { task: KodworkTask; workStore: S
   ].filter(Boolean).join(" · ");
   return (
     <section role="dialog" aria-label="Tool permission" className="mt-4 rounded-lg border border-amber-400/50 bg-amber-400/5 px-3 py-2">
-      <h2 className="text-[10px] uppercase tracking-[0.12em] text-amber-400">Permission needed</h2>
+      <h2 className="text-2xs uppercase tracking-[0.12em] text-amber-400">Permission needed</h2>
       <p className="mt-1 text-xs text-text">{detail}</p>
-      {metadata && <p className="mt-1 break-all font-mono text-[10px] text-text-dim">{metadata}</p>}
-      <p className="mt-1 text-[10px] text-text-dim">Automatically denied after 60 seconds.</p>
+      {metadata && <p className="mt-1 break-all font-mono text-2xs text-text-dim">{metadata}</p>}
+      <p className="mt-1 text-2xs text-text-dim">Automatically denied after 60 seconds.</p>
       <div className="mt-2 flex flex-wrap justify-end gap-2">
         <button type="button" onClick={() => void workStore.getState().respondPermission(task.id, "deny")} className="rounded border border-border px-2.5 py-1 text-xs text-text">Deny</button>
         <button type="button" onClick={() => void workStore.getState().respondPermission(task.id, "once")} className="rounded border border-border px-2.5 py-1 text-xs text-text">Allow once</button>
@@ -614,8 +614,8 @@ function OutputReview({
   return (
     <section className="mt-4 rounded-lg border border-accent/40 bg-surface px-3 py-2" aria-label="Output review">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[10px] uppercase tracking-[0.12em] text-text-dim">Output review</h2>
-        <span className="text-[10px] text-text-dim">{task.review.files.length} changed</span>
+        <h2 className="text-2xs uppercase tracking-[0.12em] text-text-dim">Output review</h2>
+        <span className="text-2xs text-text-dim">{task.review.files.length} changed</span>
       </div>
       <ul className="mt-2 space-y-2">
         {task.review.files.map((file) => (
@@ -625,10 +625,10 @@ function OutputReview({
               <button type="button" className="min-w-0 flex-1 truncate text-left text-text hover:underline" title={file.path} onClick={() => void filesStore.getState().selectFile(file.path)}>{file.relativePath}</button>
               <span className="shrink-0 text-text-dim">{file.change}</span>
             </div>
-            {file.humanTouched && <p className="mt-1 text-[10px] text-amber-400">Changed by you during this task</p>}
-            {file.reasons.length > 0 && <p className="mt-1 text-[10px] text-text-dim">{file.reasons.join(" · ")}</p>}
+            {file.humanTouched && <p className="mt-1 text-2xs text-amber-400">Changed by you during this task</p>}
+            {file.reasons.length > 0 && <p className="mt-1 text-2xs text-text-dim">{file.reasons.join(" · ")}</p>}
             {!file.binary && (file.before !== null || file.after !== null) && (
-              <details className="mt-1 text-[10px] text-text-dim">
+              <details className="mt-1 text-2xs text-text-dim">
                 <summary className="cursor-pointer">Before / after</summary>
                 <div className="mt-1 grid gap-1 sm:grid-cols-2">
                   <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-bg p-1.5">{file.before ?? "(new file)"}</pre>

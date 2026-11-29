@@ -193,7 +193,7 @@ function PersonaSkillsReview({
       {notice && (
         <p
           data-testid="persona-skills-notice"
-          className="rounded border border-[color-mix(in_srgb,var(--kd-warning)_45%,transparent)] bg-[color-mix(in_srgb,var(--kd-warning)_10%,transparent)] px-2 py-1.5 text-[10px] leading-relaxed text-[var(--kd-warning)]"
+          className="rounded border border-[color-mix(in_srgb,var(--kd-warning)_45%,transparent)] bg-[color-mix(in_srgb,var(--kd-warning)_10%,transparent)] px-2 py-1.5 text-2xs leading-relaxed text-[var(--kd-warning)]"
         >
           {notice}{" "}
           <button
@@ -588,7 +588,7 @@ function PersonaEditor({
 
         <fieldset className="mt-4">
           <legend className="text-[11px] text-text-dim">Skills</legend>
-          <p className="mt-1 text-[10px] leading-relaxed text-text-dim">
+          <p className="mt-1 text-2xs leading-relaxed text-text-dim">
             Checked skills are installed into {provider?.name ?? providerId}'s own
             KödSkills folder when you prepare a run — as a reviewed change you
             confirm, never a silent write. Already-installed skills are skipped,
@@ -617,7 +617,7 @@ function PersonaEditor({
                     <span className="min-w-0">
                       <span className="block truncate font-medium">{skill.id}</span>
                       {skill.description && (
-                        <span className="block truncate text-[10px] text-text-dim">
+                        <span className="block truncate text-2xs text-text-dim">
                           {skill.description}
                         </span>
                       )}
@@ -636,13 +636,13 @@ function PersonaEditor({
               <button
                 type="button"
                 onClick={() => setManagingConnections(true)}
-                className="rounded border border-border px-2 py-0.5 text-[10px] text-text-dim hover:bg-surface-hover hover:text-text focus:outline-none focus:ring-1 focus:ring-accent"
+                className="rounded border border-border px-2 py-0.5 text-2xs text-text-dim hover:bg-surface-hover hover:text-text focus:outline-none focus:ring-1 focus:ring-accent"
               >
                 Manage connections…
               </button>
             )}
           </div>
-          <p className="mt-1 text-[10px] leading-relaxed text-text-dim">
+          <p className="mt-1 text-2xs leading-relaxed text-text-dim">
             Attach MCP servers this agent should reach. Ködade never stores keys — enabling a
             connection installs its server into your CLI's own config through a reviewed change.
           </p>
@@ -665,7 +665,7 @@ function PersonaEditor({
                     />
                     <span className="min-w-0">
                       <span className="block truncate font-medium">{connection.name}</span>
-                      <span className="block truncate text-[10px] text-text-dim">
+                      <span className="block truncate text-2xs text-text-dim">
                         {connection.transport.kind === "http" ? "remote" : "stdio"}
                         {connection.authNote ? ` · ${connection.authNote}` : ""}
                       </span>
@@ -677,7 +677,7 @@ function PersonaEditor({
           )}
           {unknownConnectionIds.length > 0 && (
             <div className="mt-2" data-testid="persona-unknown-connections">
-              <p className="text-[10px] leading-relaxed text-text-dim">
+              <p className="text-2xs leading-relaxed text-text-dim">
                 Attached connections that no longer exist. They're pruned when you save; remove
                 them here to tidy up now.
               </p>
@@ -688,7 +688,7 @@ function PersonaEditor({
                       type="button"
                       onClick={() => toggleConnection(id)}
                       aria-label={`remove unknown connection ${id}`}
-                      className="flex items-center gap-1 rounded border border-[color-mix(in_srgb,var(--kd-warning)_45%,transparent)] px-2 py-0.5 text-[10px] text-[var(--kd-warning)] hover:bg-[color-mix(in_srgb,var(--kd-warning)_12%,transparent)]"
+                      className="flex items-center gap-1 rounded border border-[color-mix(in_srgb,var(--kd-warning)_45%,transparent)] px-2 py-0.5 text-2xs text-[var(--kd-warning)] hover:bg-[color-mix(in_srgb,var(--kd-warning)_12%,transparent)]"
                     >
                       unknown connection
                       <span aria-hidden="true">×</span>
@@ -703,7 +703,7 @@ function PersonaEditor({
         {uninstalledForProvider.length > 0 && (
           <p
             data-testid="persona-connection-notice"
-            className="mt-2 rounded border border-[color-mix(in_srgb,var(--kd-warning)_45%,transparent)] bg-[color-mix(in_srgb,var(--kd-warning)_10%,transparent)] px-2 py-1.5 text-[10px] leading-relaxed text-[var(--kd-warning)]"
+            className="mt-2 rounded border border-[color-mix(in_srgb,var(--kd-warning)_45%,transparent)] bg-[color-mix(in_srgb,var(--kd-warning)_10%,transparent)] px-2 py-1.5 text-2xs leading-relaxed text-[var(--kd-warning)]"
           >
             {uninstalledForProvider.map((c) => c.name).join(", ")}{" "}
             {uninstalledForProvider.length === 1 ? "isn't" : "aren't"} installed for{" "}

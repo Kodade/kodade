@@ -152,10 +152,10 @@ export function MemoryPane({
       <header className="flex min-h-14 shrink-0 items-center gap-3 border-b border-border bg-surface px-4">
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium">{workspace.displayName}</div>
-          <div className="truncate text-[10px] text-text-dim">
+          <div className="truncate text-2xs text-text-dim">
             Project · {workspace.canonicalRoot}
           </div>
-          <div className="truncate text-[10px] text-text-dim">
+          <div className="truncate text-2xs text-text-dim">
             Stored · {databasePath ?? "Ködade app data/kodade-memory.sqlite3"}
           </div>
         </div>
@@ -287,7 +287,7 @@ export function MemoryPane({
                     <div className="line-clamp-2 text-[11px] leading-4">
                       {stripHighlight(checkpoint.excerpt || checkpoint.summary)}
                     </div>
-                    <div className="mt-0.5 text-[10px] text-text-dim">
+                    <div className="mt-0.5 text-2xs text-text-dim">
                       {checkpoint.sourceClient}
                       {checkpoint.sessionId ? ` · ${checkpoint.sessionId}` : ""}
                       {" · "}{formatDate(checkpoint.createdAt)}
@@ -426,7 +426,7 @@ export function MemoryPane({
               onClick={() => setShowDeleted((visible) => !visible)}
             >
               <span className="memory-heading flex-1">Recently Deleted</span>
-              <span className="text-[10px] text-text-dim">{deleted.length} / {deletedTotal}</span>
+              <span className="text-2xs text-text-dim">{deleted.length} / {deletedTotal}</span>
             </button>
             {showDeleted && (
               <section id="kodmem-recently-deleted" className="mt-2" aria-label="Recently Deleted memories">
@@ -444,7 +444,7 @@ export function MemoryPane({
                     }}
                   >
                     <span className="block truncate font-medium">{memory.title}</span>
-                    <span className="block text-[10px] text-text-dim">deleted {formatDate(memory.deletedAt ?? memory.updatedAt)}</span>
+                    <span className="block text-2xs text-text-dim">deleted {formatDate(memory.deletedAt ?? memory.updatedAt)}</span>
                   </button>
                 ))}
                 {deleted.length === 0 && (
@@ -465,7 +465,7 @@ export function MemoryPane({
 
           <div className="flex shrink-0 items-center border-b border-border px-3 py-2">
             <span className="memory-heading flex-1">Memories</span>
-            <span className="text-[10px] text-text-dim">{showingSearchResults ? resultTotal : list.length}</span>
+            <span className="text-2xs text-text-dim">{showingSearchResults ? resultTotal : list.length}</span>
           </div>
           <div className="shrink-0">
             {list.map((item) => (
@@ -487,7 +487,7 @@ export function MemoryPane({
                 <div className="flex items-center gap-2">
                   <span className="memory-kind">{item.kind}</span>
                   <span className="truncate text-xs font-medium">{item.title}</span>
-                  {item.pinned && <span className="text-[10px] text-accent">◆</span>}
+                  {item.pinned && <span className="text-2xs text-accent">◆</span>}
                 </div>
                 <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-text-dim">{stripHighlight(item.excerpt)}</p>
               </button>
@@ -1002,7 +1002,7 @@ function ConnectAgentsSection({
             Connect once. New agent sessions are instructed to load context and
             leave a checkpoint.
           </span>
-          <span className="mt-1 block text-[10px] leading-4 text-text-dim">
+          <span className="mt-1 block text-2xs leading-4 text-text-dim">
             {connectorSummary}
           </span>
         </span>
@@ -1055,18 +1055,18 @@ function ConnectAgentsSection({
                 </div>
               ))}
             </div>
-            <p className="mt-3 text-[10px] leading-4 text-text-dim">
+            <p className="mt-3 text-2xs leading-4 text-text-dim">
               One preview installs the project workflow, manages bounded instruction
               blocks, and configures both clients. Health verifies client discovery,
               KödMCP tools, and context for this project.
             </p>
-            <p className="mt-2 text-[10px] leading-4 text-text-dim">
+            <p className="mt-2 text-2xs leading-4 text-text-dim">
               Approved access is maintained for mapped projects. Connector changes
               apply when you start a new agent session; already-running sessions keep
               their original tool configuration.
             </p>
             {knowledgeAction && (
-              <div className="mt-3 rounded border border-border bg-bg/70 p-2 text-[10px] leading-4 text-text-dim">
+              <div className="mt-3 rounded border border-border bg-bg/70 p-2 text-2xs leading-4 text-text-dim">
                 <p>
                   Writable agent access needs active project knowledge authority.
                 </p>
@@ -1206,7 +1206,7 @@ function ConfigSnippet({
           {connected ? "update" : "connect"}
         </button>
       </div>
-      <details className="mt-2 text-[10px] text-text-dim">
+      <details className="mt-2 text-2xs text-text-dim">
         <summary className="cursor-pointer">manual config · {client.path}</summary>
         <div className="mt-2 flex justify-end">
           <button
