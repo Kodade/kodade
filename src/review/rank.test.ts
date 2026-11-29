@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { FileDiff, Hunk, NumstatEntry } from "./model";
 import { rankFiles } from "./rank";
 
-// Minimal FileDiff builder: only the fields rank.ts inspects (path/status/
-// churn/hunks) need to be realistic — hunk *content* is irrelevant to ranking.
 function file(opts: {
   path: string;
   status?: FileDiff["status"];
@@ -85,7 +83,6 @@ describe("rankFiles", () => {
     ];
     const ranked = rankFiles(files);
     const buckets = ranked.map((r) => r.bucket);
-    // risky entries all precede routine, which all precede trivial
     const firstRoutine = buckets.indexOf("routine");
     const firstTrivial = buckets.indexOf("trivial");
     expect(buckets.slice(0, firstRoutine).every((b) => b === "risky")).toBe(true);
@@ -93,7 +90,7 @@ describe("rankFiles", () => {
       expect(buckets.slice(firstRoutine, firstTrivial).every((b) => b === "routine")).toBe(true);
     }
     expect(ranked.map((r) => r.path)).toContain("pnpm-lock.yaml");
-    expect(ranked[ranked.length - 1].path).toBe("pnpm-lock.yaml"); // trivial, lowest score
+    expect(ranked[ranked.length - 1].path).toBe("pnpm-lock.yaml");
   });
 
   it("accepts NumstatEntry input (churn-only, no hunk data)", () => {

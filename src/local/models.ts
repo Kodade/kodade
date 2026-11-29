@@ -1,6 +1,3 @@
-// Product policy for the free KödLocal model manager. Downloads are verified
-// by Rust; this module owns the small, explicit catalog and persisted choices.
-
 export type HardwareSpeedBand = {
   hardware: string;
   tokensPerSecond: string;
@@ -23,9 +20,6 @@ export type LocalModel = {
   honesty: string;
 };
 
-// SHA-256 and size are Hugging Face LFS metadata checked on 2026-07-19. The
-// three URLs are immutable file names on the named model repositories; Rust
-// verifies the bytes before atomically installing them.
 export const CURATED_LOCAL_MODELS = [
   {
     id: "qwen3-4b-q4",
@@ -116,7 +110,6 @@ function normalizedIdentity(value: string): string {
   return value.toLowerCase().replace(/\.gguf$/i, "");
 }
 
-/** Gate-derived tool policy from measured catalog notes and model size class. */
 export function toolCapabilityTier(modelId: string): ToolCapabilityTier {
   const identity = normalizedIdentity(modelId);
   const curated = CURATED_LOCAL_MODELS.find((model) => {
@@ -159,10 +152,6 @@ export type CustomLocalModel = {
   format: LocalModelFormat;
 };
 
-// Saved endpoints are deliberately metadata only. Ködade has no cross-platform
-// secure-secret store today, so persisting an OpenAI key in the versioned JSON
-// settings document would be a regression. A protected endpoint can still use
-// its own host-side auth/proxy; adding a key store is a separate security task.
 export type SavedLocalEndpoint = {
   id: string;
   label: string;
@@ -183,9 +172,6 @@ export type LocalModelPreferences = {
   downloadedModelIds: LocalModelId[];
   customModels: CustomLocalModel[];
   contextLength: number;
-  // M14h manual multi-box: endpoint metadata survives alongside the model
-  // catalog in the same versioned projects document. It is entitlement-gated
-  // at the UI/launch seam, never by silently deleting a user's saved entries.
   savedEndpoints: SavedLocalEndpoint[];
 };
 
@@ -212,9 +198,6 @@ function isAbsolutePath(path: string): boolean {
   return /^\//.test(path) || /^[A-Za-z]:[\\/]/.test(path);
 }
 
-// The browser cannot inspect config.json or safetensors. It accepts an
-// absolute candidate directory and delegates the actual GGUF/MLX detection to
-// Rust's ModelFormat::from_path, the same rule used by /kod/load.
 export function isLocalModelPath(path: unknown): path is string {
   return typeof path === "string" && isAbsolutePath(path.trim());
 }
@@ -253,9 +236,6 @@ export function normalizeEndpointBaseURL(value: unknown): string | null {
   if (typeof value !== "string" || !value.trim()) return null;
   try {
     const url = new URL(value.trim());
-    // Only HTTP transports are meaningful to the OpenAI backend. Rejecting
-    // embedded credentials also keeps accidental API-key persistence out of
-    // the settings document and avoids rendering a secret in the picker.
     if (
       (url.protocol !== "http:" && url.protocol !== "https:") ||
       url.username ||
@@ -341,8 +321,6 @@ export function normalizeLocalModelPreferences(
         if (!candidate || typeof candidate !== "object") return [];
         const model = candidate as Record<string, unknown>;
         if (typeof model.id !== "string" || typeof model.path !== "string") return [];
-        // Existing M14c preferences have no format and are necessarily GGUF.
-        // New MLX entries persist their validated format with the path.
         const format = isLocalModelFormat(model.format)
           ? model.format
           : isGgufPath(model.path) ? "gguf" : null;

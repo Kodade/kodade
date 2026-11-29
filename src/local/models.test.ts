@@ -101,7 +101,6 @@ describe("KödLocal model manager policy", () => {
       ],
     });
 
-    // API keys intentionally never hydrate from the plain settings document.
     expect(preferences.savedEndpoints).toEqual([
       {
         id: "studio",

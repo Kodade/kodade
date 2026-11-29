@@ -1,7 +1,3 @@
-// Dispatcher tests: event → action wiring against fake actions and fake focus
-// probes. Verifies preventDefault/stopPropagation, the terminal-focus gate, and
-// that save defers to the editor when the editor is focused.
-
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   handleKeydown,
@@ -39,7 +35,6 @@ function fakeActions() {
   } satisfies ShortcutActions;
 }
 
-// A minimal KeyboardEvent-like with spies for preventDefault/stopPropagation.
 function fakeEvent(over: Partial<KeyboardEvent>) {
   return {
     key: "",
@@ -172,7 +167,6 @@ describe("handleKeyup — hold-to-talk", () => {
     const d = deps();
     const e = fakeEvent({ key: "m", metaKey: true });
 
-    // K is held; releasing M must not stop the command capture.
     expect(handleKeyup(e, d, { id: "push-to-talk-command", key: "k" })).toEqual({
       id: "push-to-talk-command",
       key: "k",
@@ -277,7 +271,6 @@ describe("handleKeydown — save coexists with the editor", () => {
   it("defers save to CodeMirror while the editor is focused", () => {
     const d = deps({ isEditorFocused: () => true });
     const e = fakeEvent({ key: "s", metaKey: true });
-    // Global handler bails so CodeMirror's own Mod-s keymap handles it.
     expect(handleKeydown(e, d)).toBe(null);
     expect(d.actions.saveFile).not.toHaveBeenCalled();
     expect(e.preventDefault).not.toHaveBeenCalled();

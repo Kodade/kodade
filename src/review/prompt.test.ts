@@ -36,7 +36,6 @@ describe("compileFixPrompt", () => {
       files,
     );
 
-    // stable ordering: src/mod.ts (line 2) before src/other.ts (line 10)
     expect(prompt.indexOf("src/mod.ts")).toBeLessThan(prompt.indexOf("src/other.ts"));
     expect(prompt).toContain("## src/mod.ts:2-3");
     expect(prompt).toContain("## src/other.ts:10-11");

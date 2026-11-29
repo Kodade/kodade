@@ -1,23 +1,12 @@
-// Risk ranking for a diff's file set: transparent local heuristics only, no
-// IO and no model calls, so "why did this rank here" is always answerable
-// from `reasons`. Accepts either the full unified-diff model (FileDiff, which
-// has hunks) or a numstat summary (NumstatEntry, churn counts only) — hunk
-// density and new-file detection only fire when hunk data is available.
-
 import type { FileDiff, NumstatEntry, RankedFile, RiskBucket } from "./model";
 
 export type RankOptions = {
-  // Extra path patterns treated as security-sensitive, on top of the built-in set.
   securityPatterns?: RegExp[];
-  // adds+dels above which a doc file stops counting as automatically trivial.
   hugeLineThreshold?: number;
 };
 
 const DEFAULT_HUGE_LINE_THRESHOLD = 400;
 
-// Security-sensitive path fragments: touching these gets bumped to risky
-// regardless of how small the diff looks, since a one-line change to an
-// allowlist or a guard check can matter more than a large refactor.
 const SECURITY_PATTERN =
   /(^|[/_-])(auth|crypto|guard|permission|ipc|allowlist|allow-list|command)/i;
 
@@ -40,15 +29,14 @@ function classify(path: string): FileKind {
   return "other";
 }
 
-// Normalized shape both FileDiff and NumstatEntry reduce to before scoring.
 type RankInput = {
   path: string;
   adds: number;
   dels: number;
   binary: boolean;
-  isNew: boolean; // reliable only from FileDiff (numstat carries no add/delete marker)
+  isNew: boolean;
   isRenamed: boolean;
-  hunkCount: number | null; // null when the input is a numstat summary
+  hunkCount: number | null;
 };
 
 function isFileDiff(f: FileDiff | NumstatEntry): f is FileDiff {
@@ -72,14 +60,12 @@ function normalize(f: FileDiff | NumstatEntry): RankInput {
     adds: f.adds ?? 0,
     dels: f.dels ?? 0,
     binary: f.binary,
-    isNew: false, // numstat alone can't distinguish "added" from "modified"
+    isNew: false,
     isRenamed: f.renamed,
     hunkCount: null,
   };
 }
 
-// Does the file set contain a test file that looks like it exercises `path`?
-// Matched by shared basename stem, e.g. "src/review/rank.ts" <-> "rank.test.ts".
 function hasSiblingTest(path: string, all: RankInput[]): boolean {
   const stem = path.replace(/\.(ts|tsx|js|jsx|rs|py|go|rb)$/, "").split("/").pop();
   if (!stem) return false;
@@ -139,37 +125,28 @@ export function rankFiles(files: FileDiff[] | NumstatEntry[], opts: RankOptions 
         break;
     }
 
-    // Churn size: bigger diffs need more attention, scaled modestly so kind
-    // still dominates the baseline.
     if (churn > 0) score += Math.min(churn, 600) * 0.1;
 
-    // Churn concentration: a file carrying much more than its even share of
-    // the reviewed set's total churn is disproportionately worth reading first.
     if (inputs.length > 1 && avgChurn > 0 && churn > avgChurn * 3 && churn > 20) {
       reasons.push(`concentrated churn (${churn} of ${totalChurn} lines changed)`);
       score += 10;
     }
 
-    // Dense hunks: many separate hunks in one file means scattered, harder-
-    // to-follow changes rather than one contiguous edit.
     if (input.hunkCount !== null && input.hunkCount >= 5) {
       reasons.push(`dense hunks (${input.hunkCount} separate hunks)`);
       score += 8;
     }
 
-    // Source changed with no matching test change in this same review set.
     if (kind === "source" && !hasSiblingTest(input.path, inputs)) {
       reasons.push("source change with no matching test change");
       score += 12;
     }
 
-    // New source file shipped with no tests at all.
     if (input.isNew && kind === "source" && !hasSiblingTest(input.path, inputs)) {
       reasons.push("new file with no tests");
       score += 8;
     }
 
-    // Security-sensitive path: always risky, whatever the churn looks like.
     if (securityPattern.test(input.path)) {
       reasons.push("security-sensitive path");
       score += 30;

@@ -173,9 +173,7 @@ export type ToolExecutionPolicy = {
   enabled: boolean;
   confirmEveryCall: boolean;
   autoApproveWrite: boolean;
-  /** Tools bundled with the agent surface that do not require local.tools. */
   alwaysAllowedTools?: readonly string[];
-  /** Headless delegation returns writes to its caller instead of prompting. */
   suggestWrites?: boolean;
 };
 
@@ -188,8 +186,6 @@ export type ToolOutcome =
 
 type ExecuteDecision = Extract<DegradationDecision, { action: "execute" }>;
 
-// Keep one recent tool result viable inside the 4K baseline after the harness,
-// response reserve, pinned goal, and message overhead have taken their share.
 const MAX_CONTEXT_RESULT_CHARS = 1_600;
 
 export function projectToolPath(projectRoot: string, value: unknown): string {
@@ -201,12 +197,9 @@ export function projectToolPath(projectRoot: string, value: unknown): string {
     throw new Error("tool paths must be project-relative");
   }
   const parts = value.split(/[\\/]/);
-  // Preserve `..` components for the fixed-root Rust pathguard to resolve and
-  // reject. TypeScript shapes the relative candidate; Rust is the real boundary.
   return parts.filter((part) => part !== "" && part !== ".").reduce(nativeJoin, projectRoot);
 }
 
-/** Render untrusted text without allowing terminal control sequences to execute. */
 export function escapeTerminalControls(value: string): string {
   return value.replace(/[\u0000-\u001f\u007f-\u009f]/g, (character) => {
     if (character === "\n") return "\\n";
@@ -282,7 +275,6 @@ function browserHostArgs(
   }
 }
 
-/** The only tool dispatcher: it accepts validator-owned execute decisions, never raw model text. */
 export async function executeToolDecision(
   decision: ExecuteDecision,
   deps: {

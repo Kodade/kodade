@@ -1,8 +1,3 @@
-// Provider detection + launch store (Zustand vanilla, headless-testable).
-// Deps are injected — the detection IPC and a launch callback — so tests drive
-// it against mocks. Detection runs once at app start (see appStore.initApp)
-// and on an explicit refresh; results are cached in this store.
-
 import { createStore } from "zustand/vanilla";
 import type { LocalIpc, ProviderIpc } from "../ipc/contract";
 import { FEATURES } from "../license/features";
@@ -13,45 +8,30 @@ import {
 } from "../local/models";
 import { PROVIDERS, versionToken, type Provider } from "./catalog";
 
-// A provider's live detection result. `version` is the short token when
-// installed; null status means "not installed" (or detection failed/errored).
 export type ProviderStatus = {
   status: "unknown" | "installed" | "missing";
   version: string | null;
 };
 
-// Launches a CLI: opens a provider-named session in the active project and
-// types the command in. Injected so the store never imports the projects store
-// directly (keeps the dependency one-way and the store unit-testable).
 export type LaunchFn = (command: string, base: string) => Promise<void>;
 
 export type ProviderLaunchOptions = {
-  // Chosen afresh for this terminal only. It deliberately does not update
-  // persisted preferences, so one session cannot reroute another.
   localBackend?: LocalBackendOption;
 };
 
 export type ProviderDeps = {
   ipc: ProviderIpc;
-  // KödLocal detection needs more than a PATH probe: Node launches the CLI,
-  // while a bundled/reachable model daemon makes the provider usable.
   local?: Pick<LocalIpc, "start" | "status">;
   launch: LaunchFn;
-  // Defaults closed when omitted so a caller cannot accidentally expose a Pro
-  // backend by constructing the store without the real entitlement selector.
   hasFeature?: (feature: string) => boolean;
-  providers?: Provider[]; // overridable for tests; defaults to the full catalog
-  // Desktop has bundled KödLocal helpers; KödSSH targets instead need the
-  // user's `kodade-local` CLI on their own PATH.
+  providers?: Provider[];
   isDesktop?: boolean;
-  // The active KödSSH project also uses the remote CLI path even though the
-  // Kodade UI itself is the desktop build.
   isRemoteProject?: () => boolean;
 };
 
 export type ProvidersState = {
   providers: Provider[];
-  statuses: Record<string, ProviderStatus>; // keyed by provider id
+  statuses: Record<string, ProviderStatus>;
   detecting: boolean;
   launchingProviderId: string | null;
   launchError: string | null;
@@ -64,13 +44,10 @@ export function createProvidersStore(deps: ProviderDeps) {
   const providers = deps.providers ?? PROVIDERS;
   const isDesktop = deps.isDesktop ?? true;
   const hasFeature = deps.hasFeature ?? (() => false);
-  // Monotonic run token: only the NEWEST detection pass may publish results,
-  // so a slow older run can't overwrite a fresher one or clear `detecting`.
   let detectRun = 0;
 
   return createStore<ProvidersState>((set, get) => ({
     providers,
-    // Everything starts "unknown" until the first detection pass resolves.
     statuses: Object.fromEntries(
       providers.map((p) => [
         p.id,
@@ -81,9 +58,6 @@ export function createProvidersStore(deps: ProviderDeps) {
     launchingProviderId: null,
     launchError: null,
 
-    // Probe every provider concurrently and cache the results. Called once at
-    // startup and again on a manual refresh; a probe that throws is treated as
-    // "missing" so one broken CLI can't stall the Settings surface.
     async detectAll() {
       const run = ++detectRun;
       set({ detecting: true });
@@ -119,13 +93,10 @@ export function createProvidersStore(deps: ProviderDeps) {
           }
         }),
       );
-      if (run !== detectRun) return; // superseded by a newer run
+      if (run !== detectRun) return;
       set({ statuses: Object.fromEntries(results), detecting: false });
     },
 
-    // One-click launch. Only launches a provider detected as installed —
-    // clicking a missing one is a no-op here (the UI shows the not-installed
-    // state); this guards against launching a CLI that isn't on PATH.
     async launch(id: string, options?: ProviderLaunchOptions) {
       const provider = get().providers.find((p) => p.id === id);
       if (!provider) return;
@@ -195,9 +166,6 @@ export function createProvidersStore(deps: ProviderDeps) {
   }));
 }
 
-// PTY launches are typed into the user's login shell. Double quotes preserve
-// normal app paths (including spaces); quote the only interpolation character
-// so a deliberately unusual install path cannot alter the command.
 function quoteForTerminal(path: string): string {
   return `"${path.replace(/([\\"`$])/g, "\\$1")}"`;
 }

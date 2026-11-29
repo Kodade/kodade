@@ -1,6 +1,3 @@
-// Durable tool-call boundary for KödLocal. The compiler intentionally supports
-// only the JSON Schema subset the loop can validate without coercion.
-
 export type ToolScalar = string | number | boolean;
 
 export type ToolStringSchema = {
@@ -57,7 +54,6 @@ export type ToolCall = {
 
 declare const validatedToolCallBrand: unique symbol;
 
-/** A call whose tool name and arguments have crossed the strict validator. */
 export type ValidatedToolCall = ToolCall & {
   readonly [validatedToolCallBrand]: true;
 };
@@ -189,8 +185,6 @@ function validateTools(tools: readonly ToolDefinition[]): void {
   }
 }
 
-// GBNF terminals use JSON-compatible quoted strings. Double-stringifying a
-// JSON fragment preserves the quote/backslash bytes the model must emit.
 function gbnfLiteral(text: string): string {
   return JSON.stringify(text);
 }
@@ -208,14 +202,6 @@ function optionalSubsets(optionalIndexes: readonly number[]): number[][] {
   return subsets;
 }
 
-/**
- * Compile the supported schema subset to llama.cpp GBNF.
- *
- * Supported: nested objects with declared properties, required keys, string,
- * finite number, boolean, and scalar enum values. Objects reject additional
- * properties. To keep the grammar compact and deterministic, object keys are
- * emitted in declaration order and objects may have at most 12 optional keys.
- */
 export function compileToolGrammar(tools: readonly ToolDefinition[]): string {
   validateTools(tools);
   const callRules: string[] = [];
@@ -343,7 +329,6 @@ function validateValue(schema: ToolSchema, value: unknown, path: string): string
   return null;
 }
 
-/** Strictly parse and validate a single call. No fences, coercion, or repair. */
 export function parseToolCall(output: string, tools: readonly ToolDefinition[]): ToolCallParseResult {
   let parsed: unknown;
   try {
@@ -375,7 +360,6 @@ export function initialDegradationState(rung: "constrained" | "unconstrained-rep
     : { rung: "unconstrained-repair", repairUsed: false };
 }
 
-/** Decide the next safe action without ever turning invalid text into a call. */
 export function nextDegradationStep(
   state: DegradationState,
   event: DegradationEvent,

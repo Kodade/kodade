@@ -1,6 +1,3 @@
-// isRemoteSession (#121): the explicit marker is authoritative; the `ssh `
-// name prefix remains the fallback for pre-marker sessions and docs.
-
 import { describe, expect, it } from "vitest";
 import {
   isRemoteSession,
@@ -23,7 +20,6 @@ describe("isRemoteSession", () => {
   it("a plain local session is not remote", () => {
     expect(isRemoteSession({ name: "zsh 1" })).toBe(false);
     expect(isRemoteSession({ name: "claude 1", remote: false })).toBe(false);
-    // "sshd 1" doesn't match the prefix (which includes the trailing space).
     expect(isRemoteSessionName("sshd 1")).toBe(false);
   });
 });

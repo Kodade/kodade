@@ -1,9 +1,3 @@
-// Parsers for raw git output. Every function here is pure text-in,
-// typed-data-out: no throwing on malformed input — a bad record is skipped
-// and noted in `warnings` so the rest of the parse still succeeds. Byte
-// content of diff lines is preserved exactly (including a trailing "\r" on
-// CRLF source files) since we only ever split on "\n".
-
 import type {
   DiffLine,
   FileDiff,
@@ -15,9 +9,6 @@ import type {
   WorktreeEntry,
 } from "./model";
 
-// Split on "\n" only (never "\r\n") so CRLF content survives untouched in
-// the remainder of each line. Drops the single trailing empty element left
-// by a final newline; an empty input yields no lines at all.
 function splitLines(text: string): string[] {
   if (text.length === 0) return [];
   const lines = text.split("\n");
@@ -27,8 +18,6 @@ function splitLines(text: string): string[] {
 
 const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))?\s\+(\d+)(?:,(\d+))?\s@@(.*)$/;
 
-// Parse one hunk starting at `lines[start]` (the "@@ ... @@" line). Returns
-// the hunk and the index of the first line after it.
 function parseHunk(
   lines: string[],
   start: number,
@@ -50,7 +39,7 @@ function parseHunk(
     const l = lines[i];
     if (l.startsWith("@@ ") || l.startsWith("diff --git ")) break;
     if (l.startsWith("\\")) {
-      i++; // "\ No newline at end of file" — not a content line
+      i++;
       continue;
     }
     if (l.startsWith("+")) {
@@ -73,9 +62,6 @@ function parseHunk(
 
 const FILE_HEADER = /^diff --git a\/(.+?) b\/(.+)$/;
 
-// Parse `git diff` / `gh pr diff` unified-diff text (same format either way)
-// into a typed model. Preamble/unknown lines outside a "diff --git" section
-// are skipped rather than rejected.
 export function parseUnifiedDiff(text: string): ParseResult<FileDiff> {
   const warnings: string[] = [];
   const files: FileDiff[] = [];
@@ -125,7 +111,6 @@ export function parseUnifiedDiff(text: string): ParseResult<FileDiff> {
       } else if ((m = /^\+\+\+ (?:b\/(.+)|\/dev\/null)$/.exec(l))) {
         newPath = m[1] ?? null;
       }
-      // else: mode/index/similarity/etc. — not needed for the model, ignore
       i++;
     }
 
@@ -150,9 +135,6 @@ export function parseUnifiedDiff(text: string): ParseResult<FileDiff> {
   return { items: files, warnings };
 }
 
-// Parse `git diff --numstat -z` output. Plain entries are one NUL-terminated
-// "adds\tdels\tpath" token; renames/copies split the path into an empty
-// placeholder followed by two NUL-terminated path tokens (old, then new).
 export function parseNumstat(text: string): ParseResult<NumstatEntry> {
   const warnings: string[] = [];
   const items: NumstatEntry[] = [];
@@ -195,9 +177,6 @@ const STATUS_ORDINARY = /^1 (\S{2}) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) (.*)$/;
 const STATUS_RENAMED = /^2 (\S{2}) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) (.*)$/;
 const STATUS_UNMERGED = /^u (\S{2}) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) (.*)$/;
 
-// Parse `git status --porcelain=v2 -z` output. Rename/copy records ("2 ...")
-// carry the original path as a second NUL-terminated token; every other
-// record kind is a single token.
 export function parseStatusPorcelainV2(text: string): ParseResult<StatusEntry> {
   const warnings: string[] = [];
   const items: StatusEntry[] = [];
@@ -282,8 +261,6 @@ export function parseStatusPorcelainV2(text: string): ParseResult<StatusEntry> {
   return { items, warnings };
 }
 
-// Parse `git worktree list --porcelain` output: blank-line-separated blocks
-// of "key value" lines (plus bare "bare"/"detached" flags).
 export function parseWorktreeList(text: string): ParseResult<WorktreeEntry> {
   const warnings: string[] = [];
   const items: WorktreeEntry[] = [];

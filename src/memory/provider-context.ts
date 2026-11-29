@@ -31,7 +31,6 @@ function truncateCharacters(value: string, limit: number): string {
   return `${characters.slice(0, limit - 1).join("").trimEnd()}…`;
 }
 
-/** One provider-facing character budget shared by KödLocal and KödChat. */
 export function boundProviderMemory(value: string | null | undefined): string | null {
   const normalized = value?.trim();
   if (!normalized) return null;
@@ -78,7 +77,6 @@ function mappedProject(context: ProjectKnowledgeContext | null | undefined): str
   ].join("\n\n");
 }
 
-/** Render bounded KödMem context without local absolute paths for providers. */
 export function formatProjectMemory(context: ProjectMemoryContext): string {
   const checkpoint = context.latestCheckpoint;
   const checkpointSection = checkpoint?.summary

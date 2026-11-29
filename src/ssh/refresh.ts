@@ -5,8 +5,6 @@ export const SSH_FOCUS_REFRESH_DEBOUNCE_MS = 250;
 
 type FocusEventTarget = Pick<EventTarget, "addEventListener" | "removeEventListener">;
 
-// Register once at the app shell so Settings (which overlays the still-mounted
-// sidebar) cannot install a second listener and double-scan the same config.
 export function listenForSshFocusRefresh(
   store: StoreApi<SshState>,
   target: FocusEventTarget = window,

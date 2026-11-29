@@ -1,6 +1,3 @@
-// Native path operations shared by stores and views. Paths stay in the OS form
-// returned by Rust; this module only interprets separators and components.
-
 type ParsedPath = {
   root: string;
   comparisonRoot: string;
@@ -22,8 +19,6 @@ export function isWindowsNativePath(path: string): boolean {
 function parseAbsolute(path: string): ParsedPath | null {
   if (isWindowsNativePath(path)) {
     const verbatim = path.startsWith("\\\\?\\");
-    // The verbatim namespace deliberately disables slash conversion and dot
-    // component expansion. Only normalize separators for normal Win32 paths.
     const value = verbatim ? path : path.replaceAll("/", "\\");
     let root = "";
     let comparisonRoot = "";
@@ -41,8 +36,6 @@ function parseAbsolute(path: string): ParsedPath | null {
       comparisonRoot = value.slice(4, 7);
       rest = value.slice(7);
     } else if (verbatim || value.startsWith("\\\\.\\")) {
-      // Device namespaces and unsupported verbatim roots are not file paths
-      // that Kodade can safely persist or compare.
       return null;
     } else if (value.startsWith("\\\\")) {
       const components = value.slice(2).split("\\").filter(Boolean);
@@ -156,9 +149,6 @@ export function nativeJoin(parent: string, name: string): string {
   return render(parsed);
 }
 
-// Return PATH relative to DIRECTORY while preserving the path's native case
-// and separators. Comparison follows native Windows rules, but the returned
-// value is never lowercased or slash-normalized in TypeScript.
 export function nativeRelativePath(path: string, directory: string): string | null {
   if (!nativeIsDescendant(path, directory)) return null;
   const child = parseAbsolute(path)!;

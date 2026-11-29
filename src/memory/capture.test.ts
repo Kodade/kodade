@@ -357,8 +357,6 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-// A minimal window/document double that records listeners and lets a test fire
-// lifecycle events and flip visibility.
 function fakeLifecycle() {
   const listeners = new Map<string, Set<() => void>>();
   return {
@@ -434,7 +432,6 @@ describe("web lifecycle close capture", () => {
         doc: env,
       });
 
-      // Visible: the periodic timer must never close the active project.
       vi.advanceTimersByTime(3_000);
       expect(closeActiveProject).not.toHaveBeenCalled();
 
@@ -444,7 +441,7 @@ describe("web lifecycle close capture", () => {
 
       stop();
       vi.advanceTimersByTime(5_000);
-      expect(closeActiveProject).toHaveBeenCalledOnce(); // timer cleared
+      expect(closeActiveProject).toHaveBeenCalledOnce();
     } finally {
       vi.useRealTimers();
     }

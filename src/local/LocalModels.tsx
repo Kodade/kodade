@@ -29,8 +29,6 @@ function modelBackend(port: number) {
 }
 
 function customEstimate(bytes: number, contextLength: number) {
-  // A filename cannot reveal architecture, so reserve an 8B-class KV cache
-  // rather than pretending custom GGUFs have a precise estimate.
   return {
     weightsBytes: bytes,
     kvBytes: contextLength * 600_000,
