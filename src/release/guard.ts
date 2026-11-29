@@ -10,7 +10,6 @@ const FEATURE_NAMES: Record<DevelopmentFeature, string> = {
   voice: "KödWhisper",
   ssh: "KödSSH",
   work: "KödWork",
-  shell: "Ködade v2 shell",
   browser: "KödBrowser",
 };
 

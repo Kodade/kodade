@@ -149,8 +149,6 @@ export type PersistedDoc = {
   remoteTargets?: RemoteTarget[];
   sessions?: Record<string, PersistedSession[]>;
   shell?: unknown;
-  shellV2?: boolean;
-  shellV1Fallback?: boolean;
   ambientPromptEnabled?: boolean;
   ambientPromptOverride?: string;
 };
@@ -175,7 +173,6 @@ export type ProjectsState = {
   activeSessionByProject: Record<string, string>;
   layout: PaneSizes | undefined;
   shellLayout: ShellLayout;
-  shellV2Enabled: boolean;
   theme: string;
   chatProvider: string;
   sidebarMode: SidebarMode;
@@ -220,7 +217,6 @@ export type ProjectsState = {
   cycleProject(direction: 1 | -1): Promise<void>;
   setLayout(sizes: PaneSizes): void;
   setShellLayout(next: ShellLayout): void;
-  setShellV2Enabled(enabled: boolean): void;
   setTheme(theme: string): void;
   setChatProvider(providerId: string): void;
   setSidebarMode(mode: SidebarMode): void;
@@ -476,7 +472,8 @@ export function createProjectsStore(deps: StoreDeps) {
 
     let shellLayoutPersisted = false;
 
-    let shellChoiceMadeThisSession = false;
+    let ambientPromptEnabledChanged = false;
+    let ambientPromptOverrideChanged = false;
 
     const pendingSessions = new Map<string, PersistedSession[]>();
 
@@ -501,7 +498,6 @@ export function createProjectsStore(deps: StoreDeps) {
           voiceVocabulary,
           remoteTargets,
           shellLayout,
-          shellV2Enabled,
         } = get();
         const sessionsDoc: Record<string, PersistedSession[]> = {};
         const projectIds = [
@@ -538,8 +534,6 @@ export function createProjectsStore(deps: StoreDeps) {
           remoteTargets,
           sessions: sessionsDoc,
           ...(shellLayoutPersisted ? { shell: shellLayout } : {}),
-          shellV2: shellV2Enabled,
-          shellV1Fallback: !shellV2Enabled,
         };
         try {
           await deps.storage.write(JSON.stringify(doc));
@@ -717,7 +711,6 @@ export function createProjectsStore(deps: StoreDeps) {
       activeSessionByProject: {},
       layout: undefined,
       shellLayout: defaultShellLayout(),
-      shellV2Enabled: true,
       theme: "system",
       chatProvider: DEFAULT_CHAT_PROVIDER,
       sidebarMode: "full",
@@ -931,15 +924,12 @@ export function createProjectsStore(deps: StoreDeps) {
               )
                 ? docShellLayout
                 : s.shellLayout;
-              const shellV2Enabled = shellChoiceMadeThisSession
-                ? s.shellV2Enabled
-                : doc.shellV1Fallback !== true;
-              const ambientPromptEnabled = !s.ambientPromptEnabled
-                ? false
+              const ambientPromptEnabled = ambientPromptEnabledChanged
+                ? s.ambientPromptEnabled
                 : doc.ambientPromptEnabled !== false;
-              const ambientPromptOverride =
-                s.ambientPromptOverride ??
-                normalizeAmbientOverride(doc.ambientPromptOverride);
+              const ambientPromptOverride = ambientPromptOverrideChanged
+                ? s.ambientPromptOverride
+                : normalizeAmbientOverride(doc.ambientPromptOverride);
               const activeProjectId = s.activeProjectId ?? activeFromDoc;
               const remoteSeen = new Set<string>();
               const remoteTargets: RemoteTarget[] = [];
@@ -973,7 +963,6 @@ export function createProjectsStore(deps: StoreDeps) {
                 voiceVocabulary,
                 remoteTargets,
                 shellLayout,
-                shellV2Enabled,
               };
             });
             for (const project of get().projects) {
@@ -1507,13 +1496,6 @@ export function createProjectsStore(deps: StoreDeps) {
         persistDebounced();
       },
 
-      setShellV2Enabled(shellV2Enabled: boolean) {
-        shellChoiceMadeThisSession = true;
-        if (shellV2Enabled) shellLayoutPersisted = true;
-        if (get().shellV2Enabled !== shellV2Enabled) set({ shellV2Enabled });
-        void persistAfterHydration();
-      },
-
       setTheme(theme: string) {
         if (!theme || get().theme === theme) return;
         set({ theme });
@@ -1665,15 +1647,19 @@ export function createProjectsStore(deps: StoreDeps) {
       },
 
       setAmbientPromptEnabled(enabled: boolean) {
-        if (get().ambientPromptEnabled === enabled) return;
-        set({ ambientPromptEnabled: enabled });
+        ambientPromptEnabledChanged = true;
+        if (get().ambientPromptEnabled !== enabled) {
+          set({ ambientPromptEnabled: enabled });
+        }
         void persistAfterHydration();
       },
 
       setAmbientPromptOverride(text: string | null) {
         const normalized = normalizeAmbientOverride(text);
-        if (get().ambientPromptOverride === normalized) return;
-        set({ ambientPromptOverride: normalized });
+        ambientPromptOverrideChanged = true;
+        if (get().ambientPromptOverride !== normalized) {
+          set({ ambientPromptOverride: normalized });
+        }
         void persistAfterHydration();
       },
 

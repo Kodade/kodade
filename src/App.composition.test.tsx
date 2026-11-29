@@ -14,16 +14,10 @@ vi.mock("./store/appStore", async () => {
   const { createConnectionsStore } = await import("./agents/connections-store");
   const connectionStore = createConnectionStore({ storage: new MockStorage() });
   const appStore = createStore((set) => ({
-    layout: [14, 40, 16, 30],
-    sidebarMode: "full",
-    filesCollapsed: false,
     shellLayout: defaultShellLayout(),
-    shellV2Enabled: true,
     projects: [],
     activeProjectId: null,
-    setLayout: vi.fn(),
     setShellLayout: (shellLayout: unknown) => set({ shellLayout }),
-    setShellV2Enabled: (shellV2Enabled: boolean) => set({ shellV2Enabled }),
   }));
   const noop = () => undefined;
   return {

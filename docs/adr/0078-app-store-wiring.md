@@ -56,8 +56,7 @@ lifecycle. Its ordering and privacy rules were comments.
   handler defers, so save never fires twice.
 - A v2 Task tab (#95, #97) never switches the active project or opens a
   files-store tab. A task notification means "look at this", not "go to this
-  project". The v1 shell has no top-level tab, so it jumps to the project and
-  opens the task in the Editor pane's tab strip.
+  project".
 - Connections (#64) enable an MCP server through the guarded KödHarness review
   flow. The connection store never writes CLI config.
 - Provider launch delegates to the projects store, which owns sessions. That is

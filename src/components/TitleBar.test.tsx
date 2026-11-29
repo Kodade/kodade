@@ -19,7 +19,6 @@ describe("TitleBar", () => {
     act(() => root.unmount());
     container.remove();
     appStore.setState({
-      shellV2Enabled: false,
       shellLayout: defaultShellLayout(),
     });
   });
@@ -44,6 +43,7 @@ describe("TitleBar", () => {
         container.querySelector(`header button[aria-label="${label}"]`),
       ).not.toBeNull();
     }
+    expect(container.querySelector("[data-shell-switch]")).toBeNull();
     expect(
       container.querySelector('header button[aria-label="open harness"]'),
     ).toBeNull();
@@ -55,17 +55,7 @@ describe("TitleBar", () => {
     ).toBeNull();
   });
 
-  it("keeps the shell tabs out of the title bar while the classic layout is in use", () => {
-    act(() => root.render(<TitleBar />));
-
-    expect(container.querySelector('header [role="tablist"]')).toBeNull();
-    expect(
-      container.querySelector('header button[aria-label="Use the tabbed layout"]'),
-    ).not.toBeNull();
-  });
-
   it("switches shell tabs from a pill group that the drag region does not swallow", () => {
-    act(() => appStore.setState({ shellV2Enabled: true }));
     act(() => root.render(<TitleBar />));
 
     const tabs = [
@@ -92,7 +82,6 @@ describe("TitleBar", () => {
   });
 
   it("pairs each pill with its panel and roves focus with the arrow keys", () => {
-    act(() => appStore.setState({ shellV2Enabled: true }));
     act(() => root.render(<TitleBar />));
 
     const tabs = [
@@ -138,21 +127,9 @@ describe("TitleBar", () => {
     expect(document.activeElement).toBe(tabs[0]);
   });
 
-  it("always offers the escape hatch back to the classic layout", () => {
-    act(() => appStore.setState({ shellV2Enabled: true }));
-    act(() => root.render(<TitleBar />));
-
-    const toggle = container.querySelector<HTMLButtonElement>(
-      'header button[aria-label="Use the classic layout"]',
-    )!;
-    act(() => toggle.click());
-    expect(appStore.getState().shellV2Enabled).toBe(false);
-  });
-
   it("keeps every pill rendered and clickable while the Task tab is active", () => {
     act(() =>
       appStore.setState({
-        shellV2Enabled: true,
         shellLayout: { ...defaultShellLayout(), activeTab: "task" },
       }),
     );

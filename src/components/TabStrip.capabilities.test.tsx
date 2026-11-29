@@ -23,7 +23,6 @@ vi.mock("../store/appStore", () => ({
   filesStore: filesState,
   memoryStore: memoryState,
   appStore: createStore(() => ({
-    shellV2Enabled: false,
     shellLayout: { activeTab: "code" },
   })),
 }));

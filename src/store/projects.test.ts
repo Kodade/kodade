@@ -283,6 +283,68 @@ describe("projects store", () => {
     expect(second.store.getState().ambientPromptEnabled).toBe(true);
   });
 
+  it("keeps a pre-hydration switch of the background prompt back on", async () => {
+    const storage = new MockStorage();
+    storage.doc = JSON.stringify({
+      version: STORAGE_VERSION,
+      projects: [],
+      activeProjectId: null,
+      ambientPromptEnabled: false,
+    });
+    storage.deferRead = true;
+    const { store } = makeStore(storage);
+
+    const hydrateP = store.getState().hydrate();
+    store.getState().setAmbientPromptEnabled(true);
+    storage.resolveRead();
+    await hydrateP;
+
+    expect(store.getState().ambientPromptEnabled).toBe(true);
+    await store.getState().flushPersistence();
+    expect((JSON.parse(storage.doc!) as PersistedDoc).ambientPromptEnabled).toBe(
+      true,
+    );
+  });
+
+  it("keeps a pre-hydration reset of the background prompt override", async () => {
+    const storage = new MockStorage();
+    storage.doc = JSON.stringify({
+      version: STORAGE_VERSION,
+      projects: [],
+      activeProjectId: null,
+      ambientPromptOverride: "Only speak in haiku.",
+    });
+    storage.deferRead = true;
+    const { store } = makeStore(storage);
+
+    const hydrateP = store.getState().hydrate();
+    store.getState().setAmbientPromptOverride(null);
+    storage.resolveRead();
+    await hydrateP;
+
+    expect(store.getState().ambientPromptOverride).toBeNull();
+    await store.getState().flushPersistence();
+    expect(
+      (JSON.parse(storage.doc!) as PersistedDoc).ambientPromptOverride,
+    ).toBeUndefined();
+  });
+
+  it("takes the saved background prompt when nothing was touched before hydration", async () => {
+    const storage = new MockStorage();
+    storage.doc = JSON.stringify({
+      version: STORAGE_VERSION,
+      projects: [],
+      activeProjectId: null,
+      ambientPromptEnabled: false,
+      ambientPromptOverride: "Only speak in haiku.",
+    });
+    const { store } = makeStore(storage);
+    await store.getState().hydrate();
+
+    expect(store.getState().ambientPromptEnabled).toBe(false);
+    expect(store.getState().ambientPromptOverride).toBe("Only speak in haiku.");
+  });
+
   it("persists the sidebar rail mode across a restart", async () => {
     const storage = new MockStorage();
     const first = makeStore(storage);
@@ -827,40 +889,50 @@ describe("projects store", () => {
   });
 
   it("overlapping persists land in call order (no stale write wins)", async () => {
-    const finished: string[] = [];
-    let releaseFirst!: () => void;
-    let call = 0;
-    const gatedStorage = {
-      read: async () => null,
-      write: async (contents: string) => {
-        call += 1;
-        if (call === 1) {
-          await new Promise<void>((r) => (releaseFirst = r));
-          finished.push("first");
-        } else {
-          finished.push("second");
-        }
-        void contents;
-      },
-      readDoc: async () => null,
-      writeDoc: async () => undefined,
-      deleteDoc: async () => undefined,
-    };
-    const { registry } = fakeRegistry();
-    const store = createProjectsStore({
-      storage: gatedStorage,
-      registry,
-      newId: idGen(),
-    });
-    void store.getState().hydrate();
+    vi.useFakeTimers();
+    try {
+      const events: string[] = [];
+      let releaseFirst!: () => void;
+      let call = 0;
+      const gatedStorage = {
+        read: async () => null,
+        write: async () => {
+          call += 1;
+          const name = call === 1 ? "first" : "second";
+          events.push(`start ${name}`);
+          if (call === 1) {
+            await new Promise<void>((r) => (releaseFirst = r));
+          }
+          events.push(`finish ${name}`);
+        },
+        readDoc: async () => null,
+        writeDoc: async () => undefined,
+        deleteDoc: async () => undefined,
+      };
+      const { registry } = fakeRegistry();
+      const store = createProjectsStore({
+        storage: gatedStorage,
+        registry,
+        newId: idGen(),
+      });
+      void store.getState().hydrate();
 
-    const first = store.getState().addProject("/repos/alpha");
-    const second = store.getState().addProject("/repos/beta");
-    await new Promise((r) => setTimeout(r, 10));
-    expect(finished).toEqual([]);
-    releaseFirst();
-    await Promise.all([first, second]);
-    expect(finished).toEqual(["first", "second"]);
+      const first = store.getState().addProject("/repos/alpha");
+      const second = store.getState().addProject("/repos/beta");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(events).toEqual(["start first"]);
+
+      releaseFirst();
+      await Promise.all([first, second]);
+      expect(events).toEqual([
+        "start first",
+        "finish first",
+        "start second",
+        "finish second",
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("removing a project keeps the app-level pane layout", async () => {
@@ -2965,7 +3037,6 @@ describe("v2 shell state (#62)", () => {
         code: { mode: "chat", chatPct: 70, expanded: null },
         editor: { filesPct: 40, panels: { github: true, review: false } },
       },
-      shellV2: true,
     } satisfies PersistedDoc);
     const { store } = makeStore(storage);
     await store.getState().hydrate();
@@ -2975,7 +3046,6 @@ describe("v2 shell state (#62)", () => {
       sidebarPct: 22,
       code: { mode: "chat", chatPct: 70 },
     });
-    expect(store.getState().shellV2Enabled).toBe(true);
   });
 
   it("falls back to the v1 pane array so the first v2 boot keeps the sidebar width", async () => {
@@ -2990,7 +3060,6 @@ describe("v2 shell state (#62)", () => {
     await store.getState().hydrate();
 
     expect(store.getState().shellLayout.sidebarPct).toBe(22);
-    expect(store.getState().shellV2Enabled).toBe(true);
   });
 
   it("defaults the v2 shell layout when the document has neither field", async () => {
@@ -2999,13 +3068,11 @@ describe("v2 shell state (#62)", () => {
       version: STORAGE_VERSION,
       projects: [],
       activeProjectId: null,
-      shellV2: "yes" as unknown as boolean,
     } satisfies PersistedDoc);
     const { store } = makeStore(storage);
     await store.getState().hydrate();
 
     expect(store.getState().shellLayout.activeTab).toBe("code");
-    expect(store.getState().shellV2Enabled).toBe(true);
   });
 
   it("persists a new shell layout and rejects a malformed one", async () => {
@@ -3042,19 +3109,14 @@ describe("v2 shell state (#62)", () => {
 
     expect(JSON.parse(storage.doc!)).not.toHaveProperty("shell");
 
-    store.getState().setShellV2Enabled(false);
-    store.getState().setShellV2Enabled(true);
+    store
+      .getState()
+      .setShellLayout({ ...store.getState().shellLayout, activeTab: "agents" });
     await store.getState().flushPersistence();
     expect((JSON.parse(storage.doc!) as PersistedDoc).shell).toMatchObject({
       version: 2,
+      activeTab: "agents",
     });
-
-    store.getState().setShellV2Enabled(false);
-    await store.getState().flushPersistence();
-    const doc = JSON.parse(storage.doc!) as PersistedDoc;
-    expect(doc.shell).toMatchObject({ version: 2 });
-    expect(doc.shellV2).toBe(false);
-    expect(doc.shellV1Fallback).toBe(true);
   });
 
   it("keeps persisting a shell document that was already on disk", async () => {
@@ -3075,38 +3137,7 @@ describe("v2 shell state (#62)", () => {
     });
   });
 
-  it("persists the v2 shell toggle", async () => {
-    const { store, storage } = makeStore();
-    expect(store.getState().shellV2Enabled).toBe(true);
-
-    store.getState().setShellV2Enabled(false);
-    await store.getState().flushPersistence();
-    let doc = JSON.parse(storage.doc!) as PersistedDoc;
-    expect(doc.shellV1Fallback).toBe(true);
-    expect(doc.shellV2).toBe(false);
-
-    store.getState().setShellV2Enabled(true);
-    await store.getState().flushPersistence();
-    doc = JSON.parse(storage.doc!) as PersistedDoc;
-    expect(doc.shellV1Fallback).toBe(false);
-    expect(doc.shellV2).toBe(true);
-  });
-
-  it("gives an upgrading user the v2 shell despite a legacy shellV2: false", async () => {
-    const storage = new MockStorage();
-    storage.doc = JSON.stringify({
-      version: STORAGE_VERSION,
-      projects: [],
-      activeProjectId: null,
-      shellV2: false,
-    } satisfies PersistedDoc);
-    const { store } = makeStore(storage);
-    await store.getState().hydrate();
-
-    expect(store.getState().shellV2Enabled).toBe(true);
-  });
-
-  it("honors the explicit v1 escape hatch", async () => {
+  it("ignores the retired shell opt-out fields and no longer writes them", async () => {
     const storage = new MockStorage();
     storage.doc = JSON.stringify({
       version: STORAGE_VERSION,
@@ -3114,80 +3145,15 @@ describe("v2 shell state (#62)", () => {
       activeProjectId: null,
       shellV2: false,
       shellV1Fallback: true,
-    } satisfies PersistedDoc);
+    });
     const { store } = makeStore(storage);
     await store.getState().hydrate();
+    expect(store.getState().shellLayout).toEqual(defaultShellLayout());
 
-    expect(store.getState().shellV2Enabled).toBe(false);
-  });
-
-  it("lets an explicit fallback outrank a legacy shellV2: true", async () => {
-    const storage = new MockStorage();
-    storage.doc = JSON.stringify({
-      version: STORAGE_VERSION,
-      projects: [],
-      activeProjectId: null,
-      shellV2: true,
-      shellV1Fallback: true,
-    } satisfies PersistedDoc);
-    const { store } = makeStore(storage);
-    await store.getState().hydrate();
-
-    expect(store.getState().shellV2Enabled).toBe(false);
-  });
-
-  it("keeps a pre-hydration switch to the classic shell", async () => {
-    const storage = new MockStorage();
-    storage.doc = JSON.stringify({
-      version: STORAGE_VERSION,
-      projects: [],
-      activeProjectId: null,
-    } satisfies PersistedDoc);
-    storage.deferRead = true;
-    const { store } = makeStore(storage);
-
-    const hydrateP = store.getState().hydrate();
-    store.getState().setShellV2Enabled(false);
-    storage.resolveRead();
-    await hydrateP;
-
-    expect(store.getState().shellV2Enabled).toBe(false);
-  });
-
-  it("keeps a pre-hydration switch back to the tabbed shell", async () => {
-    const storage = new MockStorage();
-    storage.doc = JSON.stringify({
-      version: STORAGE_VERSION,
-      projects: [],
-      activeProjectId: null,
-      shellV2: false,
-      shellV1Fallback: true,
-    } satisfies PersistedDoc);
-    storage.deferRead = true;
-    const { store } = makeStore(storage);
-
-    const hydrateP = store.getState().hydrate();
-    store.getState().setShellV2Enabled(true);
-    storage.resolveRead();
-    await hydrateP;
-
-    expect(store.getState().shellV2Enabled).toBe(true);
+    store.getState().setTheme("dark");
     await store.getState().flushPersistence();
-    expect(
-      (JSON.parse(storage.doc!) as PersistedDoc).shellV1Fallback,
-    ).toBe(false);
-  });
-
-  it("round-trips the escape hatch through persistence", async () => {
-    const { store, storage } = makeStore();
-    store.getState().setShellV2Enabled(false);
-    await store.getState().flushPersistence();
-    expect(
-      (JSON.parse(storage.doc!) as PersistedDoc).shellV1Fallback,
-    ).toBe(true);
-
-    const { store: reloaded } = makeStore(storage);
-    await reloaded.getState().hydrate();
-    expect(reloaded.getState().shellV2Enabled).toBe(false);
+    const doc = JSON.parse(storage.doc!) as Record<string, unknown>;
+    expect(doc).not.toHaveProperty("shellV2");
+    expect(doc).not.toHaveProperty("shellV1Fallback");
   });
 });

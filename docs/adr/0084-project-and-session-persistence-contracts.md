@@ -41,11 +41,10 @@ terminal registry.
   for a session that has since exited, and drops a stale older poll batch via
   an ordering token. Polling covers only sessions on screen, skips when hidden,
   and schedules once.
-- Shell v2 default: absent or invalid shell fields mean the v2 shell is on.
-  The legacy `shellV2` field was written on every persist while the default
-  was off, so a stored `false` is not an opt-out. A v1-only session does not
-  freeze a derived v2 layout document; using the v2 shell does, and the layout
-  is remembered when switching back.
+- Shell layout: absent or invalid shell fields mean the default tabbed layout.
+  The retired `shellV2` and `shellV1Fallback` fields are ignored on read and
+  never written (ADR 0110). The `shell` document is written only once the user
+  has changed it, so a derived layout is not frozen.
 - Login terminals (`launchInSession`, `canOpenLoginTerminal`): a login shell
   hosts at project scope, so an active project can open one with no chat
   selected. A live standalone terminal of the same provider is reused; a

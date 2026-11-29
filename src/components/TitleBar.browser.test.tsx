@@ -9,7 +9,6 @@ vi.mock("../release/manifest", () => {
     voice: false,
     ssh: false,
     work: true,
-    shell: false,
     browser: false,
   };
   return {
@@ -38,7 +37,6 @@ vi.mock("../store/appStore", () => ({
     clearError: () => undefined,
   })),
   appStore: createStore(() => ({
-    shellV2Enabled: false,
     shellLayout: { activeTab: "code" },
   })),
 }));

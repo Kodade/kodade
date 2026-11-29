@@ -23,7 +23,6 @@ describe("compiled public surface", () => {
       false,
       false,
       true,
-      true,
       false,
     ]);
   });
@@ -33,10 +32,6 @@ describe("compiled public surface", () => {
     expect(RELEASE_MANIFEST.features.local).toBe(false);
     expect(RELEASE_MANIFEST.features.ssh).toBe(false);
     expect(RELEASE_MANIFEST.features.work).toBe(true);
-  });
-
-  it("ships the v2 tabbed shell as the supported product (#65)", () => {
-    expect(RELEASE_MANIFEST.features.shell).toBe(true);
   });
 
   it("compiles without the archived embedded browser (#62)", () => {

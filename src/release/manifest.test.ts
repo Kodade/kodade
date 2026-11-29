@@ -8,7 +8,6 @@ describe("release manifest", () => {
       voice: false,
       ssh: false,
       work: true,
-      shell: true,
       browser: false,
     });
   });
@@ -19,7 +18,6 @@ describe("release manifest", () => {
       voice: true,
       ssh: true,
       work: true,
-      shell: true,
       browser: true,
     });
   });
