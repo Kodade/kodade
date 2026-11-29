@@ -231,6 +231,76 @@ fn write_file_preserves_permissions() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn list_dir_ignores_a_parent_repository_that_ignores_the_project() {
+    let home = temp_dir("list-parent-repo");
+    std::fs::create_dir(home.join(".git")).unwrap();
+    std::fs::write(home.join(".gitignore"), b"*\n").unwrap();
+    let project = home.join("scratch/proj");
+    for name in ["src", "node_modules"] {
+        std::fs::create_dir_all(project.join(name)).unwrap();
+    }
+
+    let entries = list_dir(project.to_str().unwrap()).expect("list ok");
+    let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, vec!["src"]);
+
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[cfg(unix)]
+#[test]
+fn write_file_saves_when_file_security_cannot_be_read() {
+    use std::os::unix::fs::PermissionsExt;
+
+    if std::process::Command::new("id")
+        .arg("-u")
+        .output()
+        .is_ok_and(|out| out.stdout.starts_with(b"0\n"))
+    {
+        return;
+    }
+    let dir = temp_dir("write-unreadable-security");
+    let path = dir.join("drop.txt");
+    std::fs::write(&path, b"old").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o200)).unwrap();
+
+    write_file(path.to_str().unwrap(), "new").expect("save must not fail on security copy");
+
+    let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o200);
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn write_file_over_a_fifo_does_not_block() {
+    let dir = temp_dir("write-fifo");
+    let path = dir.join("pipe");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&path)
+        .status()
+        .unwrap();
+    assert!(made.success());
+
+    let (tx, rx) = channel();
+    let target = path.to_str().unwrap().to_string();
+    std::thread::spawn(move || {
+        let _ = tx.send(write_file(&target, "saved"));
+    });
+
+    let result = rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("save over a FIFO must not hang");
+    result.expect("save ok");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "saved");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 const TEST_XATTR: &str = if cfg!(target_os = "macos") {
     "com.kodade.test-tag"

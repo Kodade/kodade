@@ -16,8 +16,14 @@ Inside a git repository the repository decides. `fs::list_dir` and the filtered
 watcher find the nearest ancestor holding `.git`, then hide a directory only
 when git would ignore it: nested `.gitignore` files from the directory's parent
 up to the repository root (deeper files win, negations apply), then
-`.git/info/exclude`, then the user's global excludes file. `.git` itself is
-always hidden. The `ignore` crate parses the rules, because gitignore
+`.git/info/exclude`, then the user's global excludes file, anchored at the
+repository root (never the process working directory, which is `/` when Finder
+launches the app). `.git` itself is always hidden.
+
+A parent repository applies only when the project folder is the repository
+root or a subdirectory the repository does not ignore. A dotfiles repository at
+`~` whose `.gitignore` is `*` ignores `~/scratch/proj`, so that project falls
+back to the default names instead of losing every directory. The `ignore` crate parses the rules, because gitignore
 semantics (anchoring, `**`, negation, directory-only patterns) are too subtle
 to reimplement.
 
@@ -34,8 +40,11 @@ it is already shared with the team.
 
 - A repository that does not ignore `node_modules` shows it. That matches
   `git status`.
-- Rules are read on each listing and cached per watcher; a `.gitignore` or
-  `.git/info/exclude` change clears the watcher cache.
+- Rules are read on each listing and cached per watcher. A `.gitignore` change
+  outside an ignored tree, a `.git/info/exclude` change, or a `.git` created at
+  the watched root (`git init`) reloads everything: repository root, global
+  excludes, and per-directory rules. A `.gitignore` written inside an ignored
+  tree such as `node_modules` keeps the cache.
 - KödWork's own scan (`kodwork.rs`) keeps its separate list; it is not the
   Files pane.
 - The `ignore` crate and its `globset` dependency join the license bundle.

@@ -26,16 +26,21 @@ instead of keeping copies. Platform differences and races drive most of the code
   is updated and the link stays; a rename cannot cross filesystems or replace
   the link), write a unique `create_new` (O_EXCL) temp file in the referent's
   directory so a precreated symlink at a predictable temp path is never
-  followed, copy the original file security (below), fsync, then rename. An
+  followed, copy the original file security (below) when the target is a
+  regular file (a FIFO or device is never opened, so a save cannot block on
+  it), fsync, then rename. An
   existing non-writable target fails up front, because a Unix rename over a read-only
   file succeeds when the directory is writable. The directory fsync is best
   effort: some platforms refuse it and the write already succeeded. Temp names
   carry a sequence number so concurrent writers never collide.
 - File security on an existing target (`preserve_file_security`) is copied to
   the temp file before the rename, for editor saves and config writes alike.
-  ACLs are required: macOS copies them with `fcopyfile(COPYFILE_ACL)`, Linux
-  copies the `system.posix_acl_access` attribute, Windows copies the DACL, and
-  a failure aborts the write. Other extended attributes (macOS quarantine and
+  macOS copies ACLs with `fcopyfile(COPYFILE_ACL)`, Linux copies the
+  `system.posix_acl_access` attribute, and Windows copies the DACL. For config
+  writes (`atomic_write_bytes`) an ACL or mode failure aborts the write. For
+  editor saves (`write_file`) it is logged and the save goes on, because
+  CIFS, ntfs-3g, FUSE, smbfs, FAT/exFAT, and a Windows DACL without
+  READ_CONTROL refuse the copy and refusing the save would lose the edit. Other extended attributes (macOS quarantine and
   Finder tags, Linux `user.*` and SELinux labels) are copied with
   `fcopyfile(COPYFILE_XATTR)` on macOS and `flistxattr`/`fgetxattr`/
   `fsetxattr` on Linux; an attribute copy the kernel refuses is logged and the

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use ignore::gitignore::{gitconfig_excludes_path, Gitignore, GitignoreBuilder};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
 
@@ -38,7 +38,11 @@ pub enum FileRead {
 
 pub type ChangeSink = Arc<dyn Fn(Vec<String>) + Send + Sync>;
 
+type ExcludesSource = Box<dyn Fn() -> Option<PathBuf> + Send>;
+
 struct IgnoreRules {
+    project: PathBuf,
+    global_excludes: ExcludesSource,
     repo_root: Option<PathBuf>,
     global: Gitignore,
     info_exclude: Gitignore,
@@ -47,31 +51,60 @@ struct IgnoreRules {
 
 impl IgnoreRules {
     fn for_path(path: &Path) -> Self {
-        let repo_root = path
+        Self::with_global_excludes(path, Box::new(gitconfig_excludes_path))
+    }
+
+    fn with_global_excludes(path: &Path, global_excludes: ExcludesSource) -> Self {
+        let mut rules = Self {
+            project: path.to_path_buf(),
+            global_excludes,
+            repo_root: None,
+            global: Gitignore::empty(),
+            info_exclude: Gitignore::empty(),
+            per_dir: HashMap::new(),
+        };
+        rules.load();
+        rules
+    }
+
+    fn load(&mut self) {
+        self.per_dir.clear();
+        self.repo_root = self
+            .project
             .ancestors()
             .find(|dir| dir.join(".git").exists())
             .map(Path::to_path_buf);
-        let (global, info_exclude) = match &repo_root {
-            Some(root) => (
-                Gitignore::global().0,
-                gitignore_from(root, &root.join(".git").join("info").join("exclude")),
-            ),
-            None => (Gitignore::empty(), Gitignore::empty()),
+        let Some(root) = self.repo_root.clone() else {
+            self.global = Gitignore::empty();
+            self.info_exclude = Gitignore::empty();
+            return;
         };
-        Self {
-            repo_root,
-            global,
-            info_exclude,
-            per_dir: HashMap::new(),
+        self.global = match (self.global_excludes)() {
+            Some(file) => gitignore_from(&root, &file),
+            None => Gitignore::empty(),
+        };
+        self.info_exclude = gitignore_from(&root, &root.join(".git").join("info").join("exclude"));
+        if self.repository_ignores_project(&root) {
+            self.repo_root = None;
+            self.global = Gitignore::empty();
+            self.info_exclude = Gitignore::empty();
+            self.per_dir.clear();
         }
     }
 
+    fn repository_ignores_project(&mut self, root: &Path) -> bool {
+        let mut between: Vec<PathBuf> = self
+            .project
+            .ancestors()
+            .take_while(|dir| *dir != root && dir.starts_with(root))
+            .map(Path::to_path_buf)
+            .collect();
+        between.reverse();
+        between.iter().any(|dir| self.hides_dir(dir))
+    }
+
     fn forget_cached(&mut self) {
-        self.per_dir.clear();
-        if let Some(root) = &self.repo_root {
-            self.info_exclude =
-                gitignore_from(root, &root.join(".git").join("info").join("exclude"));
-        }
+        self.load();
     }
 
     fn hides_dir(&mut self, dir: &Path) -> bool {
@@ -229,8 +262,21 @@ pub fn write_file(path: &str, contents: &str) -> Result<(), String> {
     };
     let target = target.as_path();
     assert_writable(target)?;
-    let security_source = target.exists().then_some(target);
-    atomic_write_bytes(target, contents.as_bytes(), security_source)
+    let security_source = std::fs::metadata(target)
+        .is_ok_and(|meta| meta.is_file())
+        .then_some(target);
+    atomic_write(
+        target,
+        contents.as_bytes(),
+        security_source,
+        SecurityCopy::BestEffort,
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SecurityCopy {
+    Required,
+    BestEffort,
 }
 
 pub(crate) fn assert_writable(path: &Path) -> Result<(), String> {
@@ -247,6 +293,15 @@ pub(crate) fn atomic_write_bytes(
     bytes: &[u8],
     security_source: Option<&Path>,
 ) -> Result<(), String> {
+    atomic_write(target, bytes, security_source, SecurityCopy::Required)
+}
+
+fn atomic_write(
+    target: &Path,
+    bytes: &[u8],
+    security_source: Option<&Path>,
+    security_copy: SecurityCopy,
+) -> Result<(), String> {
     let parent = target
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -257,7 +312,7 @@ pub(crate) fn atomic_write_bytes(
     let (mut file, tmp) = create_temp_excl(parent, ".kodade.tmp")?;
     let result = (|| {
         if let Some(source) = security_source {
-            preserve_file_security(source, &tmp, &file)?;
+            preserve_file_security(source, &tmp, &file, security_copy)?;
         }
         file.write_all(bytes)
             .map_err(|e| format!("write {}: {e}", tmp.display()))?;
@@ -283,22 +338,65 @@ fn preserve_file_security(
     source: &Path,
     _destination_path: &Path,
     destination: &File,
+    security_copy: SecurityCopy,
 ) -> Result<(), String> {
-    let source_file = File::open(source)
-        .map_err(|error| format!("open file security source {}: {error}", source.display()))?;
-    #[cfg(target_os = "macos")]
-    copy_macos_acl_and_xattrs(&source_file, destination)?;
-    #[cfg(target_os = "linux")]
-    copy_linux_xattrs(&source_file, destination)?;
+    let mut failures = Vec::new();
+    match File::open(source) {
+        Ok(source_file) => {
+            if let Err(error) = copy_acl_and_xattrs(&source_file, destination) {
+                failures.push(error);
+            }
+        }
+        Err(error) => failures.push(format!(
+            "open file security source {}: {error}",
+            source.display()
+        )),
+    }
     #[cfg(windows)]
-    copy_windows_dacl(source, _destination_path)?;
-    let permissions = source_file
-        .metadata()
-        .map_err(|error| format!("read file permissions {}: {error}", source.display()))?
-        .permissions();
-    destination
-        .set_permissions(permissions)
-        .map_err(|error| format!("preserve file permissions {}: {error}", source.display()))
+    if let Err(error) = copy_windows_dacl(source, _destination_path) {
+        failures.push(error);
+    }
+    match std::fs::metadata(source) {
+        Ok(meta) => {
+            if let Err(error) = destination.set_permissions(meta.permissions()) {
+                failures.push(format!(
+                    "preserve file permissions {}: {error}",
+                    source.display()
+                ));
+            }
+        }
+        Err(error) => failures.push(format!(
+            "read file permissions {}: {error}",
+            source.display()
+        )),
+    }
+    if failures.is_empty() {
+        return Ok(());
+    }
+    match security_copy {
+        SecurityCopy::Required => Err(failures.join("; ")),
+        SecurityCopy::BestEffort => {
+            for failure in failures {
+                eprintln!("kodade: file security not preserved: {failure}");
+            }
+            Ok(())
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn copy_acl_and_xattrs(source: &File, destination: &File) -> Result<(), String> {
+    copy_macos_acl_and_xattrs(source, destination)
+}
+
+#[cfg(target_os = "linux")]
+fn copy_acl_and_xattrs(source: &File, destination: &File) -> Result<(), String> {
+    copy_linux_xattrs(source, destination)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn copy_acl_and_xattrs(_source: &File, _destination: &File) -> Result<(), String> {
+    Ok(())
 }
 
 #[cfg(windows)]
@@ -981,10 +1079,14 @@ fn collect_paths(
     };
     for path in event.paths {
         if let Some(rules) = filter.as_deref_mut() {
-            if changes_ignore_rules(&path) {
+            let mut ignored = path_is_ignored(&path, root, rules);
+            if changes_repository_rules(&path, root)
+                || (!ignored && path.file_name().is_some_and(|name| name == ".gitignore"))
+            {
                 rules.forget_cached();
+                ignored = path_is_ignored(&path, root, rules);
             }
-            if path_is_ignored(&path, root, rules) {
+            if ignored {
                 continue;
             }
         }
@@ -1001,8 +1103,17 @@ fn collect_paths(
     }
 }
 
-fn changes_ignore_rules(path: &Path) -> bool {
-    path.file_name().is_some_and(|name| name == ".gitignore") || path.ends_with(".git/info/exclude")
+fn changes_repository_rules(path: &Path, root: &Path) -> bool {
+    let git_dir = if path.ends_with(".git/info/exclude") {
+        path.parent().and_then(Path::parent)
+    } else if path.file_name().is_some_and(|name| name == ".git") {
+        Some(path)
+    } else {
+        None
+    };
+    git_dir
+        .and_then(Path::parent)
+        .is_some_and(|dir| canonical_watch_path(dir) == canonical_watch_path(root))
 }
 
 #[cfg(test)]
@@ -1071,6 +1182,125 @@ mod tests {
             &mut rules
         ));
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    fn event_for(path: &Path) -> notify::Result<notify::Event> {
+        Ok(notify::Event::new(notify::EventKind::Any).add_path(path.to_path_buf()))
+    }
+
+    #[test]
+    fn a_parent_repository_that_ignores_the_project_does_not_hide_its_children() {
+        let home = std::fs::canonicalize(temp_dir("parent-repo")).unwrap();
+        std::fs::create_dir_all(home.join(".git")).unwrap();
+        std::fs::write(home.join(".gitignore"), "*\n").unwrap();
+        let project = home.join("scratch/proj");
+        for dir in ["src", "node_modules"] {
+            std::fs::create_dir_all(project.join(dir)).unwrap();
+        }
+        let mut rules = IgnoreRules::for_path(&project);
+
+        assert!(!path_is_ignored(
+            &project.join("src/main.rs"),
+            &project,
+            &mut rules
+        ));
+        assert!(path_is_ignored(
+            &project.join("node_modules/pkg"),
+            &project,
+            &mut rules
+        ));
+        let mut pending = HashSet::new();
+        collect_paths(
+            event_for(&project.join("src/main.rs")),
+            &mut pending,
+            &project,
+            Some(&mut rules),
+        );
+        assert!(pending.contains(&project.join("src/main.rs").to_string_lossy().to_string()));
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn global_excludes_are_anchored_to_the_repository_and_reload() {
+        let root = std::fs::canonicalize(temp_dir("global-excludes")).unwrap();
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        for dir in ["vendor", "other"] {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        let excludes = root.join(".git/test-global-excludes");
+        std::fs::write(&excludes, "/vendor/\n").unwrap();
+        let source = excludes.clone();
+        let mut rules =
+            IgnoreRules::with_global_excludes(&root, Box::new(move || Some(source.clone())));
+
+        assert!(rules.hides_dir(&root.join("vendor")));
+        assert!(!rules.hides_dir(&root.join("other")));
+
+        std::fs::write(&excludes, "/other/\n").unwrap();
+        rules.forget_cached();
+        assert!(!rules.hides_dir(&root.join("vendor")));
+        assert!(rules.hides_dir(&root.join("other")));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn git_init_inside_the_watched_folder_switches_to_its_gitignore() {
+        let root = std::fs::canonicalize(temp_dir("git-init")).unwrap();
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join(".gitignore"), "src/\n").unwrap();
+        let mut rules = IgnoreRules::for_path(&root);
+        assert!(!path_is_ignored(&root.join("src/a.rs"), &root, &mut rules));
+
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        let mut pending = HashSet::new();
+        collect_paths(
+            event_for(&root.join(".git")),
+            &mut pending,
+            &root,
+            Some(&mut rules),
+        );
+
+        assert!(path_is_ignored(&root.join("src/a.rs"), &root, &mut rules));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_gitignore_written_inside_an_ignored_tree_keeps_the_cached_rules() {
+        let root = std::fs::canonicalize(temp_dir("ignored-gitignore")).unwrap();
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        std::fs::create_dir_all(root.join("node_modules/pkg")).unwrap();
+        std::fs::write(root.join(".gitignore"), "node_modules/\n").unwrap();
+        let mut rules = IgnoreRules::for_path(&root);
+        assert!(rules.hides_dir(&root.join("node_modules")));
+
+        std::fs::write(root.join(".gitignore"), "").unwrap();
+        let nested = root.join("node_modules/pkg/.gitignore");
+        std::fs::write(&nested, "dist/\n").unwrap();
+        let mut pending = HashSet::new();
+        collect_paths(event_for(&nested), &mut pending, &root, Some(&mut rules));
+
+        assert!(pending.is_empty(), "{pending:?}");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn config_writes_still_fail_when_file_security_cannot_be_read() {
+        use std::os::unix::fs::PermissionsExt;
+
+        if unsafe { libc::geteuid() } == 0 {
+            return;
+        }
+        let dir = temp_dir("required-security");
+        let target = dir.join("config.json");
+        std::fs::write(&target, b"original").unwrap();
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o200)).unwrap();
+
+        assert!(atomic_write_bytes(&target, b"new", Some(&target)).is_err());
+
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"original");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[cfg(unix)]
