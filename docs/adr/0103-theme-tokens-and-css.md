@@ -32,7 +32,9 @@ list. `commentItalic` is an optional flag, not a color, so it is excluded from
 
 - `CSS_VARS` and `CHROME_VARS` map tokens to custom properties on `:root`.
   `styles.css` repeats that mapping in its `@theme` block, and the applier's
-  inline `:root` values override the CSS fallbacks. Shape tokens ride along
+  inline `:root` values override the CSS fallbacks.
+  `src/themes/css-sync.test.ts` parses `styles.css` and fails when a fallback,
+  a radius, or a light-scheme value drifts from the theme files or the maps. Shape tokens ride along
   with colors so a swap re-skins radii.
 - `color-scheme` follows the appearance so native controls and scrollbars match.
 - Status colors (success, warning, error) derive from the theme's own ANSI
@@ -63,6 +65,8 @@ list. `commentItalic` is an optional flag, not a color, so it is excluded from
 - The terminal ANSI `white` in Ködade Dark and `brightBlack` in Ködade Light
   keep their pre-refresh hex on purpose. The ANSI palette is held stable, so
   they no longer mirror `ui.text` and `ui.textDim`.
+  `src/themes/css-sync.test.ts` pins both values and asserts they differ from
+  those ui tokens.
 - Both themes share one radius scale because radii do not depend on appearance.
 - Brand amber lives in `src/themes/brand.ts`, with a deeper variant for text
   and controls on light surfaces.
@@ -93,8 +97,10 @@ list. `commentItalic` is an optional flag, not a color, so it is excluded from
 - The type scale is bumped one pixel (`text-xs` 13, `sm` 15, `base` 17, `lg` 19,
   `xl` 21) because app type ran 1–2px small against reference desktop apps
   (issue #96). Only font size changes; line heights keep Tailwind's defaults.
-  `--text-2xs` (11px) is font-size only so it can stand in for `text-[10px]`,
-  which inherits its line height.
+  `--text-2xs` (11px) is font-size only, so it is a drop-in for the old
+  `text-[10px]`, which inherited its line height. Every `text-[10px]` call site
+  now uses `text-2xs`; the one-pixel bump matches the rest of the scale. Do
+  not add `text-[10px]` back.
 - The status-dot pulse (`kd-dot-pulse`, DESIGN.md §4.6) uses `currentColor`, so
   it must be paired with a `text-*` utility on the same element. The sidebar
   toggles the class from session state. Under `prefers-reduced-motion` the
@@ -107,4 +113,5 @@ list. `commentItalic` is an optional flag, not a color, so it is excluded from
 
 - A new token key needs the schema, the applier map, the `@theme` mapping in
   `styles.css`, and both Ködade themes.
-- The hand-copied fallback values are tracked in an issue.
+- The `styles.css` fallbacks stay hand-copied, but the sync test fails when
+  they drift from the theme files.

@@ -9,6 +9,7 @@ export default defineConfig({
   test: {
     environment: "happy-dom",
     include: ["src/**/*.test.{ts,tsx}", "cli/**/*.test.ts"],
+    css: { include: [/styles\.css/] },
     setupFiles: ["./src/test-setup.ts"],
   },
 });
