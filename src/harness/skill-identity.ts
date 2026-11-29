@@ -1,7 +1,3 @@
-// Provenance-backed logical identity for skill copies. Physical paths remain
-// the mutation boundary; this identity is display-only and never authorizes a
-// write or turns an unowned directory into a managed one.
-
 export const KODADE_PROJECT_SKILL_MARKER = ".kodade-skill.json";
 export const KODSKILLS_MARKER_NAME = ".kodskills.json";
 

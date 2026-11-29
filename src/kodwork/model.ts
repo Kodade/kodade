@@ -1,14 +1,3 @@
-// KödWork's task shape and its on-disk document (#43).
-//
-// A task is "describe an outcome, an agent works in the background": the model
-// keeps the outcome text, run configuration, and a PROGRESS projection (plan
-// items, tool lines, status, final summary) — deliberately not a transcript.
-// Task documents live outside the main persisted doc, one JSON file per task
-// (`kodwork/<taskId>.json`), for the same two reasons KödChat transcripts do:
-// they are unbounded relative to the main doc, and the outcome/summary text is
-// private. Nothing here is ever handed to the Activity module or KödMem —
-// those receive ids, counts, and short generic reasons only.
-
 import type { AgentPlanItem } from "../agents/contract";
 import type { TokenUsage } from "../inference/backend";
 import type { ToolCall } from "../local/toolcall";
@@ -25,8 +14,6 @@ import {
   type KodworkReview,
 } from "./ledger";
 
-// draft → running → needs-user | done | failed | cancelled. A settled task
-// (done/failed/cancelled) can be resumed, which returns it to running.
 export type KodworkTaskState =
   | "draft"
   | "running"
@@ -39,17 +26,12 @@ export function isSettledTaskState(state: KodworkTaskState): boolean {
   return state === "done" || state === "failed" || state === "cancelled";
 }
 
-// The inbox group a task belongs to — the same vocabulary the Activity module
-// projects (needs-user / working / settled). Drafts read as settled: they are
-// waiting on the user's Start, not on the agent.
 export function taskGroup(state: KodworkTaskState): WorkspaceGroupKind {
   if (state === "needs-user") return "needs-user";
   if (state === "running") return "working";
   return "settled";
 }
 
-// One tool call, summarized: name, a short detail line, and whether it landed.
-// `ok` is null while the call is still running.
 export type KodworkToolLine = {
   id: string;
   tool: string;
@@ -57,10 +39,6 @@ export type KodworkToolLine = {
   ok: boolean | null;
 };
 
-// A post-run conversation turn (#100). Kept separate from `summary` — the
-// agent's final report for the last WORK pass — so a follow-up question never
-// overwrites the report the user is discussing. Not a full chat transcript:
-// just enough to read the discussion back after a reload.
 export type KodworkDiscussionEntry = {
   role: "user" | "agent";
   text: string;
@@ -68,12 +46,9 @@ export type KodworkDiscussionEntry = {
 };
 
 export type KodworkTask = {
-  id: string; // the SessionMeta id — a task IS a session of kind "work"
+  id: string;
   projectId: string;
-  // Absolute folder the agent runs in. Defaults to the project root; kept on
-  // the task because projects are renameable and tasks may target a subfolder.
   folder: string;
-  // The outcome the user asked for. Never leaves the kodwork store.
   outcome: string;
   title: string;
   providerId: string;
@@ -81,22 +56,12 @@ export type KodworkTask = {
   state: KodworkTaskState;
   plan: AgentPlanItem[];
   tools: KodworkToolLine[];
-  // Short live status while the agent runs (latest thinking head). Runtime
-  // color for the progress view; persisted so a reload shows the last state.
   statusText: string | null;
-  // The agent's final report for the last run.
   summary: string | null;
-  // Post-completion Q&A on the same provider session (#100). Empty for a task
-  // that never had a discuss turn.
   discussion: KodworkDiscussionEntry[];
   usage: TokenUsage | null;
-  // Produced files must pass this gate before a successful run is final.
   review: KodworkReview;
-  // Terminal result held behind a pending output review. A failed/cancelled
-  // run can still change files and must not bypass the same review gate.
   reviewOutcomeState: "done" | "failed" | "cancelled" | "needs-user" | null;
-  // Fingerprints from reject/resume cycles. Three identical outputs stop the
-  // loop before another paid run is started.
   rejectionFingerprints: string[];
   doomLoop: boolean;
   permissionRequest: ClaudePermissionRequest | null;
@@ -105,11 +70,8 @@ export type KodworkTask = {
   recurrence: KodworkRecurrence | null;
   scheduleReceipts: KodworkScheduleReceipt[];
   scheduledFromTaskId: string | null;
-  // The CLI's own session id, so a resume continues rather than starting cold.
   resumeId: string | null;
   error: string | null;
-  // The last run failed on authentication — resume is pointless until the
-  // user logs the CLI in through a real terminal.
   needsLogin: boolean;
   createdAt: number;
   updatedAt: number;
@@ -139,13 +101,10 @@ export type PersistedKodworkTask = Omit<KodworkTask, "updatedAt"> & {
   updatedAt: number;
 };
 
-// Document name for a task. Rust's storage validator confines this to the app
-// data dir; the id is a UUID in production.
 export function kodworkDocName(taskId: string): string {
   return `kodwork/${taskId}.json`;
 }
 
-// Bounds: a runaway agent must not grow a task document without limit.
 export const MAX_PLAN_ITEMS = 200;
 export const MAX_TOOL_LINES = 500;
 const MAX_STATUS_CHARS = 160;
@@ -158,13 +117,11 @@ export const MAX_DISCUSSION_ENTRIES = 200;
 
 export const DEFAULT_TASK_TITLE = "New task";
 
-// A task is titled from its outcome text, same distillation as chat threads.
 export function titleFromOutcome(outcome: string): string {
   const title = titleFromMessage(outcome);
   return title === "New chat" ? DEFAULT_TASK_TITLE : title;
 }
 
-// The most recent non-empty line, capped — the progress view's live status.
 export function clampStatus(text: string): string {
   const line =
     text
@@ -181,8 +138,6 @@ export function clampSummary(text: string): string {
     : text;
 }
 
-// A short, human-readable detail for a tool line, from the argument keys the
-// shipped dialects actually use. Stays inside the kodwork store/doc.
 const DETAIL_ARG_KEYS = ["file_path", "path", "command", "pattern", "url", "query"];
 
 export function toolDetail(call: ToolCall): string | null {
@@ -264,10 +219,6 @@ export function toPersistedTask(task: KodworkTask): PersistedKodworkTask {
   };
 }
 
-// Parse a task document defensively: a hand-edited or half-written file must
-// degrade to "no saved task", never break the pane. A task persisted while
-// running reloads as needs-user — its process died with the app, so it needs
-// the user to resume, and must never reload stuck "working".
 export function parsePersistedTask(raw: string): PersistedKodworkTask | null {
   let value: unknown;
   try {
@@ -316,7 +267,6 @@ export function parsePersistedTask(raw: string): PersistedKodworkTask | null {
       ? doc.rejectionFingerprints.filter((value): value is string => typeof value === "string").slice(-3)
       : [],
     doomLoop: doc.doomLoop === true,
-    // A permission request belongs to a live process and cannot survive reload.
     permissionRequest: null,
     alwaysAllowedTools: Array.isArray(doc.alwaysAllowedTools)
       ? doc.alwaysAllowedTools.filter((value): value is string => typeof value === "string").slice(0, 100)
@@ -596,7 +546,6 @@ function parseReview(value: unknown): KodworkReview {
       : "idle";
   return {
     kind: review.kind === "git" || review.kind === "folder" ? review.kind : null,
-    // A process cannot still be collecting after an app restart.
     status: status === "collecting" ? "pending" : status,
     files: parseReviewFiles(review.files),
     feedback:

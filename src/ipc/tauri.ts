@@ -1,7 +1,3 @@
-// Real Tauri implementations of the IPC contracts. The only file in the
-// frontend that touches @tauri-apps/api or Tauri plugins directly — everything
-// else goes through the contract interfaces so it can be mocked in tests.
-
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { appDataDir, join } from "@tauri-apps/api/path";
@@ -98,9 +94,6 @@ export const tauriVox: VoxIpc = {
   async start(args: VoxStartArgs, onEvent: (event: VoxEvent) => void): Promise<string> {
     const channel = new Channel<VoxEvent>();
     channel.onmessage = onEvent;
-    // The Channel arg must match the engine's `on_event` parameter (Tauri v2
-    // maps snake_case Rust params to camelCase JS keys). Sending it as
-    // `channel` would leave the command with no event sink.
     return invoke<string>(CMD.voxStart, { ...args, onEvent: channel });
   },
   stop: () => invoke<VoxStopResult>(CMD.voxStop),
@@ -112,7 +105,6 @@ export const tauriVox: VoxIpc = {
   ): Promise<VoxDownloadResult> {
     const channel = new Channel<VoxDownloadProgress>();
     channel.onmessage = onProgress;
-    // Matches the engine's `on_progress` parameter name (see start() above).
     return invoke<VoxDownloadResult>(CMD.voxDownloadModel, { ...args, onProgress: channel });
   },
   async onError(handler: (event: VoxErrorEvent) => void): Promise<Unlisten> {
@@ -122,8 +114,6 @@ export const tauriVox: VoxIpc = {
     return join(await modelsDirectory(modelsDir), fileName);
   },
   async deleteModel(path: string, modelsDir?: string | null): Promise<void> {
-    // The frozen voice command surface intentionally has no delete command.
-    // Reuse the existing path-confined recoverable deletion operation instead.
     return invoke<void>(CMD.trash, { root: await modelsDirectory(modelsDir), path });
   },
   async listInputDevices(): Promise<string[]> {
@@ -157,8 +147,6 @@ export const tauriStorage: StorageIpc = {
   deleteDoc: (name: string) => invoke<void>(CMD.storageDeleteDoc, { name }),
 };
 
-// KödChat headless runs. `start` hands Rust an already-built argv; every line
-// that comes back is parsed by the provider's stream adapter, never here.
 export const tauriAgent: AgentIpc = {
   start: (args: AgentStartArgs) => invoke<void>(CMD.agentStart, { ...args }),
   send: (args: AgentSendArgs) => invoke<void>(CMD.agentSend, { ...args }),
@@ -174,14 +162,12 @@ export const tauriAgent: AgentIpc = {
 };
 
 export const tauriPlatform: PlatformIpc = {
-  // Native folder picker; null when the user cancels.
   async pickFolder(): Promise<string | null> {
     const picked = await openDialog({ directory: true, multiple: false });
     return typeof picked === "string" ? picked : null;
   },
   pickProjectSkill: () =>
     invoke<ProjectSkillSourceBundle | null>(CMD.projectSkillPick),
-  // Webview drag-and-drop; only "drop" events carry both paths and position.
   async onFileDrop(handler: (drop: FileDropEvent) => void): Promise<Unlisten> {
     return getCurrentWebview().onDragDropEvent((evt) => {
       if (evt.payload.type === "drop") {
@@ -215,7 +201,6 @@ export const tauriFiles: FilesIpc = {
   async onChanged(handler: (e: FsChangedEvent) => void): Promise<Unlisten> {
     return listen<FsChangedEvent>(EVENT.fsChanged, (evt) => handler(evt.payload));
   },
-  // File-manager mutations (v1.1). Rust confines each to `root`.
   createFile: (root: string, path: string) =>
     invoke<void>(CMD.createFile, { root, path }),
   createDir: (root: string, path: string) =>
@@ -238,8 +223,6 @@ export const tauriKodwork: KodworkIpc = {
 };
 
 export const tauriConfig: ConfigIpc = {
-  // Both carry the active projectRoot so Rust's configguard can add it to the
-  // per-call allowlist alongside the known home-based config roots.
   scan: (root: string, projectRoot: string) =>
     invoke<ConfigScan>(CMD.configScan, { root, projectRoot }),
   read: (path: string, projectRoot: string) =>
@@ -249,7 +232,6 @@ export const tauriConfig: ConfigIpc = {
   baselineText: (path: string, expectedHash: string, projectRoot: string) =>
     invoke<string>(CMD.configBaselineText, { path, expectedHash, projectRoot }),
   env: () => invoke<ConfigEnv>(CMD.configEnv),
-  // Guarded write surface (M10d). Rust authorizes each under configguard.
   rename: (path: string, newPath: string, projectRoot: string) =>
     invoke<void>(CMD.configRename, { path, newPath, projectRoot }),
   write: (path: string, contents: string, expectedHash: string, projectRoot: string) =>
@@ -289,7 +271,6 @@ export const tauriSsh: SshIpc = {
   detect: () => invoke<SshDetectResult>(CMD.sshDetect),
   readConfig: (path?: string) => invoke<string | null>(CMD.sshConfigRead, { path }),
   listDir: (path?: string) => invoke<string[] | null>(CMD.sshListDir, { path }),
-  // Tauri maps the JS `timeoutMs` key to Rust's `timeout_ms` arg.
   exec: (host: string, argv: string[], timeoutMs: number) =>
     invoke<SshExecResult>(CMD.sshExec, { host, argv, timeoutMs }),
 };

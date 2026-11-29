@@ -29,8 +29,6 @@ import {
   type WorkspaceProjectMapping,
 } from "./contract";
 
-// KödMem's sole frontend-to-native boundary. All database work stays behind
-// these async commands; React and stores only handle typed values.
 export const tauriMemory: MemoryIpc = {
   registerWorkspace: (root, displayName, color) =>
     invoke<MemoryWorkspace>(CMD.memoryRegisterWorkspace, { root, displayName, color }),

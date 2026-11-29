@@ -88,10 +88,6 @@ export function iconCategoryFor(path: string): Category {
   return CATEGORY_BY_EXTENSION[extension] ?? "generic";
 }
 
-// Category -> theme-derived tint (see applyCssVars in themes/applier.ts).
-// Neutral categories (generic/document/lockfile) stay on currentColor so the
-// tree keeps a quiet baseline; the fallback keeps icons legible if a variable
-// is ever unset (headless tests, first frame).
 const CATEGORY_COLOR: Partial<Record<Category, string>> = {
   "folder-open": "var(--kd-icon-folder, currentColor)",
   "folder-closed": "var(--kd-icon-folder, currentColor)",

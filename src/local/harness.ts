@@ -81,7 +81,6 @@ async function instructionSection(
   return `## ${label}\n${content.trim()}`;
 }
 
-/** Assemble the same AGENTS.md + enabled-skill artifacts the matrix scans. */
 export async function assembleLocalHarness(
   fs: HarnessReadFs,
   ctx: ScanContext,
@@ -114,9 +113,6 @@ export async function assembleLocalHarness(
     (section): section is string => section !== null,
   );
 
-  // A future project-scope skill with the same name replaces the global one.
-  // The catalog currently exposes Codex's global skills root only, but the
-  // precedence rule is explicit here so widening locations cannot change it.
   const skills = new Map<string, HarnessArtifact>();
   for (const artifact of [...globalInventory.artifacts, ...projectInventory.artifacts]) {
     if (artifact.kind === "skill" && artifact.enabled && artifact.status === "ok") {

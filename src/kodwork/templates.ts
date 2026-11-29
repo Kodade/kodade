@@ -8,8 +8,6 @@ export type KodworkTemplate = {
 
 const INSTALLED_STATUSES = new Set(["installed", "update", "modified", "external"]);
 
-// A template is only offered when the selected provider can see an installed
-// copy of that skill. The pack is already hash-verified by KödHarness.
 export function templatesFromKodSkills(
   model: KodSkillsModel,
   providerId: string,

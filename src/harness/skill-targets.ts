@@ -24,9 +24,6 @@ export function skillConsumers(
   return consumers;
 }
 
-// Resolve the preferred writable skill roots for selected provider owners.
-// Consumers are derived separately because one physical root can serve several
-// agents even though exactly one adapter owns its mutations.
 export function resolveSkillInstallTargets(
   scope: HarnessScope,
   ctx: ScanContext,
