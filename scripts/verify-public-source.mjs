@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -61,7 +61,7 @@ export function verifyPublicSource(files = trackedFiles()) {
   const failures = [];
   for (const file of files) {
     if (
-      (file.startsWith("docs/") && !publicDocs.has(file)) ||
+      (file.startsWith("docs/") && !publicDocs.has(file) && !/^docs\/adr\/[\w-]+\.md$/.test(file)) ||
       forbiddenFiles.has(file) ||
       /(?:^|\/)[^/]+_PLAN\.md$/.test(file) ||
       forbiddenPrefixes.some((prefix) => file.startsWith(prefix))
@@ -71,7 +71,7 @@ export function verifyPublicSource(files = trackedFiles()) {
     }
 
     const absolute = resolve(root, file);
-    if (!existsSync(absolute)) continue;
+    if (!lstatSync(absolute, { throwIfNoEntry: false })?.isFile()) continue;
     const contents = readFileSync(absolute);
     if (!isText(contents)) continue;
     const text = contents.toString("utf8");

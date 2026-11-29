@@ -28,7 +28,7 @@ approved public resources.
 
 ## Non-negotiable conventions
 
-- Köd[Name] uses the umlaut in prose, docs, comments, and UI strings. Use ASCII
+- Köd[Name] uses the umlaut in prose, docs, and UI strings. Use ASCII
   only where required by filenames, identifiers, binary names, or URLs.
 - Keep Rust thin: PTY, filesystem, process, and platform integration belong
   there; product logic belongs in TypeScript.
