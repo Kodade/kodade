@@ -11,7 +11,6 @@ describe("entitlements", () => {
   it("createEntitlements lets a test flip one feature off via DI", () => {
     const flipped = createEntitlements({ "harness.pro": false });
     expect(flipped.hasFeature("harness.pro")).toBe(false);
-    // Unrelated features stay entitled — only the overridden key flips.
     expect(flipped.hasFeature("vox.pro")).toBe(true);
   });
 });

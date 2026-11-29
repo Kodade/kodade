@@ -1,8 +1,3 @@
-// Connection model (#64, slice 4): mint/update validation, transport
-// normalization, bounds clamping, and document parse/version discipline. Mirrors
-// persona.test.ts — a malformed entry is skipped, a malformed document returns
-// null so the store refuses to overwrite it.
-
 import { describe, expect, it } from "vitest";
 import {
   createConnection,
@@ -117,9 +112,9 @@ describe("parsePersistedConnectionDoc", () => {
       version: KODCONNECTION_DOC_VERSION,
       app: [
         { id: "ok", source: "custom", transport: { kind: "stdio", command: "npx", args: [] } },
-        { id: "", source: "custom", transport: { kind: "stdio", command: "npx" } }, // no id
-        { id: "bad", source: "custom", transport: { kind: "smtp" } }, // bad transport
-        { id: "ok" }, // no transport
+        { id: "", source: "custom", transport: { kind: "stdio", command: "npx" } },
+        { id: "bad", source: "custom", transport: { kind: "smtp" } },
+        { id: "ok" },
       ],
       projects: {},
     });

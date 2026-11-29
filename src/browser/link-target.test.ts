@@ -1,6 +1,3 @@
-// Where a KödChat link opens (#62). This suite compiles the development
-// profile, so the feature is on and only capabilities decide.
-
 import { describe, expect, it } from "vitest";
 import { chatLinkTarget } from "./link-target";
 

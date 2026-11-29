@@ -322,7 +322,6 @@ args = [ "browser" ]
   });
 });
 
-// Archived embedded browser (#62): the upgrade cleanup path.
 describe("stripManagedBrowserRule", () => {
   it("removes the managed block and leaves the user's own text", () => {
     const current = `# My instructions\n\n${KODADE_BROWSER_RULE}\n`;

@@ -1,7 +1,3 @@
-// KödChat thread store: turn lifecycle, transcript persistence, and the
-// privacy boundary. Driven with the real adapters against the real IPC mocks —
-// only the process is fake.
-
 import { describe, expect, it, vi } from "vitest";
 import { MockAgentIpc, MockGit, MockStorage } from "../ipc/mock";
 import { CLAUDE_TOOL_TURN, CODEX_TOOL_TURN } from "../agents/fixtures";
@@ -25,7 +21,6 @@ function setup(overrides: Partial<ChatDeps> = {}) {
     projectRoot: () => "/repo",
     newId: () => `id-${++seq}`,
     now: () => 1_000,
-    // Write on the next tick instead of on a timer, so tests stay synchronous.
     persistDebounceMs: 0,
     setTimeout: (fn) => setTimeout(fn, 0),
     clearTimeout: (handle) => clearTimeout(handle),
@@ -594,15 +589,11 @@ describe("a turn", () => {
         "WebFetch",
         "WebSearch",
       ],
-      // Trimmed, and never an argument — no quoting hazard, no length limit.
       stdin: "read the file",
     });
     expect(store.getState().threads.t1.status).toBe("working");
   });
 
-  // Issue #63: the background prompt is injected by the app wiring, so the
-  // store only forwards it — the test above (no `ambientPrompt` dep) is the
-  // proof that a build without it spawns exactly as before.
   it("forwards the Ködade background prompt to the spawn", async () => {
     const { agent, store } = setup({
       ambientPrompt: () => "Be concise inside Ködade.",
@@ -614,7 +605,6 @@ describe("a turn", () => {
     expect(agent.starts[0].args).toEqual(
       expect.arrayContaining(["--append-system-prompt=Be concise inside Ködade."]),
     );
-    // It is a system prompt, not a message: the transcript never sees it.
     expect(agent.starts[0].stdin).toBe("read the file");
     expect(JSON.stringify(store.getState().threads.t1.entries)).not.toContain(
       "Be concise inside Ködade.",
@@ -685,7 +675,6 @@ describe("a turn", () => {
     expect(args).toContain("--dangerously-skip-permissions");
     expect(args).toContain("claude-opus-5");
     expect(args).not.toContain("acceptEdits");
-    // Switching provider forgets the model — another CLI can't run it.
     agent.exit("t1#1", 0);
     store.getState().setProvider("t1", "codex");
     expect(store.getState().threads.t1.model).toBeNull();
@@ -699,7 +688,6 @@ describe("a turn", () => {
     await store.getState().send("t1", "go");
 
     expect(agent.starts[0].args.join(" ")).toContain("--effort high");
-    // Switching provider forgets the level too — another CLI has its own list.
     agent.exit("t1#1", 0);
     store.getState().setProvider("t1", "codex");
     expect(store.getState().threads.t1.thinking).toBeNull();
@@ -757,7 +745,6 @@ describe("a turn", () => {
     expect(answer[0]).toMatchObject({
       text: "The file contains:\n```\nhello world\n```",
     });
-    // Settled: no entry is still marked streaming.
     expect(entries.some((e) => e.kind === "message" && e.streaming)).toBe(false);
     expect(store.getState().threads.t1.status).toBe("idle");
   });
@@ -821,7 +808,6 @@ describe("a turn", () => {
     agent.exit("t1#1", 0);
     await store.getState().send("t1", "two");
 
-    // A late line from the finished first run must not land in turn two.
     agent.emit(
       "t1#1",
       JSON.stringify({
@@ -1048,7 +1034,6 @@ describe("failures", () => {
       message: "claude is not installed or not on PATH",
     });
     expect(store.getState().threads.t1.status).toBe("error");
-    // A failed start must not leave the thread wedged.
     await store.getState().send("t1", "retry");
     expect(agent.starts).toHaveLength(2);
   });
@@ -1120,9 +1105,6 @@ describe("failures", () => {
     ]);
   });
 
-  // Ollama has no argv, so its system-message slot is the injection point
-  // (#63). It shares the effective-prompt getter and the disabled semantics
-  // with the CLI providers.
   it("gives Ollama the background prompt through its system message", async () => {
     const calls: Array<{ messages: ChatMessage[] }> = [];
     const ollama: OllamaChatRuntime = {
@@ -1151,7 +1133,6 @@ describe("failures", () => {
       },
       { role: "user", content: "use the project state" },
     ]);
-    // Never persisted into the transcript, same as the CLI providers.
     expect(JSON.stringify(store.getState().threads.t1.entries)).not.toContain(
       "Be concise inside Ködade.",
     );
@@ -1262,7 +1243,6 @@ describe("failures", () => {
       model: "llama3:8b",
       messages: [{ role: "user", content: "active model prompt" }],
     });
-    // The old conversation remains readable even though it was not replayed.
     expect(
       store.getState().threads.t1.entries.some(
         (entry) => entry.kind === "message" && entry.text === "old model prompt",
@@ -1294,8 +1274,6 @@ describe("failures", () => {
       ],
     });
 
-    // If the persisted selection disappears, normalize to Default and create
-    // another history boundary before submitting to the remaining model.
     availableModels = [{ id: "qwen3:8b", label: "qwen3:8b" }];
     await vi.waitFor(() => expect(reopened.getState().threads.t1.status).toBe("idle"));
     await reopened.getState().refreshOllama();
@@ -1434,7 +1412,6 @@ describe("transcript persistence", () => {
     agent.exit("t1#1", 0);
     await store.getState().flush("t1");
 
-    // Transcripts live OUTSIDE the main document.
     expect(storage.doc).toBeNull();
     const raw = storage.docs.get(chatDocName("t1"));
     expect(raw).toBeTruthy();
@@ -1443,7 +1420,6 @@ describe("transcript persistence", () => {
     expect(doc.resumeId).toBe("11111111-2222-3333-4444-555555555555");
     expect(doc.entries.some((e) => e.kind === "message" && e.streaming)).toBe(false);
 
-    // A fresh store reading the same disk sees the same transcript.
     const reopened = createChatStore({
       agent: new MockAgentIpc(),
       storage,
@@ -1511,7 +1487,6 @@ describe("transcript persistence", () => {
     await reopened.getState().openThread("t1", "p1", "claude");
     expect(reopened.getState().threads.t1.thinking).toBe("xhigh");
 
-    // A document from before thinking levels existed parses to the default.
     expect(
       parsePersistedThread(
         JSON.stringify({ version: 1, id: "t9", projectId: "p1", entries: [] }),
@@ -1589,12 +1564,10 @@ describe("the activity boundary receives metadata only", () => {
     agent.exit("t1#1", 0);
 
     expect(streamed).toHaveBeenCalledWith("p1", "t1");
-    // Every argument, across every call, is an id or a fixed short reason.
     const args = [...streamed.mock.calls, ...attention.mock.calls].flat();
     for (const value of args) {
       expect(["p1", "t1", null, "needs login", "the agent failed"]).toContain(value);
     }
-    // The settled turn clears attention rather than reporting its content.
     expect(attention).toHaveBeenLastCalledWith("p1", "t1", null);
   });
 
@@ -1635,7 +1608,6 @@ describe("thread titles", () => {
     expect(titleFromMessage("How do I add dark mode to the settings pane?")).toBe(
       "add dark mode",
     );
-    // Original casing is preserved; only filler ("the") is dropped.
     expect(titleFromMessage("Explain the terminal registry")).toBe(
       "Explain terminal registry",
     );
@@ -1654,6 +1626,6 @@ describe("thread titles", () => {
   });
 
   it("caps a runaway single word defensively", () => {
-    expect(titleFromMessage("x".repeat(100))).toHaveLength(58); // 57 + ellipsis
+    expect(titleFromMessage("x".repeat(100))).toHaveLength(58);
   });
 });

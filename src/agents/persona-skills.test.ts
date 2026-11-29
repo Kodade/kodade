@@ -1,7 +1,3 @@
-// planPersonaSkills (#65): project a persona's stored KödSkills ids onto the
-// inspected KödSkills model — what needs installing for this persona's provider,
-// and what only deserves a non-blocking notice.
-
 import { describe, expect, it } from "vitest";
 import type { KodSkillsCellStatus, KodSkillsModel } from "../harness/kodskills";
 import type { AgentPersona } from "./persona";
@@ -20,7 +16,6 @@ function persona(skills: string[], providerId = "claude"): AgentPersona {
   };
 }
 
-// A model with one claude-owned target and per-skill cell statuses.
 function model(
   statuses: Record<string, KodSkillsCellStatus>,
   targets = [{ id: "claude", cli: "claude", clis: ["claude"], path: "/home/.claude/skills" }],
@@ -107,7 +102,6 @@ describe("planPersonaSkills", () => {
       { id: "agent", cli: "claude", clis: ["claude"], path: "/home/.agent/skills" },
     ];
     const base = model({ "code-review": "ready" }, targets);
-    // The second folder already holds a conflicting skill of the same name.
     base.cells[1] = { ...base.cells[1], status: "conflict", eligible: false };
 
     const plan = planPersonaSkills(persona(["code-review"]), base, "Claude Code");

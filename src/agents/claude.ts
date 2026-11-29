@@ -1,15 +1,3 @@
-// Claude Code dialect (`claude -p --output-format stream-json`).
-//
-// The stream carries two overlapping layers: raw Anthropic API `stream_event`
-// frames (token deltas) and Claude Code's own assembled `assistant`/`user`
-// envelopes. We stream from the first and take truth from the second — the
-// assembled `assistant` message is the only place a tool call's arguments
-// arrive as parsed JSON rather than as `input_json_delta` fragments, and the
-// `user` envelope is where tool results come back.
-//
-// Verified against the shipped CLI (see src/agents/fixtures/claude-tool-turn.jsonl,
-// captured from a real run). Flags live in providers/catalog.ts, not here.
-
 import type { Provider, ProviderStream } from "../providers/catalog";
 import type {
   AgentRunRequest,
@@ -40,8 +28,6 @@ class ClaudeParser implements AgentStreamParser {
   private messageId = "";
   private done = false;
   private deferredFailure: AgentStreamEvent | null = null;
-  // Content-block index → what kind of block it is, so a delta can be routed
-  // without re-reading the block's start frame.
   private blocks = new Map<number, "text" | "thinking" | "tool_use">();
 
   constructor(private readonly providerResultIsTerminal: boolean) {}
@@ -103,7 +89,6 @@ class ClaudeParser implements AgentStreamParser {
     ];
   }
 
-  // `system/init` announces the session id that `--resume` needs next turn.
   private system(value: Json): AgentStreamEvent[] {
     if (value.subtype !== "init") return [];
     const sessionId = asString(value.session_id);
@@ -139,16 +124,12 @@ class ClaudeParser implements AgentStreamParser {
       if (delta?.type === "thinking_delta" && thinking) {
         return [{ type: "thinking-delta", messageId: this.messageId, text: thinking }];
       }
-      // input_json_delta fragments are intentionally ignored: the assembled
-      // `assistant` envelope carries the same arguments already parsed.
       void index;
       return [];
     }
     return [];
   }
 
-  // The assembled assistant message: the authoritative text, thinking, and
-  // tool calls for the turn so far.
   private assistant(value: Json): AgentStreamEvent[] {
     const message = asRecord(value.message);
     if (!message) return [];
@@ -179,8 +160,6 @@ class ClaudeParser implements AgentStreamParser {
         const tool = asString(block.name);
         if (!callId || !tool) continue;
         const input = asRecord(block.input) ?? {};
-        // TodoWrite is Claude Code's plan surface; render it as a plan block
-        // rather than as one more opaque tool card.
         const plan =
           tool === "TodoWrite"
             ? planEvent(input.todos, ["content", "activeForm"])
@@ -192,7 +171,6 @@ class ClaudeParser implements AgentStreamParser {
     return events;
   }
 
-  // Tool results come back as a synthetic `user` message.
   private user(value: Json): AgentStreamEvent[] {
     const message = asRecord(value.message);
     const content = Array.isArray(message?.content) ? message.content : [];
@@ -215,9 +193,6 @@ class ClaudeParser implements AgentStreamParser {
     return events;
   }
 
-  // Claude can report a `result` before its process has retired (notably while
-  // delegated work is still active). It is provider output, not process exit;
-  // native exit remains the only terminal signal for KödChat ownership.
   private result(value: Json): AgentStreamEvent[] {
     this.done = this.providerResultIsTerminal;
     const events: AgentStreamEvent[] = [];

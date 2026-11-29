@@ -1,5 +1,3 @@
-// Browser input stays deliberately small: add HTTPS for a bare host and reject
-// every scheme except HTTP(S) before anything crosses the Rust seam.
 export function normalizeBrowserUrl(input: string): string | null {
   const value = input.trim();
   if (!value) return null;

@@ -1,14 +1,3 @@
-// KödChat's thread store (Zustand vanilla, headless-testable). Owns transcripts,
-// run lifecycle, and per-thread persistence; every dependency is injected so
-// tests drive it with the IPC mocks.
-//
-// One turn = one headless run. The run id is `<threadId>#<turn>` so a late exit
-// from a cancelled turn can never be mistaken for the new one.
-//
-// Privacy boundary (load-bearing): transcript text never leaves this store.
-// The `activity` hooks below receive ids and a short reason only — the same
-// contract KödMem and the sidebar have always had.
-
 import { createStore, type StoreApi } from "zustand/vanilla";
 import {
   AVAILABLE_PROVIDERS,
@@ -42,48 +31,29 @@ import {
   type OllamaModel,
 } from "./ollama";
 
-// Metadata-only hooks. Nothing here carries message, tool, or output text.
 export type ChatActivityHooks = {
-  // The thread produced output (drives the "working" pulse).
   streamed?(projectId: string, threadId: string): void;
-  // The thread wants the user: a question, an auth failure, or a finished turn.
   attention?(projectId: string, threadId: string, reason: string | null): void;
 };
 
 export type ChatDeps = {
   agent: AgentIpc;
   storage: StorageIpc;
-  // Read-only Git seam used to capture the review baseline before a local run.
   git?: GitIpc;
-  // Resolve a thread's project root at send time (projects are renameable and
-  // removable, so this is read fresh rather than copied into the thread).
   projectRoot(projectId: string): string | null;
-  // Bounded KödMem context for local projects. Failures are non-fatal: chat
-  // still runs without memory when the local index cannot be read.
   memoryContext?(projectRoot: string): Promise<string | null>;
-  // Ködade's background prompt (issue #63), read fresh at spawn time. Absent
-  // (or null) means no background prompt — the same argv as before the feature.
   ambientPrompt?: () => string | null;
-  // A pinned target makes this a remote project. The adapter still constructs
-  // the provider argv; this store wraps it in a direct OpenSSH spawn.
   remoteTarget?(projectId: string): RemoteTarget | null;
   adapters?: (providerId: string) => AgentStreamAdapter | null;
   providers?: readonly Provider[];
-  // Ollama is a public, local HTTP chat provider. It never enters KödLocal's
-  // tool loop and intentionally has no native server-side session.
   ollama?: OllamaChatRuntime;
   newId?: () => string;
   now?: () => number;
   activity?: ChatActivityHooks;
-  // Debounce for transcript writes. A streaming turn produces hundreds of
-  // deltas; the disk should see one write per pause, not per token.
   persistDebounceMs?: number;
   setTimeout?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
   clearTimeout?: (handle: ReturnType<typeof setTimeout>) => void;
-  // A live native process with no delivered provider events is still working;
-  // after this bounded interval the UI says so explicitly.
   streamDetachMs?: number;
-  // A plugin-backed model command must never leave the picker loading forever.
   modelDiscoveryTimeoutMs?: number;
   modelDiscoverySetTimeout?: (
     fn: () => void,
@@ -104,42 +74,28 @@ export function providerModelKey(providerId: string, projectId?: string): string
 
 export type ChatState = {
   threads: Record<string, ChatThread>;
-  // Threads whose transcript document has been read (or created), so opening a
-  // thread twice doesn't re-read the disk.
   loaded: Record<string, boolean>;
   ollama: {
     status: "idle" | "loading" | "ready" | "unavailable";
     models: OllamaModel[];
     message: string | null;
   };
-  // Dynamic CLI catalogs keyed by local project + provider. Ollama keeps its
-  // separate service-health state because HTTP availability also gates send.
   providerModels: Record<string, ProviderModelState>;
 
-  // Begin listening for run events. Idempotent; returns a teardown.
   start(): Promise<Unlisten>;
-  // Register a thread the projects store already created, then load its
-  // transcript from disk if it has one.
   openThread(threadId: string, projectId: string, providerId: string): Promise<void>;
   setProvider(threadId: string, providerId: string): void;
-  // The thread's model pick (null = the CLI's default) and permission posture.
   setModel(threadId: string, model: string | null): void;
   setAccess(threadId: string, access: ChatAccessLevel): void;
-  // The thread's thinking level (null = the CLI's default effort).
   setThinking(threadId: string, thinking: string | null): void;
   setSpeed(threadId: string, speed: ChatSpeed): void;
   setReviewTarget(threadId: string, target: ChatReviewTarget): void;
   refreshOllama(): Promise<void>;
   refreshProviderModels(providerId: string, projectId?: string): Promise<void>;
-  // Check ownership synchronously before clearing the composer.
   canSend(threadId: string): boolean;
-  // Send one user message and run a turn. Resolves once the run has STARTED —
-  // the answer arrives through the event stream.
   send(threadId: string, text: string): Promise<void>;
   cancel(threadId: string): Promise<void>;
-  // Drop a thread and its transcript document (its session was closed).
   removeThread(threadId: string): Promise<void>;
-  // Flush any pending debounced transcript write.
   flush(threadId: string): Promise<void>;
 };
 
@@ -158,9 +114,6 @@ function promptWithMemory(prompt: string, memory: string | null): string {
     : prompt;
 }
 
-// OpenCode model output is plugin-influenced. Keep only bounded, plausible
-// provider/model ids; logs, terminal decoration, duplicates, and oversized
-// entries never become picker options (and therefore never become argv).
 export function parseProviderModelLines(lines: readonly string[]): ProviderModel[] {
   const models: ProviderModel[] = [];
   const seen = new Set<string>();
@@ -184,7 +137,6 @@ export function parseProviderModelLines(lines: readonly string[]): ProviderModel
   return models;
 }
 
-// `<threadId>#<turn>` — split back out when an event arrives.
 function threadIdOfRun(runId: string): string {
   const hash = runId.lastIndexOf("#");
   return hash === -1 ? runId : runId.slice(0, hash);
@@ -206,14 +158,10 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
   const clearModelDiscoveryTimer =
     deps.modelDiscoveryClearTimeout ?? ((handle) => clearTimeout(handle));
 
-  // Live run bookkeeping, outside React state: the current run id per thread,
-  // its parser, and the id of the assistant entry deltas are appending to.
   type Run = {
     runId: string;
     parser?: ReturnType<AgentStreamAdapter["createParser"]>;
     abort?: () => void;
-    // Adapter messageId → transcript entry id, so a multi-message turn renders
-    // as separate bubbles and a `message-complete` replaces the right one.
     messageEntries: Map<string, string>;
     thinkingEntries: Map<string, string>;
     toolEntries: Map<string, string>;
@@ -223,7 +171,7 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
   };
   const runs = new Map<string, Run>();
   const preflights = new Map<string, object>();
-  const runByRunId = new Map<string, string>(); // runId → threadId
+  const runByRunId = new Map<string, string>();
   const turns = new Map<string, number>();
   const nativeLiveRunIds = new Set<string>();
   const bufferedNativeLines = new Map<string, string[]>();
@@ -232,8 +180,6 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
     { lines: string[]; code: number | null; stderr: string }
   >();
   let liveRunReconciliations = 0;
-  // A list snapshot can resolve after its process has exited. Keep that exit
-  // fact until a newer snapshot omits the id, so stale data cannot re-adopt it.
   const exitedNativeRunIds = new Set<string>();
   type ModelDiscoveryRun = {
     providerId: string;
@@ -249,8 +195,6 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
   let modelDiscoverySequence = 0;
   let ollamaRefreshToken = 0;
 
-  // Per-thread debounced write handles, plus a chain so two writes for one
-  // thread can never land out of order.
   const pending = new Map<string, ReturnType<typeof setTimeout>>();
   let writeChain: Promise<void> = Promise.resolve();
 
@@ -264,13 +208,11 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
         const head = await deps.git.run(projectRoot, ["rev-parse", "--verify", "HEAD"]);
         baselineSha = head.stdout.trim() || null;
       } catch {
-        // Non-Git folders remain usable chats; Review will show its normal error.
       }
       try {
         const current = await deps.git.run(projectRoot, ["rev-parse", "--abbrev-ref", "HEAD"]);
         branch = current.stdout.trim() || null;
       } catch {
-        // Detached HEAD and non-Git folders have no branch provenance.
       }
       if (!isCurrent()) return;
       patch(threadId, (thread) =>
@@ -317,8 +259,6 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
       );
     };
 
-    // Mutate one thread, stamping updatedAt. Missing threads are ignored — a
-    // late event for a removed thread must not resurrect it.
     const patch = (threadId: string, change: (thread: ChatThread) => ChatThread) => {
       set((state) => {
         const thread = state.threads[threadId];
@@ -377,7 +317,6 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
       }));
     };
 
-    // Route one normalized adapter event into the transcript.
     const applyEvent = (threadId: string, run: Run, event: AgentStreamEvent) => {
       const thread = get().threads[threadId];
       if (!thread) return;
@@ -515,14 +454,10 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
           deps.activity?.attention?.(thread.projectId, threadId, "the agent failed");
           return;
         case "done":
-          // Provider completion is transcript metadata. Native process exit is
-          // authoritative for run ownership because a CLI can emit this while
-          // delegated/background work is still alive.
           return;
       }
     };
 
-    // Close out a run: freeze streaming entries, clear the run, persist.
     const settle = (threadId: string, run: Run) => {
       if (runs.get(threadId)?.runId !== run.runId) return;
       clearDetachTimer(run);
@@ -677,7 +612,7 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
       const run = runs.get(threadId);
       if (!run || run.runId !== runId) {
         if (liveRunReconciliations > 0 || nativeLiveRunIds.has(runId)) bufferNativeLine(runId, line);
-        return; // a stale/cancelled turn
+        return;
       }
       if (!run.parser) return;
       resumeStream(threadId, run);
@@ -730,8 +665,6 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
       if (run.parser) {
         for (const event of run.parser.end(code, stderr)) applyEvent(threadId, run, event);
       }
-      // Native exit is the sole settlement signal. Parser end events can add
-      // final usage/failure details, but cannot release ownership themselves.
       settle(threadId, run);
     };
 
@@ -836,11 +769,7 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
         patch(threadId, (thread) =>
           thread.providerId === providerId
             ? thread
-            : // A different CLI cannot resume the previous one's session (or
-              // run its models or thinking levels), so switching provider
-              // starts a fresh conversation on that CLI while keeping the
-              // readable transcript.
-              {
+            : {
                 ...thread,
                 providerId,
                 resumeId: null,
@@ -863,8 +792,6 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
           return {
             ...thread,
             model,
-            // Ollama has no native session id. A new model therefore starts
-            // a fresh client-side conversation while the transcript remains.
             conversationId:
               thread.providerId === "ollama"
                 ? thread.conversationId + 1
@@ -959,8 +886,6 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
       },
 
       async refreshProviderModels(providerId: string, projectId?: string) {
-        // Model ids are host-specific. Local discovery must never populate a
-        // remote thread's picker; remote OpenCode stays Default-only.
         if (projectId && deps.remoteTarget?.(projectId)) return;
         const provider = providerFor(providerId);
         const discovery = provider?.stream?.modelDiscovery;
@@ -1017,8 +942,6 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
               cwd: projectId ? (deps.projectRoot(projectId) ?? "") : "",
               bin: provider.bin,
               args: [...discovery.args],
-              // This is a bounded read-only command, not an interactive run.
-              // Explicit empty stdin makes Rust close the pipe immediately.
               stdin: "",
             })
             .catch(() => {
@@ -1164,8 +1087,6 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
           const remoteTarget = deps.remoteTarget?.(thread.projectId) ?? null;
           const projectRoot = localRoot;
           if (projectRoot === null && remoteTarget === null) return;
-          // Capture before spawning: the review baseline is the checkout state
-          // the agent actually received, never a moving default branch later on.
           if (projectRoot) await captureReviewTarget(threadId, projectRoot, () => preflights.get(threadId) === reservation && !runs.has(threadId));
           const currentThread = get().threads[threadId];
           if (!currentThread || preflights.get(threadId) !== reservation || runs.has(threadId)) return;
@@ -1187,7 +1108,6 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
           runByRunId.set(runId, threadId);
           armDetachTimer(threadId, run);
 
-          // The first message names the thread; read that BEFORE appending it.
           const firstMessage = !currentThread.entries.some((entry) => entry.kind === "message");
           appendEntry(threadId, {
             kind: "message",
@@ -1228,8 +1148,6 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
               ...(spawn.stdin === undefined ? {} : { stdin: spawn.stdin }),
             });
           } catch (error) {
-            // The CLI is missing, or the run id collided. Report it in the
-            // transcript and settle so the composer becomes usable again.
             applyEvent(threadId, run, {
               type: "error",
               message: error instanceof Error ? error.message : String(error),
@@ -1262,8 +1180,6 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
             console.error(`kodade: KödChat cancel failed (${threadId}):`, error);
           }
         }
-        // The exit event still arrives and settles the thread; note the stop so
-        // a cancelled turn doesn't look like it simply produced nothing.
         appendEntry(threadId, { kind: "error", id: newId(), message: "Stopped." });
         if (run.abort) settle(threadId, run);
       },
@@ -1285,7 +1201,6 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
             try {
               await deps.agent.cancel({ id: run.runId });
             } catch {
-              // Already gone: removal must still complete.
             }
           }
         }
@@ -1321,9 +1236,6 @@ export function createChatStore(deps: ChatDeps): StoreApi<ChatState> {
       model: string;
       controller: AbortController;
       memoryContext: string | null;
-      // Ködade's background prompt (#63). Ollama has no CLI argv, so its
-      // system-message slot IS the injection point; null spawns exactly the
-      // request shape this store sent before the feature.
       ambient: string | null;
     }) {
       const thread = get().threads[input.threadId];

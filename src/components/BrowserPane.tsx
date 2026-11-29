@@ -73,8 +73,6 @@ export function BrowserPane({ url }: { url: string }) {
       if (decision === "hide") {
         void tauriBrowser.hide(EDITOR_BROWSER_ID).catch(() => undefined);
       } else if (decision === "place") {
-        // A visible child normally exists already. If it was destroyed while
-        // this pane was collapsed, idempotent create restores it in-place.
         void tauriBrowser
           .setBounds(EDITOR_BROWSER_ID, bounds)
           .then(() => {

@@ -1,16 +1,3 @@
-// Grok Build dialect (`grok --prompt-file /dev/stdin --output-format streaming-json`).
-//
-// An ACP-style update stream: `thought` and `text` frames carry raw token
-// deltas with no message ids and no assembled envelope, `tool_call` /
-// `tool_call_update` bracket tool work by call id, and one `end` frame closes
-// the turn with the resumable session id and cumulative usage. Because nothing
-// upstream assembles messages, this parser does: deltas accumulate per
-// synthetic message id, and a boundary (tool call, kind switch, end) flushes
-// the buffer as the authoritative `*-complete` event.
-//
-// The fixture preserves this stream shape. Flags live in providers/catalog.ts,
-// not here.
-
 import type { Provider, ProviderStream } from "../providers/catalog";
 import type {
   AgentRunRequest,
@@ -35,13 +22,10 @@ import {
 
 class GrokParser implements AgentStreamParser {
   private done = false;
-  // Synthetic ids for the assembled messages, since grok's deltas carry none.
   private textSeq = 0;
   private textBuf = "";
   private thinkingSeq = 0;
   private thinkingBuf = "";
-  // Call ids already reported as started, so a completion for a call that
-  // somehow skipped its `tool_call` frame still produces a full card.
   private startedTools = new Set<string>();
 
   line(raw: string): AgentStreamEvent[] {
@@ -94,18 +78,14 @@ class GrokParser implements AgentStreamParser {
         return events;
       }
       default:
-        // `available_commands` banners and per-request `usage` frames carry
-        // nothing the chat pane renders; the `end` usage is cumulative.
         return [];
     }
   }
 
   end(code: number | null, stderr: string): AgentStreamEvent[] {
-    // A run killed mid-stream still settles its partial buffers first.
     return [...this.flushAll(), ...endOfRunEvents(this.done, code, stderr)];
   }
 
-  // Close the open assistant message, making the accumulated deltas official.
   private flushText(): AgentStreamEvent[] {
     if (!this.textBuf) return [];
     const text = this.textBuf;
@@ -140,7 +120,6 @@ class GrokParser implements AgentStreamParser {
     const args = asRecord(value.rawInput) ?? {};
     this.startedTools.add(callId);
     const events: AgentStreamEvent[] = [];
-    // todo_write is Grok Build's plan surface; render it as a plan block too.
     const plan =
       tool === "todo_write" ? planEvent(args.todos, ["content"]) : null;
     if (plan) events.push(plan);
@@ -151,8 +130,6 @@ class GrokParser implements AgentStreamParser {
   private toolUpdated(value: Json): AgentStreamEvent[] {
     const callId = asString(value.toolCallId);
     const status = asString(value.status);
-    // Intermediate updates (null / in_progress) refine a running card; only a
-    // terminal status closes it.
     if (!callId || (status !== "completed" && status !== "failed")) return [];
     const events: AgentStreamEvent[] = [];
     if (!this.startedTools.has(callId)) {
@@ -164,7 +141,6 @@ class GrokParser implements AgentStreamParser {
   }
 }
 
-// Flatten a tool update's `content` parts ({type:"content",content:{text}}).
 function updateText(value: Json): string {
   const parts = Array.isArray(value.content) ? value.content : [];
   return parts
@@ -173,8 +149,6 @@ function updateText(value: Json): string {
     .join("\n");
 }
 
-// A failing command still arrives with status "completed" — the failure lives
-// in rawOutput.exit_code, so check both.
 function outcomeOf(
   value: Json,
   status: string,

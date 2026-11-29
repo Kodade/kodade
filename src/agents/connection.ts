@@ -1,56 +1,25 @@
-// Agent connections (#64, Phase 4 slice 4): a registered "what this agent can
-// reach" — an MCP server the user has chosen to keep on hand, either from the
-// curated catalog (connections-catalog.ts) or a custom spec they typed in. A
-// connection is display + intent metadata only. It never holds a credential and
-// never reaches a CLI on its own: enabling it means installing its server into
-// the CLI's own MCP config through the guarded KödHarness review flow, exactly
-// like a KödWork task's MCP setup would. Personas reference connections by id.
-//
-// Parsing mirrors src/agents/persona.ts exactly: bounds are constants, a
-// malformed ENTRY is skipped (unknown fields dropped, everything clamped), and
-// a DOCUMENT that cannot be understood as a whole — not an object, or a version
-// this build does not know — returns null so the store refuses to overwrite it
-// (a downgrade must never destroy a newer document).
-
-// The document version. Bumped only alongside a real migration.
 export const KODCONNECTION_DOC_VERSION = 1;
 
-// The named side document connections live in — the same confined app-data
-// surface personas, KödChat transcripts, and KödWork tasks use.
 export const connectionDocName = "agents/connections.json";
 
-// Where a connection came from: the curated catalog, or a hand-entered spec.
 export type ConnectionSource = "catalog" | "custom";
 
-// How the MCP server is reached. `stdio` launches a local command; `http` points
-// at a remote streamable-HTTP endpoint. These mirror the two shapes the KödWork
-// "add MCP server" form already accepts, and the two shapes the catalog carries.
 export type ConnectionTransport =
   | { kind: "stdio"; command: string; args: string[] }
   | { kind: "http"; url: string };
 
 export type AgentConnection = {
   id: string;
-  // Display name. For a catalog connection this is the vendor's name; for a
-  // custom one it is whatever the user typed.
   name: string;
   source: ConnectionSource;
-  // The catalog entry id this connection was minted from (catalog source only).
-  // Absent for a custom connection.
   catalogId?: string;
-  // The resolved MCP transport this connection installs.
   transport: ConnectionTransport;
-  // A display-only reminder of the auth the server needs (env var names, OAuth
-  // notes). Ködade never collects or stores the credential itself — this string
-  // just tells the user what to set up in their own CLI config or keychain.
   authNote: string;
   createdAt: number;
   updatedAt: number;
 };
 
-// Bounds: a connection document must not grow without limit, whether from a bug
-// or a hand edit. Everything clamps or truncates on parse — never throws.
-export const MAX_CONNECTIONS = 200; // per scope (app, or one project)
+export const MAX_CONNECTIONS = 200;
 export const MAX_NAME_CHARS = 120;
 export const MAX_AUTH_NOTE_CHARS = 1_000;
 export const MAX_CATALOG_ID_CHARS = 120;
@@ -61,16 +30,12 @@ export const MAX_URL_CHARS = 2_000;
 
 export const DEFAULT_CONNECTION_NAME = "New connection";
 
-// The on-disk shape: a version plus app-scoped connections and per-project
-// connections keyed by projectId.
 export type PersistedConnectionDoc = {
   version: number;
   app: AgentConnection[];
   projects: Record<string, AgentConnection[]>;
 };
 
-// What a caller supplies to mint a connection; ids and timestamps are stamped by
-// createConnection so the store owns id/clock injection (mirrors createPersona).
 export type ConnectionInput = {
   name?: string;
   source: ConnectionSource;
@@ -79,22 +44,14 @@ export type ConnectionInput = {
   authNote?: string;
 };
 
-// An empty, valid document — the bootstrap state when nothing is saved.
 export function emptyConnectionDoc(): PersistedConnectionDoc {
   return { version: KODCONNECTION_DOC_VERSION, app: [], projects: {} };
 }
 
-// A transport must survive a reload: a stdio server needs a non-blank command,
-// an http server a non-blank url. An invalid one would mint a connection that
-// parseConnection drops on the next load, so the write path rejects it up front.
 export function isValidTransport(value: unknown): value is ConnectionTransport {
   return normalizeTransport(value) !== null;
 }
 
-// Mint a connection from caller input. Id and clock come from the store, the
-// same way createPersona takes an id and `now` — so tests stay deterministic.
-// An invalid transport throws: the store validates first, but this keeps the
-// invariant even if createConnection is called directly.
 export function createConnection(
   id: string,
   now: number,
@@ -113,17 +70,12 @@ export function createConnection(
     createdAt: now,
     updatedAt: now,
   };
-  // A catalogId is meaningful only for a catalog connection; a custom one drops
-  // it so a stray id can't masquerade as a catalog reference.
   if (connection.source === "catalog" && input.catalogId) {
     connection.catalogId = clampCatalogId(input.catalogId);
   }
   return connection;
 }
 
-// Apply a partial edit to an existing connection, clamping each changed field
-// and stamping updatedAt. Undefined fields are left untouched (a PATCH, not a
-// PUT). Source is immutable — a connection does not switch provenance.
 export type ConnectionUpdate = {
   name?: string;
   transport?: ConnectionTransport;
@@ -153,8 +105,6 @@ export function updateConnection(
   };
 }
 
-// --- clamps ---
-
 function clampName(name: string): string {
   const trimmed = name.trim() || DEFAULT_CONNECTION_NAME;
   return trimmed.length > MAX_NAME_CHARS ? trimmed.slice(0, MAX_NAME_CHARS) : trimmed;
@@ -173,10 +123,6 @@ function clampText(value: string, max: number): string {
   return value.length > max ? value.slice(0, max) : value;
 }
 
-// Validate and normalize an unknown transport into a clean, bounded shape, or
-// null when it is neither a usable stdio command nor a usable http url. Used by
-// both the write path (isValidTransport) and the parse path (parseConnection),
-// so the on-disk and in-memory invariants can never drift apart.
 function normalizeTransport(value: unknown): ConnectionTransport | null {
   if (typeof value !== "object" || value === null) return null;
   const t = value as Record<string, unknown>;
@@ -195,8 +141,6 @@ function normalizeTransport(value: unknown): ConnectionTransport | null {
   return null;
 }
 
-// Keep only string args, trim/clamp each, drop empties, cap the count. Argument
-// ORDER matters (unlike skill refs), so duplicates are preserved.
 function clampArgs(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const args: string[] = [];
@@ -209,15 +153,8 @@ function clampArgs(value: unknown): string[] {
   return args;
 }
 
-// Prototype-polluting keys a JSON.parse'd object can carry as own properties;
-// a project bucket under any of these names is dropped (same as persona.ts).
 const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
-// Parse a connection document. A malformed ENTRY is salvaged-around (skipped,
-// with unknown fields dropped and every scope bounded). A DOCUMENT that cannot
-// be understood at all returns null: not an object, or a version this build
-// does not know. Null means "do not overwrite" — the store refuses writes so a
-// downgrade cannot destroy a newer document.
 export function parsePersistedConnectionDoc(raw: unknown): PersistedConnectionDoc | null {
   if (typeof raw !== "object" || raw === null) return null;
   const doc = raw as Record<string, unknown>;
@@ -240,8 +177,6 @@ function parseProjects(value: unknown): Record<string, AgentConnection[]> {
   return out;
 }
 
-// Parse one scope's connection array: skip malformed entries, dedupe by id
-// (first wins), cap at MAX_CONNECTIONS.
 function parseConnectionList(value: unknown): AgentConnection[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();

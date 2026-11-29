@@ -9,7 +9,6 @@ vi.mock("./store/appStore", async () => {
       layout: [14, 40, 16, 30],
       sidebarMode: "full",
       filesCollapsed: false,
-      // On, to prove a build that disables the shell still wins (#65).
       shellV2Enabled: true,
       setLayout: vi.fn(),
     })),
@@ -31,8 +30,6 @@ vi.mock("./components/settings/SettingsPage", () => ({
   SettingsPage: () => <div>settings</div>,
 }));
 vi.mock("./ssh/refresh", () => ({ listenForSshFocusRefresh: vi.fn() }));
-// The tabbed shell ships by default (#65); this build explicitly disables it,
-// which the manifest is designed to make fail closed.
 vi.mock("./release/manifest", () => ({
   RELEASE_MANIFEST: {
     profile: "public",
@@ -127,7 +124,6 @@ describe("workspace pane shell", () => {
     root = createRoot(container);
     act(() => root?.render(<App />));
 
-    // The user is on the tabbed shell, but the manifest is authoritative.
     expect(container.querySelector("[data-shell-v2]")).toBeNull();
     expect(container.querySelector('[data-panel="sidebar"]')).not.toBeNull();
   });

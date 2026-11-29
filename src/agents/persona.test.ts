@@ -1,6 +1,3 @@
-// Agent persona model (#64): defensive parse, bounds, dedupe, version handling,
-// prototype-key safety, and the create/update clamps + providerId validation.
-
 import { describe, expect, it } from "vitest";
 import {
   KODAGENT_DOC_VERSION,
@@ -30,7 +27,6 @@ function persona(overrides: Partial<AgentPersona> = {}): AgentPersona {
   };
 }
 
-// A full, valid document at the current version around one scope's personas.
 function doc(fields: Record<string, unknown>) {
   return { version: KODAGENT_DOC_VERSION, app: [], projects: {}, ...fields };
 }
@@ -109,7 +105,6 @@ describe("updatePersona", () => {
 
   it("rejects a change that blanks the providerId", () => {
     expect(() => updatePersona(persona(), { providerId: "  " }, 3)).toThrow();
-    // An omitted providerId is left untouched.
     expect(updatePersona(persona(), { name: "x" }, 3).providerId).toBe("claude");
   });
 });
@@ -193,8 +188,6 @@ describe("parsePersistedPersonaDoc", () => {
     );
     const parsed = parsePersistedPersonaDoc(raw);
     expect(parsed).not.toBeNull();
-    // The dangerous key was dropped, the real bucket kept, and no prototype
-    // was rewritten on the result.
     expect(Object.keys(parsed!.projects)).toStrictEqual(["real"]);
     expect(Object.getPrototypeOf(parsed!.projects)).toBe(Object.prototype);
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();

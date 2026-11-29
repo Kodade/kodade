@@ -1,5 +1,3 @@
-// ChatPane render + composer behaviour, driven by real (mock-backed) stores.
-
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -56,9 +54,6 @@ function fakeRegistry() {
   };
 }
 
-// react-resizable-panels discovers adjacent panels from layout geometry.
-// happy-dom reports every offset as zero, which sorts the separator after both
-// panels; give this one nested group realistic vertical positions instead.
 let restoreAriaDisabled: (() => void) | null = null;
 
 function mockResizableGeometry() {
@@ -263,7 +258,6 @@ describe("ChatPane", () => {
     });
 
     expect(host.textContent).toContain("Send a message to start the conversation.");
-    // The umlaut is not optional in a KödChat surface.
     expect(host.textContent).toContain("KödChat");
   });
 
@@ -304,7 +298,6 @@ describe("ChatPane", () => {
     });
     expect(agent.starts).toHaveLength(1);
     expect(agent.starts[0].stdin).toBe("hello agent");
-    // The user's message is in the transcript immediately.
     expect(host.querySelector('[data-chat-role="user"]')?.textContent).toBe(
       "hello agent",
     );
@@ -329,7 +322,6 @@ describe("ChatPane", () => {
     });
     let pending!: Promise<void>;
     await act(async () => {
-      // The old composer render can still receive Enter before React renders Working.
       pending = chatThreadsStore.getState().send(first, "first message");
       textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
@@ -442,12 +434,10 @@ describe("ChatPane", () => {
       });
     };
 
-    // First prompt renames the session to a short topic, not the raw line.
     await send("Please help me fix the login form validation");
     const named = projectsStore.getState().sessions.find((s) => s.id === threadId)!;
     expect(named.name).toBe("login form validation");
 
-    // A manually renamed (locked) thread is never overwritten by auto-titling.
     let lockedId = "";
     await act(async () => {
       lockedId = projectsStore.getState().addChatThread(projectId, "claude")!;
@@ -472,7 +462,6 @@ describe("ChatPane", () => {
     });
     const runId = agent.starts[0].id;
 
-    // Working indicator is up while the run is in flight.
     expect(host.querySelector('[data-testid="chat-working"]')).not.toBeNull();
 
     await act(async () => {
@@ -521,7 +510,6 @@ describe("ChatPane", () => {
     );
     const assistant = host.querySelector('[data-chat-role="assistant"]');
     expect(assistant?.textContent).toContain("hello world");
-    // Markdown is rendered, not shown as source.
     expect(assistant?.innerHTML).toContain("<strong>");
     expect(host.querySelector('[data-testid="chat-working"]')).toBeNull();
   });
@@ -732,8 +720,6 @@ describe("ChatPane", () => {
     expect(host.querySelector('[data-testid="chat-error-card"]')).toBeNull();
   });
 
-  // Signing in has to be reachable from the chat surface for EVERY provider —
-  // the settings pane is a convenience, not the only door (issue #63).
   it.each([
     ["claude", "Invalid API key · Please run /login", "claude auth login"],
     ["codex", "stream error: unauthorized; run `codex login`", "codex login"],
@@ -757,8 +743,6 @@ describe("ChatPane", () => {
         const threadId = projectsStore.getState().addChatThread(projectId, providerId)!;
         await chatThreadsStore.getState().openThread(threadId, projectId, providerId);
         await chatThreadsStore.getState().send(threadId, "hello");
-        // Not starts[0]: a provider with model discovery (OpenCode) spawns a
-        // probe first, so the chat turn is the most recent start.
         agent.exit(agent.starts.at(-1)!.id, 1, stderr);
       });
 
@@ -782,8 +766,6 @@ describe("ChatPane", () => {
     },
   );
 
-  // The login escape hatch must still work when the host owns the terminal:
-  // the split never renders there, so the pane asks instead of opening one.
   it("asks its host for a terminal on an auth failure when the toggle is suppressed", async () => {
     const onTerminalRequest = vi.fn();
     const { host, root, projectsStore, chatThreadsStore, agent, projectId } =
@@ -805,7 +787,6 @@ describe("ChatPane", () => {
     await act(async () => login.click());
 
     expect(onTerminalRequest).toHaveBeenCalledTimes(1);
-    // And still no second terminal surface inside the chat.
     expect(host.querySelector('[data-testid="chat-terminal-split"]')).toBeNull();
   });
 
@@ -824,8 +805,6 @@ describe("ChatPane", () => {
         (option) => option.textContent?.includes(label),
       );
 
-    // Provider menu: options carry the brand badge; Ollama is a first-class
-    // local HTTP chat provider, while genuinely terminal-only entries stay disabled.
     const providerTrigger = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Provider"]',
     )!;
@@ -834,7 +813,6 @@ describe("ChatPane", () => {
     await act(async () => optionByLabel("Codex")?.click());
     expect(chatThreadsStore.getState().threads[threadId].providerId).toBe("codex");
 
-    // Codex now offers a model picker, same as Claude (issue: parity).
     const modelTrigger = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Model"]',
     )!;
@@ -843,8 +821,6 @@ describe("ChatPane", () => {
     expect(chatThreadsStore.getState().threads[threadId].model).toBe("gpt-5.6-sol");
   });
 
-  // The v2 shell's Code tab (#62) puts a terminal window beside this pane, so
-  // the in-pane split would be a second, competing terminal surface.
   it("suppresses its terminal toggle when the host owns the terminal", async () => {
     const { host, root } = await mount({ showTerminalToggle: false });
     mounted = root;
@@ -1096,8 +1072,6 @@ describe("ChatPane", () => {
   });
 
   it("keeps the project's latest thread on screen when a standalone terminal is selected", async () => {
-    // Clicking a standalone terminal (window or sidebar row) must not blank
-    // the chat window — both surfaces stay usable side by side.
     const { host, root, projectsStore, chatThreadsStore, projectId } =
       await mount();
     mounted = root;
@@ -1113,13 +1087,10 @@ describe("ChatPane", () => {
       projectsStore.getState().setActiveSession(projectId, terminalId);
     });
 
-    // The latest thread is still the one shown (registered and titled), not
-    // the no-thread empty state.
     expect(chatThreadsStore.getState().threads[threadId]).toBeTruthy();
     expect(host.textContent).toContain(
       `KödChat — ${chatThreadsStore.getState().threads[threadId]!.title}`,
     );
-    // The no-thread empty state (with its "New chat" button) must not appear.
     expect(
       [...host.querySelectorAll<HTMLButtonElement>("button")].some(
         (button) => button.textContent === "New chat",
@@ -1128,9 +1099,6 @@ describe("ChatPane", () => {
   });
 
   it("adopts a standalone terminal group into the chat started beside it", async () => {
-    // v2 Code tab, terminal-first flow: a standalone zsh is on screen and the
-    // chat window offers "New chat". Starting the thread must fold the
-    // terminal group into it — one workspace row, not two.
     const { host, root, projectsStore, projectId } = await mount();
     mounted = root;
 
@@ -1155,10 +1123,8 @@ describe("ChatPane", () => {
     const sessions = projectsStore.getState().sessions;
     const chat = sessions.find(isChatSession)!;
     expect(chat).not.toBeUndefined();
-    // Root AND its split both belong to the new thread now.
     expect(sessions.find((s) => s.id === terminalId)?.workspaceId).toBe(chat.id);
     expect(sessions.find((s) => s.id === splitId)?.workspaceId).toBe(chat.id);
-    // The new thread holds the selection, so its transcript is what shows.
     expect(
       projectsStore.getState().activeSessionByProject[projectId],
     ).toBe(chat.id);

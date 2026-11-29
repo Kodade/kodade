@@ -1,13 +1,7 @@
-// Catalog integrity (#64, slice 4). Every entry must carry provenance, a docs
-// URL, a valid transport shape, and an auth note — and the set of ids must be
-// EXACTLY the verified research list, so no unvetted server can slip in.
-
 import { describe, expect, it } from "vitest";
 import { CONNECTIONS_CATALOG, catalogEntry } from "./connections-catalog";
 import { isValidTransport } from "./connection";
 
-// The only permitted catalog, enumerated. A new entry must be added here first,
-// which forces a human to justify its provenance.
 const ALLOWED_IDS = [
   "vidiq",
   "fal-docs",
@@ -37,7 +31,6 @@ describe("connections catalog", () => {
       expect(entry.docsUrl).toMatch(/^https:\/\//);
       expect(entry.authNote.length).toBeGreaterThan(0);
       expect(entry.name.length).toBeGreaterThan(0);
-      // The server key must be a legal bare JSON/TOML key.
       expect(entry.serverName).toMatch(/^[a-z0-9_-]+$/);
     }
   });
@@ -67,7 +60,6 @@ describe("connections catalog", () => {
     expect(catalogEntry("fetch")?.transports).toStrictEqual([
       { kind: "stdio", command: "uvx", args: ["mcp-server-fetch"] },
     ]);
-    // Notion and Context7 offer both a remote endpoint and a stdio command.
     expect(catalogEntry("notion")?.transports).toStrictEqual([
       { kind: "http", url: "https://mcp.notion.com/mcp" },
       { kind: "stdio", command: "npx", args: ["-y", "@notionhq/notion-mcp-server"] },

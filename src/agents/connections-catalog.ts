@@ -1,45 +1,16 @@
-// The curated connections catalog (#64, Phase 4 slice 4). Every entry below was
-// verified against vendor documentation on 2026-08-20: the endpoint or command,
-// the transport, the auth requirement, and the provenance. Nothing here is
-// invented — a server with no trustworthy official implementation is left out
-// rather than guessed at (see the PR body for the deliberate gaps: fal has no
-// official execution server, Gmail's official server is preview-gated while the
-// community one was archived, and the reference Filesystem server is omitted
-// because it needs per-user directory arguments — add it as a custom stdio
-// connection with your own directories instead).
-//
-// These are DISPLAY entries. Adding one mints an AgentConnection the user can
-// then install into a CLI's own MCP config through the guarded KödHarness review
-// flow. Ködade never stores a credential — `authNote` only tells the user what
-// to set up in their own CLI config or keychain (BYOK).
-
 import type { ConnectionTransport } from "./connection";
 
-// Provenance of a catalog entry — either the vendor's own server or a Model
-// Context Protocol reference implementation. Rendered next to each entry so the
-// user can judge trust before installing.
 export type ConnectionProvenance = "official vendor" | "MCP reference implementation";
 
 export type ConnectionCatalogEntry = {
-  // Stable ASCII id (also the key the connection is minted against).
   id: string;
-  // Vendor/display name.
   name: string;
-  // The ASCII server key written into a CLI's MCP config on install. Bare key —
-  // no dots or whitespace — so it is a legal name in JSON and TOML alike.
   serverName: string;
-  // One-line description of what the server does.
   summary: string;
-  // Available transports, primary first. An entry may offer a remote endpoint, a
-  // local stdio command, or both.
   transports: ConnectionTransport[];
-  // Display-only auth requirement (env var names, OAuth notes). BYOK — Ködade
-  // never collects the credential itself.
   authNote: string;
   provenance: ConnectionProvenance;
-  // The vendor/reference documentation this entry was verified against.
   docsUrl: string;
-  // Optional caveats surfaced as badges (e.g. a developer-preview warning).
   badges?: string[];
 };
 
@@ -143,7 +114,6 @@ export const CONNECTIONS_CATALOG: ConnectionCatalogEntry[] = [
   },
 ];
 
-// Look up a catalog entry by id, or undefined when it isn't one Ködade ships.
 export function catalogEntry(id: string): ConnectionCatalogEntry | undefined {
   return CONNECTIONS_CATALOG.find((entry) => entry.id === id);
 }

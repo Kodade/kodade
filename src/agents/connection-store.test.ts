@@ -1,8 +1,3 @@
-// Connection store (#64, slice 4): CRUD, whole-document persistence, per-scope
-// isolation, the unreadable-document write refusal, cap enforcement, and
-// installedState derivation. Driven against the shared MockStorage, same
-// discipline as the persona store tests.
-
 import { describe, expect, it } from "vitest";
 import { MockStorage } from "../ipc/mock";
 import {
@@ -166,7 +161,6 @@ describe("createConnectionStore", () => {
         { cli: "claude", server: "github", path: "/repo/.mcp.json" },
         { cli: "codex", server: "other", path: "/home/.codex/config.toml" },
         { cli: "opencode", server: "github", path: "/repo/opencode.json" },
-        // A duplicate probe for the same cli+path collapses.
         { cli: "claude", server: "github", path: "/repo/.mcp.json" },
       ];
       expect(store.installedState(github, probes)).toStrictEqual([

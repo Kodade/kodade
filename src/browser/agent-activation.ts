@@ -22,9 +22,6 @@ export async function activateBrowserForAgent(
     setBrowserUrl(url: string): void;
   },
 ): Promise<boolean> {
-  // Archived embedded browser (#62): fail closed with the same message the
-  // other disabled development features use, rather than half-routing an
-  // agent request to a pane that cannot render.
   if (!developmentFeatureEnabled("browser")) {
     throw unavailableFeatureError("browser");
   }
