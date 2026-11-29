@@ -26,6 +26,7 @@ test("handles Rust raw strings, lifetimes, and nested block comments", () => {
 
 test("allows tool directives and shebangs", () => {
   assert.deepEqual(texts("a.ts", "// @ts-expect-error\nlet x = 1;\n"), []);
+  assert.deepEqual(texts("a.test.tsx", "// @vitest-environment happy-dom\nlet x = 1;\n"), []);
   assert.deepEqual(texts("a.yml", "uses: actions/checkout@abc # v6\n# real\n"), ["# real"]);
   assert.deepEqual(texts("a.mjs", "#!/usr/bin/env node\nlet x = 1;\n"), []);
 });

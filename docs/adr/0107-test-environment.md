@@ -26,8 +26,8 @@ shared setup file encode choices that are easy to break.
   features keep their coverage, and this suite pins their absence in public
   builds.
 - A test file that needs a different environment uses the
-  `@vitest-environment` pragma, which vitest reads from the first comment. That
-  one comment stays in the baseline (`src/update/UpdateCheckAction.test.tsx`).
+  `@vitest-environment` pragma, which vitest reads from the first comment.
+  ADR 0001 allows it (`src/update/UpdateCheckAction.test.tsx`).
 
 ## Consequences
 

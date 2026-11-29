@@ -25,9 +25,9 @@ workflow over Rust, TypeScript, JavaScript, CSS, HTML, YAML, and TOML outside
 - `--update` never raises a cap.
 
 Allowed, because a tool reads them: `# vN` tags after pinned action SHAs,
-`@ts-expect-error`, `@ts-ignore`, `@ts-nocheck`, `/// <reference>`, and a
-first-line shebang. ESLint pragmas are not allowed; the repository has no
-ESLint.
+`@ts-expect-error`, `@ts-ignore`, `@ts-nocheck`, `/// <reference>`, a
+`// @vitest-environment <name>` pragma, and a first-line shebang. ESLint
+pragmas are not allowed; the repository has no ESLint.
 
 Rust `///` and `//!` docs and `// SAFETY:` notes are comments too. Unsafe
 invariants live in an ADR that names the function they guard.
