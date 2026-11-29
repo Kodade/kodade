@@ -66,10 +66,13 @@ close-once, and show-only-active behavior tests without xterm.
   (detached or `display: none`) is skipped, fits are coalesced into one
   `requestAnimationFrame`, and the WebGL renderer attaches on the first real
   layout so it never initializes at 0x0.
-- After the bundled mono face loads, the factory re-sets `fontFamily` to make
-  xterm re-measure cell metrics (xterm snapshots them at `open()`, and a cold
-  launch can beat the font), then refits and resizes the PTY. The workaround
-  is tracked in an issue.
+- After the bundled mono face loads, the factory calls `forceFontRemeasure`
+  (`src/terminal/font-remeasure.ts`), then refits and resizes the PTY. xterm
+  snapshots cell metrics at `open()`, and a cold launch can beat the font.
+  xterm's option setter skips unchanged values, so re-assigning the same
+  `fontFamily` does nothing; the helper sets a different family and then
+  restores the real one, which fires two change events and rebuilds the glyph
+  atlas. Its test uses a setter that skips unchanged values.
 - App chords (`Mod+T/S`, session and project switching) bubble to the window
   dispatcher by returning false from xterm's key handler, but only for the
   exact combos in the shortcut table. The shell owns every other key.

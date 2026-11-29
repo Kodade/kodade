@@ -8,6 +8,7 @@ import type { TerminalFactory } from "./registry";
 import { shouldInterceptXtermKey } from "../shortcuts/interception";
 import { monoFontFamily } from "../platform/fonts";
 import { createTerminalWebLinksAddon } from "./web-links";
+import { forceFontRemeasure } from "./font-remeasure";
 
 export type XtermFactoryOpts = {
   onSessionDead?: (id: string, code: number | null) => void;
@@ -82,7 +83,7 @@ export function createXtermFactory(
     let fontDisposed = false;
     void document.fonts.load('13px "JetBrains Mono"').then(() => {
       if (fontDisposed || host.clientWidth === 0) return;
-      term.options.fontFamily = term.options.fontFamily;
+      forceFontRemeasure(term);
       fit.fit();
       void session.resize(term.cols, term.rows);
     });
