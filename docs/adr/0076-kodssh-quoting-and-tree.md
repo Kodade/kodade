@@ -26,14 +26,18 @@ Single choke point (`src/ssh/command.ts`):
   [-p port]`. `parseAdHocHost` returns null, never throws, so the input field
   can validate as the user types. `buildSshLaunch` still throws on a hostile
   host because it is the last line of defense.
-- `quotePosix` is the standard `'"'"'` single-quote wrap, safe for any bytes.
-  `quoteRemotePath` keeps the `~/…` shorthand: a quoted `~` is literal, so a
-  home-relative path becomes the remote `$HOME` plus a separately quoted
-  suffix.
+- `quotePosix` is the standard single-quote wrap with `'\''` for an embedded
+  quote, safe for any bytes. `quoteRemotePath` keeps the `~/…` shorthand: a
+  quoted `~` is literal, so a home-relative path becomes an unquoted `~/`
+  followed by the quoted suffix, which every remote shell tilde-expands.
+- Generated remote commands contain no `"`: quoting uses `'\''`, home paths
+  use `~/`, and the default project command is `exec $SHELL -l`. That keeps
+  the PowerShell layer below version-independent.
 - `quoteRemoteArgv` quotes each element. ssh joins everything after the host
   with spaces before the remote shell sees it, so `foo bar` would otherwise
-  split. Rust adds the `-o BatchMode=yes <host> --` wrapper and runs argv as
-  discrete process arguments, so there is no local injection surface.
+  split. Only Rust's `ssh_exec` adds the `-o BatchMode=yes <host> --` wrapper,
+  and it runs argv as discrete process arguments, so there is no local
+  injection surface. TypeScript has no second copy of that wrapper.
 - A remote program launch quotes every argument independently so a saved
   endpoint URL cannot become shell syntax. KödChat streams over OpenSSH with no
   pseudo-terminal, which keeps stdin and stdout clean JSON.
@@ -41,25 +45,41 @@ Single choke point (`src/ssh/command.ts`):
   remote command (`cd … && exec …`) travels as one quoted argument. An unquoted
   `&&` would run the `exec` locally after ssh exits. The path is quoted for the
   remote shell first (always POSIX), then the whole command is quoted again for
-  the local shell: POSIX escaping on macOS and Linux, PowerShell's doubled `''`,
-  or cmd's backslash-escaped `"` on Windows. Only the path is
-  attacker-influenced. The host is allowlisted and `remoteCommand` is trusted
-  catalog text. Unix login shells default to POSIX quoting, and only Windows
-  defaults to PowerShell.
-- PowerShell single-quoted strings are literal. The only escape inside is a
-  doubled `'`. cmd has no single-quote quoting, but double quotes suppress its
-  metacharacter handling for the span, so cmd wraps in double quotes and
-  backslash-escapes `"`, the convention `ssh.exe`'s argv parser expects. cmd is
-  the local shell only as `shell.rs`'s last-resort fallback when no PowerShell
-  is found. Issue #151 tracks the open caveats.
+  the local shell: POSIX escaping on macOS and Linux, PowerShell on Windows.
+  Only the path is attacker-influenced. The host is allowlisted and
+  `remoteCommand` is trusted catalog text. Unix login shells default to POSIX
+  quoting, and only Windows defaults to PowerShell.
+- PowerShell single-quoted strings are literal; the only escape inside is a
+  doubled `'`. PowerShell then rebuilds a native command line for `ssh.exe`.
+  Windows PowerShell 5.1 and pwsh 7.2 do not escape an embedded `"` there,
+  pwsh 7.3+ does, and 5.1 lets a trailing backslash escape the closing quote.
+  An argument without either is passed the same way by every version, so
+  `quotePowerShell` refuses a remote command that contains `"` or ends in `\`
+  rather than send it differently per version. The stop-parsing token `--%`
+  is no help: pwsh 7 splits its tail into separate arguments.
+  `src/ssh/command.windows.node.test.ts` types the launch line into real
+  `powershell.exe` and `pwsh` on the Windows runner and compares the argv a
+  native program receives.
+- There is no cmd quoting branch. `defaultLocalShell` never returned cmd, so the
+  branch was dead and had known holes (cmd expands `%VAR%` inside quotes). It
+  comes back with a caller and a test.
 - The Windows quoting layer is outer only. The inner remote quoting stays POSIX
   because the remote is always POSIX.
 
 Remote tree (`src/ssh/command.ts`, `src/ssh/remoteTree.ts`):
 
 - The listing probe runs through `sh -c <probe>` as one argv element, quoted
-  once by `quoteRemoteArgv`. It avoids `find -printf` because that is a GNU-only
-  extension. Each match runs POSIX `-exec printf '<marker>:%s\n' {} \;`.
+  once by `quoteRemoteArgv`. It first checks `command -v` for `find`, `tr`, and
+  `head` and exits 127 if one is missing. A pipeline reports only its last
+  command's status, so without the check a host with `sh` but no `find` would
+  list as an empty directory instead of an unsupported remote.
+- It avoids `find -printf` and `-print0` because those are extensions. Each
+  match runs POSIX `-exec printf '<marker>:%s\000' {} \;`, so every entry ends
+  in a NUL, the one byte a file name cannot hold. `tr '\000\n' '\n\000'` swaps
+  NUL and newline so `head -n` still counts entries, and `parseRemoteFind`
+  splits on newline and turns each NUL back into a newline. A file name with a
+  newline keeps its real name. `src/ssh/remoteProbe.node.test.ts` runs the
+  probe on a real `sh`.
   `-maxdepth` is a de facto extension present in GNU, BSD, and every common
   `find`, and no depth cap would be a worse trade-off against the bounded
   recursion requirement. `.git` and `node_modules` are pruned so ordinary repos
@@ -69,7 +89,7 @@ Remote tree (`src/ssh/command.ts`, `src/ssh/remoteTree.ts`):
 - The probe `cd`s into the target and runs `find .`, so entries arrive
   `./`-relative. `parseRemoteFind` rejoins them to the literal pinned root,
   which may be `~/…`. This keeps the listing independent of what the remote
-  expands `"$HOME"` to. The `cd` also fails before the pipeline for a bad path,
+  expands `~` to. The `cd` also fails before the pipeline for a bad path,
   so `&&` short-circuits and the failure surfaces as a "failed" listing, not an
   empty one. Matching absolute output against a `~/…` root once produced an
   empty-directory pane, and `src/ssh/remoteTree.test.ts` pins the regression.
@@ -117,5 +137,5 @@ Config and model:
 ## Consequences
 
 - A new remote command goes through `command.ts` and gets a hostile-input test.
-- Issue #132 (probe masks a missing `find`), #149 (`buildRemoteExec`), #151
-  (Windows quoting caveats), and #152 (newline file names) track gaps here.
+- A Windows launch of a remote command with a `"` or a trailing `\` fails
+  with an error instead of reaching the remote altered.

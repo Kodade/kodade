@@ -9,6 +9,7 @@ export type RemoteFilesDeps = {
   ssh: SshIpc;
   listTimeoutMs?: number;
   previewTimeoutMs?: number;
+  previewByteCap?: number;
 };
 
 const MAX_DEPTH = 4;
@@ -39,9 +40,18 @@ export type RemoteFilesState = {
   clearPreview(host: string, path: string): void;
 };
 
+export function sliceUtf8(text: string, byteCap: number): string {
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length <= byteCap) return text;
+  let end = byteCap;
+  while (end > 0 && (bytes[end] & 0xc0) === 0x80) end--;
+  return new TextDecoder().decode(bytes.subarray(0, end));
+}
+
 export function createRemoteFilesStore(deps: RemoteFilesDeps) {
   const listTimeoutMs = deps.listTimeoutMs ?? LIST_TIMEOUT_MS;
   const previewTimeoutMs = deps.previewTimeoutMs ?? PREVIEW_TIMEOUT_MS;
+  const previewByteCap = deps.previewByteCap ?? PREVIEW_BYTE_CAP;
   const listGeneration = new Map<string, number>();
   const previewGeneration = new Map<string, number>();
 
@@ -114,20 +124,19 @@ export function createRemoteFilesStore(deps: RemoteFilesDeps) {
       try {
         const res = await deps.ssh.exec(
           host,
-          buildRemotePreviewArgv(path, PREVIEW_BYTE_CAP),
+          buildRemotePreviewArgv(path, previewByteCap),
           previewTimeoutMs,
         );
         if (res.status !== 0) {
           apply({ status: "failed", reason: res.stderr.trim() || `read exited ${res.status}` });
           return;
         }
-        if (res.stdout.includes("\0")) {
+        if (res.stdoutLossy || res.stdout.includes("\0")) {
           apply({ status: "binary" });
           return;
         }
-        const byteLength = new TextEncoder().encode(res.stdout).length;
-        const truncated = byteLength > PREVIEW_BYTE_CAP || res.truncated;
-        const content = truncated ? res.stdout.slice(0, PREVIEW_BYTE_CAP) : res.stdout;
+        const content = sliceUtf8(res.stdout, previewByteCap);
+        const truncated = content.length < res.stdout.length || res.truncated;
         apply({ status: "ready", content, truncated });
       } catch (err) {
         apply({ status: "failed", reason: err instanceof Error ? err.message : String(err) });

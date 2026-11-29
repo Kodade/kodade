@@ -13,10 +13,10 @@ export type RemoteListing = {
   truncated: boolean;
 };
 
-const LINE_RE = /^([DFL]):(.+)$/;
+const LINE_RE = /^([DFL]):(.+)$/s;
 
 export function parseRemoteFind(root: string, stdout: string, entryCap: number): RemoteListing {
-  const rawLines = stdout.split("\n").map((line) => line.replace(/\r$/, "")).filter((line) => line.length > 0);
+  const rawLines = stdout.split("\n").map((line) => line.replace(/\r$/, "").replaceAll("\0", "\n")).filter((line) => line.length > 0);
   const truncated = rawLines.length > entryCap;
   const lines = rawLines.slice(0, entryCap);
 

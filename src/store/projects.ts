@@ -1140,6 +1140,10 @@ export function createProjectsStore(deps: StoreDeps) {
             return m ? Number(m[1]) : 0;
           });
         const name = `${nameBase} ${Math.max(0, ...suffixes) + 1}`;
+        const remoteLaunch =
+          remoteTarget && !chat && !work
+            ? buildSshProjectLaunch(remoteTarget, options?.remoteCommand)
+            : null;
 
         const session: SessionMeta = {
           id: newId(),
@@ -1184,17 +1188,11 @@ export function createProjectsStore(deps: StoreDeps) {
             session,
             base ?? null,
           );
-          if (remoteTarget) {
+          if (remoteLaunch) {
             void (async () => {
               await ready;
               await deps.registry.ready?.(session.id);
-              await deps.registry.write(
-                session.id,
-                `${buildSshProjectLaunch(
-                  remoteTarget,
-                  options?.remoteCommand,
-                )}\r`,
-              );
+              await deps.registry.write(session.id, `${remoteLaunch}\r`);
             })().catch((error) => {
               console.error("kodade: remote terminal launch failed:", error);
             });

@@ -816,7 +816,7 @@ fn is_case_only_rename(from: &Path, to: &Path) -> bool {
     ordinal_eq(&from_parent, &to_parent) && from_name != to_name && ordinal_eq(&from_name, &to_name)
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", all(test, unix)))]
 pub(crate) fn linux_reveal_directory(target: &std::path::Path) -> Result<&std::path::Path, String> {
     let metadata = std::fs::symlink_metadata(target)
         .map_err(|e| format!("reveal {}: {e}", target.display()))?;

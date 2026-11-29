@@ -2,9 +2,10 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+#[cfg(unix)]
+use kodade_lib::memory::{run_mcp_health_with_discovery, McpDiscoveryProcess, Workspace};
 use kodade_lib::memory::{
-    run_mcp_health_with_discovery, McpDiscoveryProcess, MemoryKind, MemorySource, MemoryStore,
-    NewCheckpoint, NewMemory, WorkingMemoryMode, Workspace,
+    MemoryKind, MemorySource, MemoryStore, NewCheckpoint, NewMemory, WorkingMemoryMode,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};

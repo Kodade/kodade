@@ -28,6 +28,10 @@ shared setup file encode choices that are easy to break.
 - A test file that needs a different environment uses the
   `@vitest-environment` pragma, which vitest reads from the first comment.
   ADR 0001 allows it (`src/update/UpdateCheckAction.test.tsx`).
+- A test that runs real processes through `node:` modules is named
+  `*.node.test.ts`. `tsconfig.json` excludes that pattern, because loading Node
+  types into the app program changes DOM globals such as `setTimeout` for every
+  other file. Vitest still runs those files, like the untyped `cli/` tests.
 
 ## Consequences
 

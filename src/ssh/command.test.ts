@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   assertHost,
   buildRemoteAgentSpawn,
-  buildRemoteExec,
   buildRemoteListArgv,
   buildRemotePreviewArgv,
   buildRemoteProgramLaunch,
@@ -93,7 +92,7 @@ describe("quotePosix", () => {
   });
 
   it("escapes embedded single quotes with the '\"'\"' technique", () => {
-    expect(quotePosix("it's")).toBe(`'it'"'"'s'`);
+    expect(quotePosix("it's")).toBe(`'it'\\''s'`);
   });
 
   it("neutralizes shell metacharacters by treating them as literal bytes", () => {
@@ -104,42 +103,6 @@ describe("quotePosix", () => {
 
   it("handles an empty string", () => {
     expect(quotePosix("")).toBe("''");
-  });
-});
-
-describe("buildRemoteExec", () => {
-  it("builds the ssh_exec argv vector with quoted argv elements", () => {
-    expect(
-      buildRemoteExec({ host: "box", path: "/home/keith/app" }, [
-        "echo",
-        "hi there",
-      ]),
-    ).toEqual(["-o", "BatchMode=yes", "box", "--", "'echo'", "'hi there'"]);
-  });
-
-  it("single-quotes an argv element containing a single quote", () => {
-    expect(buildRemoteExec({ host: "box", path: "/x" }, ["it's"])).toEqual([
-      "-o",
-      "BatchMode=yes",
-      "box",
-      "--",
-      `'it'"'"'s'`,
-    ]);
-  });
-
-  it("rejects a hostile host in the RemoteTarget", () => {
-    expect(() =>
-      buildRemoteExec({ host: "box; rm -rf /", path: "/x" }, ["ls"]),
-    ).toThrow(/invalid host/);
-  });
-
-  it("rejects an empty argv element list gracefully (no argv -> just the -- marker)", () => {
-    expect(buildRemoteExec({ host: "box", path: "/x" }, [])).toEqual([
-      "-o",
-      "BatchMode=yes",
-      "box",
-      "--",
-    ]);
   });
 });
 
@@ -171,7 +134,7 @@ describe("buildRemoteAgentSpawn", () => {
     );
 
     expect(spawn.args.at(-1)).toBe(
-      `cd "$HOME"/'code/projects' && exec 'claude' '-p'`,
+      `cd ~/'code/projects' && exec 'claude' '-p'`,
     );
   });
 
@@ -202,7 +165,7 @@ describe("buildRemoteAgentSpawn", () => {
       ["exec", "--model", "name; touch nope"],
     );
     expect(spawn.args.at(-1)).toBe(
-      `cd '/srv/it'"'"'s $(safe)' && exec 'codex' 'exec' '--model' 'name; touch nope'`,
+      `cd '/srv/it'\\''s $(safe)' && exec 'codex' 'exec' '--model' 'name; touch nope'`,
     );
     expect(() =>
       buildRemoteAgentSpawn(
@@ -256,6 +219,10 @@ function shellWords(line: string): string[] {
         current += line[i];
         i++;
       }
+    } else if (c === "\\" && i + 1 < line.length) {
+      inWord = true;
+      i++;
+      current += line[i];
     } else if (c === " ") {
       if (inWord) words.push(current);
       current = "";
@@ -281,7 +248,7 @@ describe("buildSshProjectLaunch", () => {
       "ssh",
       "-t",
       "studio",
-      `cd "$HOME"/'code/projects' && exec "$SHELL" -l`,
+      `cd ~/'code/projects' && exec $SHELL -l`,
     ]);
   });
 
@@ -292,13 +259,13 @@ describe("buildSshProjectLaunch", () => {
       "posix",
     );
     expect(launch).toBe(
-      `ssh -t box 'cd '"'"'/home/keith/app'"'"' && exec "$SHELL" -l'`,
+      `ssh -t box 'cd '\\''/home/keith/app'\\'' && exec $SHELL -l'`,
     );
     expect(shellWords(launch)).toEqual([
       "ssh",
       "-t",
       "box",
-      `cd '/home/keith/app' && exec "$SHELL" -l`,
+      `cd '/home/keith/app' && exec $SHELL -l`,
     ]);
   });
 
@@ -308,7 +275,7 @@ describe("buildSshProjectLaunch", () => {
       "exec claude",
       "posix",
     );
-    expect(launch).toBe(`ssh -t box 'cd '"'"'/srv/api'"'"' && exec claude'`);
+    expect(launch).toBe(`ssh -t box 'cd '\\''/srv/api'\\'' && exec claude'`);
     expect(shellWords(launch)).toEqual([
       "ssh",
       "-t",
@@ -328,7 +295,7 @@ describe("buildSshProjectLaunch", () => {
     const local = shellWords(launch);
     expect(local).toHaveLength(4);
     expect(local.slice(0, 3)).toEqual(["ssh", "-t", "box"]);
-    expect(local[3]).toBe(`cd ${quotePosix(path)} && exec "$SHELL" -l`);
+    expect(local[3]).toBe(`cd ${quotePosix(path)} && exec $SHELL -l`);
     expect(shellWords(local[3])[1]).toBe(path);
   });
 
@@ -346,35 +313,32 @@ describe("buildSshProjectLaunch", () => {
   });
 
   describe("Windows local-shell outer quoting", () => {
-    it("wraps the remote command with PowerShell single-quote escaping", () => {
-      const launch = buildSshProjectLaunch(
-        { host: "box", path: "/home/keith/app" },
-        undefined,
-        "powershell",
-      );
-      const inner = `cd ${quotePosix("/home/keith/app")} && exec "$SHELL" -l`;
+    it.each([
+      ["plain", "/home/keith/app"],
+      ["spaces", "/home/keith/my app"],
+      ["single quote", "/home/it's"],
+      ["backslash", "/tmp/a\\b"],
+      ["home-relative", "~/code/my app"],
+    ])("wraps a %s path in PowerShell single quotes with no double quote", (_label, path) => {
+      const launch = buildSshProjectLaunch({ host: "box", path }, undefined, "powershell");
+      const inner = `cd ${path.startsWith("~/") ? `~/${quotePosix(path.slice(2))}` : quotePosix(path)} && exec $SHELL -l`;
       expect(launch).toBe(`ssh -t box '${inner.replace(/'/g, "''")}'`);
+      expect(launch).not.toContain('"');
     });
 
-    it("doubles an embedded single quote for PowerShell (never '\"'\"')", () => {
-      const launch = buildSshProjectLaunch(
-        { host: "box", path: "/home/it's" },
-        undefined,
-        "powershell",
-      );
-      const inner = `cd ${quotePosix("/home/it's")} && exec "$SHELL" -l`;
-      expect(launch).toBe(`ssh -t box '${inner.replace(/'/g, "''")}'`);
-      expect(launch).not.toContain(`'"'"'`);
+    it("refuses a double quote, which PowerShell 5.1 and 7 pass to ssh.exe differently", () => {
+      expect(() =>
+        buildSshProjectLaunch({ host: "box", path: '/tmp/a"b' }, undefined, "powershell"),
+      ).toThrow(/double quote/);
+      expect(() =>
+        buildSshProjectLaunch({ host: "box", path: "/srv" }, 'exec codex "fix it"', "powershell"),
+      ).toThrow(/double quote/);
     });
 
-    it("wraps the remote command in cmd-safe double quotes", () => {
-      const launch = buildSshProjectLaunch(
-        { host: "box", path: "/srv/api" },
-        "exec claude",
-        "cmd",
-      );
-      const inner = `cd ${quotePosix("/srv/api")} && exec claude`;
-      expect(launch).toBe(`ssh -t box "${inner.replace(/"/g, '\\"')}"`);
+    it("refuses a trailing backslash, which PowerShell 5.1 would let escape its closing quote", () => {
+      expect(() =>
+        buildSshProjectLaunch({ host: "box", path: "/srv" }, "exec ls \\", "powershell"),
+      ).toThrow(/trailing backslash/);
     });
 
     it.each([
@@ -391,7 +355,7 @@ describe("buildSshProjectLaunch", () => {
         if (shell === "posix") {
           expect(shellWords(buildSshProjectLaunch(target))).toEqual([
             "ssh", "-t", "box",
-            `cd ${quotePosix(target.path)} && exec "$SHELL" -l`,
+            `cd ${quotePosix(target.path)} && exec $SHELL -l`,
           ]);
         }
       } finally {
@@ -407,7 +371,7 @@ describe("buildRemoteListArgv", () => {
     const probe = shellWords(`x ${argv[2]}`)[1];
 
     expect(probe).toContain(
-      `cd "$HOME"/'code/projects' && find . -maxdepth 4`,
+      `cd ~/'code/projects' || exit 1; `,
     );
   });
 
@@ -417,7 +381,8 @@ describe("buildRemoteListArgv", () => {
     expect(argv[0]).toBe("'sh'");
     expect(argv[1]).toBe("'-c'");
     const probe = shellWords(`x ${argv[2]}`)[1];
-    expect(probe).toContain("cd '/repo' && find . -maxdepth 4");
+    expect(probe).toContain("cd '/repo' || exit 1; ");
+    expect(probe).toContain("find . -maxdepth 4");
     expect(probe).toContain("head -n 2001");
     expect(probe).toContain("-name .git");
     expect(probe).toContain("-name node_modules");
@@ -433,7 +398,8 @@ describe("buildRemoteListArgv", () => {
     const argv = buildRemoteListArgv(path, 4, 2000);
     expect(argv).toHaveLength(3);
     const probe = shellWords(`x ${argv[2]}`)[1];
-    expect(shellWords(probe)[1]).toBe(path);
+    const words = shellWords(probe);
+    expect(words[words.indexOf("cd") + 1]).toBe(path);
   });
 });
 
@@ -445,15 +411,15 @@ describe("buildRemotePreviewArgv", () => {
     );
 
     expect(argv[3]).toBe(
-      `"$HOME"/'code/projects/README.md'`,
+      `~/'code/projects/README.md'`,
     );
   });
 
-  it("requests cap+1 bytes via a POSIX head -c", () => {
+  it("requests a full UTF-8 character past the cap via a POSIX head -c", () => {
     expect(buildRemotePreviewArgv("/repo/a.ts", 262144)).toEqual([
       "'head'",
       "'-c'",
-      "'262145'",
+      "'262148'",
       "'/repo/a.ts'",
     ]);
   });

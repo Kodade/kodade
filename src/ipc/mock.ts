@@ -896,7 +896,7 @@ export class MockSsh implements SshIpc {
         return outcome;
       }
     }
-    return { status: 127, stdout: "", stderr: "", truncated: false };
+    return { status: 127, stdout: "", stderr: "", truncated: false, stdoutLossy: false };
   }
 
   detect(): Promise<SshDetectResult> {

@@ -6,7 +6,7 @@ import type { SshExecResult } from "../ipc/contract";
 const TARGET = { host: "box", path: "/repo" };
 
 function ok(stdout: string, opts: Partial<SshExecResult> = {}): SshExecResult {
-  return { status: 0, stdout, stderr: "", truncated: false, ...opts };
+  return { status: 0, stdout, stderr: "", truncated: false, stdoutLossy: false, ...opts };
 }
 
 describe("createRemoteFilesStore.listTarget", () => {
@@ -27,7 +27,7 @@ describe("createRemoteFilesStore.listTarget", () => {
 
   it("surfaces an unsupported remote when find exits 127 (not found)", async () => {
     const ssh = new MockSsh();
-    ssh.execScript.set("find", { status: 127, stdout: "", stderr: "sh: find: not found", truncated: false });
+    ssh.execScript.set("find", { status: 127, stdout: "", stderr: "sh: find: not found", truncated: false, stdoutLossy: false });
     const store = createRemoteFilesStore({ ssh });
 
     await store.getState().listTarget(TARGET);
@@ -37,7 +37,7 @@ describe("createRemoteFilesStore.listTarget", () => {
 
   it("surfaces a failed state on a nonzero, non-127 exit", async () => {
     const ssh = new MockSsh();
-    ssh.execScript.set("find", { status: 1, stdout: "", stderr: "permission denied", truncated: false });
+    ssh.execScript.set("find", { status: 1, stdout: "", stderr: "permission denied", truncated: false, stdoutLossy: false });
     const store = createRemoteFilesStore({ ssh });
 
     await store.getState().listTarget(TARGET);
@@ -136,7 +136,7 @@ describe("createRemoteFilesStore.fetchPreview", () => {
     expect(store.getState().previews["box\0/repo/image.png"]).toEqual({ status: "binary" });
   });
 
-  it("flags truncation when the response exceeds the byte cap", async () => {
+  it("flags truncation when ssh_exec hit its own output cap", async () => {
     const ssh = new MockSsh();
     const store = createRemoteFilesStore({ ssh, previewTimeoutMs: 1000 });
     ssh.execScript.set("head", ok("hello", { truncated: true }));
@@ -148,9 +148,77 @@ describe("createRemoteFilesStore.fetchPreview", () => {
     if (preview.status === "ready") expect(preview.truncated).toBe(true);
   });
 
+  it("asks the remote for a full UTF-8 character past an injected cap", async () => {
+    const ssh = new MockSsh();
+    ssh.execScript.set("head", ok("abc"));
+    const store = createRemoteFilesStore({ ssh, previewByteCap: 8 });
+
+    await store.getState().fetchPreview("box", "/repo/a.txt");
+
+    expect(ssh.execCalls[0].argv).toContain("'12'");
+  });
+
+  it("keeps the truncated flag when the remote read ends mid-character", async () => {
+    const ssh = new MockSsh();
+    const file = new TextEncoder().encode("abcde\u00e9\u2026\u2026");
+    ssh.exec = async (_host, argv) => {
+      const requested = Number(argv[2].replace(/'/g, ""));
+      const read = file.subarray(0, requested);
+      const decoded = new TextDecoder("utf-8", { fatal: false }).decode(read).replace(/\ufffd+$/, "");
+      return ok(decoded);
+    };
+    const store = createRemoteFilesStore({ ssh, previewByteCap: 5 });
+
+    await store.getState().fetchPreview("box", "/repo/long.txt");
+
+    expect(store.getState().previews["box\0/repo/long.txt"]).toEqual({
+      status: "ready",
+      content: "abcde",
+      truncated: true,
+    });
+  });
+
+  it("cuts a preview at the byte cap on a character boundary", async () => {
+    const ssh = new MockSsh();
+    ssh.execScript.set("head", ok("ab\u00e9\u00e9\u00e9"));
+    const store = createRemoteFilesStore({ ssh, previewByteCap: 5 });
+
+    await store.getState().fetchPreview("box", "/repo/accents.txt");
+
+    expect(store.getState().previews["box\0/repo/accents.txt"]).toEqual({
+      status: "ready",
+      content: "ab\u00e9",
+      truncated: true,
+    });
+  });
+
+  it("does not truncate text that fits the cap in bytes", async () => {
+    const ssh = new MockSsh();
+    ssh.execScript.set("head", ok("\u00e9\u00e9"));
+    const store = createRemoteFilesStore({ ssh, previewByteCap: 4 });
+
+    await store.getState().fetchPreview("box", "/repo/fits.txt");
+
+    expect(store.getState().previews["box\0/repo/fits.txt"]).toEqual({
+      status: "ready",
+      content: "\u00e9\u00e9",
+      truncated: false,
+    });
+  });
+
+  it("treats output that was not valid UTF-8 as binary instead of showing mangled text", async () => {
+    const ssh = new MockSsh();
+    ssh.execScript.set("head", ok("caf\ufffd", { stdoutLossy: true }));
+    const store = createRemoteFilesStore({ ssh });
+
+    await store.getState().fetchPreview("box", "/repo/latin1.txt");
+
+    expect(store.getState().previews["box\0/repo/latin1.txt"]).toEqual({ status: "binary" });
+  });
+
   it("surfaces a failed state on a nonzero exit", async () => {
     const ssh = new MockSsh();
-    ssh.execScript.set("head", { status: 1, stdout: "", stderr: "no such file", truncated: false });
+    ssh.execScript.set("head", { status: 1, stdout: "", stderr: "no such file", truncated: false, stdoutLossy: false });
     const store = createRemoteFilesStore({ ssh });
 
     await store.getState().fetchPreview("box", "/repo/missing.txt");

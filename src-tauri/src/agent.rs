@@ -333,6 +333,7 @@ mod tests {
     #[cfg(unix)]
     use crate::shell::ShellKind;
     use std::sync::mpsc;
+    #[cfg(unix)]
     use std::time::Duration;
 
     #[cfg(unix)]

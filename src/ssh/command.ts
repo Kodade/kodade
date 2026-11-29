@@ -46,13 +46,13 @@ export function buildSshLaunch(host: string | SshHost): string {
 }
 
 export function quotePosix(s: string): string {
-  return `'${s.replace(/'/g, `'"'"'`)}'`;
+  return `'${s.replace(/'/g, `'\\''`)}'`;
 }
 
 function quoteRemotePath(path: string): string {
-  if (path === "~") return `"$HOME"`;
+  if (path === "~") return "~";
   if (path.startsWith("~/")) {
-    return `"$HOME"/${quotePosix(path.slice(2))}`;
+    return `~/${quotePosix(path.slice(2))}`;
   }
   return quotePosix(path);
 }
@@ -84,54 +84,45 @@ export function buildRemoteAgentSpawn(
   };
 }
 
-export function buildRemoteExec(
-  target: RemoteTarget,
-  argv: string[],
-): string[] {
-  return [
-    "-o",
-    "BatchMode=yes",
-    validateAlias(target.host),
-    "--",
-    ...quoteRemoteArgv(argv),
-  ];
-}
-
 export function buildRemoteListArgv(
   path: string,
   maxDepth: number,
   entryCap: number,
 ): string[] {
   const probe =
-    `cd ${quoteRemotePath(path)} && ` +
+    `for tool in find tr head printf; do command -v "$tool" >/dev/null 2>&1 || exit 127; done; ` +
+    `cd ${quoteRemotePath(path)} || exit 1; ` +
+    `[ "$(find . -maxdepth 0 -exec printf ok \\; 2>/dev/null)" = ok ] || exit 127; ` +
     `find . -maxdepth ${maxDepth} ` +
     `\\( -name .git -o -name node_modules \\) -prune ` +
-    `-o -type d -exec printf 'D:%s\\n' {} \\; ` +
-    `-o -type f -exec printf 'F:%s\\n' {} \\; ` +
-    `-o -type l -exec printf 'L:%s\\n' {} \\; ` +
+    `-o -type d -exec printf 'D:%s\\000' {} \\; ` +
+    `-o -type f -exec printf 'F:%s\\000' {} \\; ` +
+    `-o -type l -exec printf 'L:%s\\000' {} \\; ` +
+    `| tr '\\000\\n' '\\n\\000' ` +
     `| head -n ${entryCap + 1}`;
   return quoteRemoteArgv(["sh", "-c", probe]);
 }
+
+const UTF8_MAX_CHAR_BYTES = 4;
 
 export function buildRemotePreviewArgv(
   path: string,
   byteCap: number,
 ): string[] {
   return [
-    ...quoteRemoteArgv(["head", "-c", String(byteCap + 1)]),
+    ...quoteRemoteArgv(["head", "-c", String(byteCap + UTF8_MAX_CHAR_BYTES)]),
     quoteRemotePath(path),
   ];
 }
 
 function quotePowerShell(s: string): string {
+  if (s.includes('"') || s.endsWith("\\")) {
+    throw new Error("a remote command with a double quote or a trailing backslash cannot pass through PowerShell safely");
+  }
   return `'${s.replace(/'/g, "''")}'`;
 }
 
-function quoteCmd(s: string): string {
-  return `"${s.replace(/"/g, '\\"')}"`;
-}
-
-export type LocalShellKind = "posix" | "powershell" | "cmd";
+export type LocalShellKind = "posix" | "powershell";
 
 function defaultLocalShell(): LocalShellKind {
   return /Win/i.test(navigator.platform) ? "powershell" : "posix";
@@ -139,16 +130,11 @@ function defaultLocalShell(): LocalShellKind {
 
 export function buildSshProjectLaunch(
   target: RemoteTarget,
-  remoteCommand: string = `exec "$SHELL" -l`,
+  remoteCommand: string = "exec $SHELL -l",
   localShell: LocalShellKind = defaultLocalShell(),
 ): string {
   const host = validateAlias(target.host);
   const remote = `cd ${quoteRemotePath(target.path)} && ${remoteCommand}`;
-  const quoteOuter =
-    localShell === "posix"
-      ? quotePosix
-      : localShell === "powershell"
-        ? quotePowerShell
-        : quoteCmd;
+  const quoteOuter = localShell === "posix" ? quotePosix : quotePowerShell;
   return `ssh -t ${host} ${quoteOuter(remote)}`;
 }

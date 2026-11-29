@@ -8,10 +8,6 @@ import {
 import type { ProjectsState } from "../store/projects";
 import type { RemoteFilesState } from "../store/remoteFiles";
 import { remoteTargetForProjectId } from "../ssh/model";
-import {
-  entitlements as defaultEntitlements,
-  type Entitlements,
-} from "../app/entitlements";
 import { FileTreePane } from "./FileTreePane";
 import { FilesPaneToggle } from "./FilesPaneToggle";
 import { RemoteFilesPane } from "./RemoteFilesPane";
@@ -20,13 +16,11 @@ import { RELEASE_MANIFEST } from "../release/manifest";
 export function WorkspaceFilesPane({
   projectsStore = appStore,
   remoteFilesStore = defaultRemoteFilesStore,
-  entitlements = defaultEntitlements,
   openRemotePreview = (host, path) =>
     filesStore.getState().openRemotePreviewTab(host, path),
 }: {
   projectsStore?: StoreApi<ProjectsState>;
   remoteFilesStore?: StoreApi<RemoteFilesState>;
-  entitlements?: Entitlements;
   openRemotePreview?: (host: string, path: string) => void;
 } = {}) {
   const activeProjectId = useStore(
@@ -62,7 +56,6 @@ export function WorkspaceFilesPane({
       host={target.host}
       path={target.path}
       store={remoteFilesStore}
-      entitlements={entitlements}
       openPreview={openRemotePreview}
     />
   );

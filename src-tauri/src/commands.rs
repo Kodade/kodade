@@ -642,11 +642,9 @@ where
     H: ModeldHttp,
 {
     let (port, managed) = begin_stop(manager)?;
-    if !managed {
-        if !http.healthy(port) {
-            set_stopped(manager);
-            return Ok(());
-        }
+    if !managed && !http.healthy(port) {
+        set_stopped(manager);
+        return Ok(());
     }
     if !http.healthy(port) {
         if let Some(mut child) = take_stopping_child(manager)? {
