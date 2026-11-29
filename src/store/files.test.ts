@@ -1,6 +1,3 @@
-// Files store logic against the MockFiles IPC — no CodeMirror, no Tauri. Pins
-// down tree building, lazy expansion, the watcher lifecycle on project switch,
-// change-event refresh, and large/binary handling.
 
 import { beforeEach, describe, expect, it } from "vitest";
 import { MockFiles } from "../ipc/mock";
@@ -51,11 +48,9 @@ describe("files store", () => {
     await store.getState().setRoot("/a");
     await store.getState().setRoot("/b");
 
-    // Old watcher stopped (unwatch fired) before the new watch each switch.
-    expect(files.unwatchCalls).toBe(2); // once per setRoot (initial + switch)
+    expect(files.unwatchCalls).toBe(2);
     expect(files.watchCalls).toEqual(["/a", "/b"]);
     expect(files.currentRoot).toBe("/b");
-    // Tree reset: only the new root's listing remains.
     expect(store.getState().children["/a"]).toBeUndefined();
     expect(store.getState().children["/b"]).toBeDefined();
   });
@@ -78,14 +73,12 @@ describe("files store", () => {
     files.tree.set("/repo/src", [file("index.ts", "/repo/src/index.ts")]);
     await store.getState().setRoot("/repo");
 
-    // Not loaded until expanded.
     expect(store.getState().children["/repo/src"]).toBeUndefined();
 
     await store.getState().toggleDir("/repo/src");
     expect(store.getState().expanded["/repo/src"]).toBe(true);
     expect(store.getState().children["/repo/src"].map((e) => e.name)).toEqual(["index.ts"]);
 
-    // Collapse leaves children cached but marks it closed.
     await store.getState().toggleDir("/repo/src");
     expect(store.getState().expanded["/repo/src"]).toBe(false);
   });
@@ -115,25 +108,19 @@ describe("files store", () => {
   });
 
   it("selectFile on a directory is a no-op (never reads it into the editor)", async () => {
-    // Bug #27: a directory click routed into the file-read path and the editor
-    // showed "Binary file — no preview". A dir must never reach readFile.
     const { store, files } = ctx;
     files.tree.set("/repo", [dir("src", "/repo/src"), file("a.ts", "/repo/a.ts")]);
     await store.getState().setRoot("/repo");
 
-    // The dir is a listed isDir entry but was never expanded/loaded.
     await store.getState().selectFile("/repo/src");
     let s = store.getState();
     expect(s.selectedPath).toBeNull();
     expect(s.fileContent).toBeNull();
-    // No read was even attempted against the directory.
     expect(files.reads).not.toContain("/repo/src");
 
-    // The root itself is a known dir too — also a no-op.
     await store.getState().selectFile("/repo");
     expect(store.getState().selectedPath).toBeNull();
 
-    // A real file still opens normally after the guarded dir clicks.
     files.fileReads.set("/repo/a.ts", { kind: "text", content: "ok" });
     await store.getState().selectFile("/repo/a.ts");
     s = store.getState();
@@ -146,7 +133,7 @@ describe("files store", () => {
     files.tree.set("/repo", [dir("src", "/repo/src")]);
     files.tree.set("/repo/src", [dir("ui", "/repo/src/ui")]);
     await store.getState().setRoot("/repo");
-    await store.getState().toggleDir("/repo/src"); // now /repo/src/ui is visible
+    await store.getState().toggleDir("/repo/src");
 
     await store.getState().selectFile("/repo/src/ui");
     expect(store.getState().selectedPath).toBeNull();
@@ -161,10 +148,8 @@ describe("files store", () => {
 
     expect(store.getState().children["/repo"].map((e) => e.name)).toEqual(["a.ts"]);
 
-    // Agent creates a new file; the watcher reports the new path + its parent.
     files.tree.set("/repo", [file("a.ts", "/repo/a.ts"), file("b.ts", "/repo/b.ts")]);
     files.emitChanged(["/repo/b.ts", "/repo"]);
-    // Let the async relist settle.
     await Promise.resolve();
     await Promise.resolve();
 
@@ -177,7 +162,6 @@ describe("files store", () => {
     files.tree.set("/repo/src", [file("x.ts", "/repo/src/x.ts")]);
     await store.getState().setRoot("/repo");
     await store.getState().startWatchingChanges();
-    // /repo/src is NOT expanded, so it isn't loaded.
 
     files.tree.set("/repo/src", [
       file("x.ts", "/repo/src/x.ts"),
@@ -187,7 +171,6 @@ describe("files store", () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    // Unloaded dir stays unloaded — no wasted work.
     expect(store.getState().children["/repo/src"]).toBeUndefined();
   });
 
@@ -199,7 +182,6 @@ describe("files store", () => {
     await store.getState().toggleDir("/repo/src");
     await store.getState().startWatchingChanges();
 
-    // The whole src dir is deleted: listDir now throws.
     files.tree.delete("/repo/src");
     files.listDir = (p: string) => {
       if (p === "/repo/src") return Promise.reject(new Error("gone"));
@@ -236,16 +218,12 @@ describe("files store activity facts", () => {
   });
 });
 
-// Overlapping project switches must converge on the NEWEST root — an older
-// switch resuming late can neither install its watcher last nor pollute state.
 describe("files store setRoot races", () => {
   it("A→B→A converges on A's watcher and tree", async () => {
     const files = new MockFiles();
     files.tree.set("/a", [{ name: "a.ts", path: "/a/a.ts", isDir: false }]);
     files.tree.set("/b", [{ name: "b.ts", path: "/b/b.ts", isDir: false }]);
 
-    // Gate unwatch so the calls interleave: each setRoot parks on unwatch
-    // until released, modeling slow IPC round trips.
     const gates: Array<() => void> = [];
     const baseUnwatch = files.unwatch.bind(files);
     files.unwatch = (generation) =>
@@ -254,21 +232,19 @@ describe("files store setRoot races", () => {
       });
 
     const store = createFilesStore({ files });
-    const p1 = store.getState().setRoot("/a"); // parked on unwatch
-    const p2 = store.getState().setRoot("/b"); // parked on unwatch
-    const p3 = store.getState().setRoot("/a"); // parked on unwatch — newest
+    const p1 = store.getState().setRoot("/a");
+    const p2 = store.getState().setRoot("/b");
+    const p3 = store.getState().setRoot("/a");
 
-    // Release in submission order; older calls resume and must bail.
     for (const release of gates.splice(0)) release();
     await Promise.all([p1, p2, p3]);
-    // Late stragglers (none expected, but drain any gate added after release).
     for (const release of gates.splice(0)) release();
 
     const s = store.getState();
     expect(s.rootPath).toBe("/a");
-    expect(files.currentRoot).toBe("/a"); // the LIVE watcher is A's
+    expect(files.currentRoot).toBe("/a");
     expect(s.children["/a"]?.map((e) => e.name)).toEqual(["a.ts"]);
-    expect(s.children["/b"]).toBeUndefined(); // B never leaked into the tree
+    expect(s.children["/b"]).toBeUndefined();
   });
 
   it("A→B→A ignores a stale watch that completes last", async () => {
@@ -289,11 +265,11 @@ describe("files store setRoot races", () => {
     await Promise.resolve();
 
     expect(gates).toHaveLength(3);
-    gates[0](); // old A
+    gates[0]();
     await Promise.resolve();
-    gates[2](); // current A
+    gates[2]();
     await Promise.resolve();
-    gates[1](); // stale B arrives last
+    gates[1]();
     await Promise.all([first, second, third]);
 
     expect(store.getState().rootPath).toBe("/a");
@@ -301,15 +277,12 @@ describe("files store setRoot races", () => {
   });
 });
 
-// --- Editor state machine (M4b): dirty tracking, save, external-change,
-// conflict resolution, self-save suppression, and save-failure handling. ---
 describe("editor state machine", () => {
   let ctx: ReturnType<typeof makeStore>;
   beforeEach(() => {
     ctx = makeStore();
   });
 
-  // Open a text file at PATH with CONTENT and start the change watcher.
   async function openFile(path: string, content: string) {
     const { store, files } = ctx;
     files.fileReads.set(path, { kind: "text", content });
@@ -318,7 +291,6 @@ describe("editor state machine", () => {
     return { store, files };
   }
 
-  // Flush the microtasks the async reconcile (readFile) hangs on.
   async function flush() {
     await Promise.resolve();
     await Promise.resolve();
@@ -340,7 +312,6 @@ describe("editor state machine", () => {
     store.getState().setBuffer("hello world");
     expect(store.getState().editorStatus).toBe("dirty");
 
-    // Back to the exact saved text — no longer dirty.
     store.getState().setBuffer("hello");
     expect(store.getState().editorStatus).toBe("clean");
   });
@@ -355,7 +326,6 @@ describe("editor state machine", () => {
     expect(s.editorStatus).toBe("clean");
     expect(s.savedContent).toBe("hello saved");
     expect(files.writes).toEqual([{ path: "/repo/a.ts", contents: "hello saved" }]);
-    // fileContent reflects the saved text too (viewer stays consistent).
     expect(s.fileContent).toEqual({ kind: "text", content: "hello saved" });
   });
 
@@ -365,8 +335,6 @@ describe("editor state machine", () => {
     await store.getState().saveFile();
     expect(store.getState().editorStatus).toBe("clean");
 
-    // The atomic write fires the watcher for the file we just wrote. The read
-    // returns exactly our saved bytes — this must be ignored, not flagged.
     files.emitChanged(["/repo/a.ts"]);
     await flush();
 
@@ -377,7 +345,6 @@ describe("editor state machine", () => {
   it("an external change with a clean buffer auto-reloads seamlessly", async () => {
     const { store, files } = await openFile("/repo/a.ts", "v1");
 
-    // Agent rewrites the file on disk; our buffer is clean.
     files.fileReads.set("/repo/a.ts", { kind: "text", content: "v2 from agent" });
     files.emitChanged(["/repo/a.ts"]);
     await flush();
@@ -392,15 +359,14 @@ describe("editor state machine", () => {
     const { store, files } = await openFile("/repo/a.ts", "v1");
     store.getState().setBuffer("my unsaved edit");
 
-    // Agent changes the same file underneath the unsaved edit.
     files.fileReads.set("/repo/a.ts", { kind: "text", content: "agent version" });
     files.emitChanged(["/repo/a.ts"]);
     await flush();
 
     const s = store.getState();
     expect(s.editorStatus).toBe("conflict");
-    expect(s.buffer).toBe("my unsaved edit"); // buffer untouched
-    expect(s.diskContent).toBe("agent version"); // disk version available to reload
+    expect(s.buffer).toBe("my unsaved edit");
+    expect(s.diskContent).toBe("agent version");
   });
 
   it("reloadFromDisk resolves a conflict by taking the disk version", async () => {
@@ -430,9 +396,8 @@ describe("editor state machine", () => {
     let s = store.getState();
     expect(s.editorStatus).toBe("dirty");
     expect(s.buffer).toBe("mine");
-    expect(s.savedContent).toBe("theirs"); // disk is the new baseline
+    expect(s.savedContent).toBe("theirs");
 
-    // Saving now overwrites the agent's version with mine.
     await store.getState().saveFile();
     s = store.getState();
     expect(s.editorStatus).toBe("clean");
@@ -447,10 +412,10 @@ describe("editor state machine", () => {
     await store.getState().saveFile();
 
     const s = store.getState();
-    expect(s.editorStatus).toBe("dirty"); // still dirty — not clean
-    expect(s.buffer).toBe("edited but unsavable"); // buffer intact
+    expect(s.editorStatus).toBe("dirty");
+    expect(s.buffer).toBe("edited but unsavable");
     expect(s.saveError).toContain("read-only");
-    expect(files.writes).toEqual([]); // nothing hit disk
+    expect(files.writes).toEqual([]);
   });
 
   it("selecting a different file resets the editor and drops self-save tracking", async () => {
@@ -468,24 +433,21 @@ describe("editor state machine", () => {
     expect(s.saveError).toBeNull();
   });
 
-  // --- Fix 1: switching away from a dirty file must not discard its edits ---
   it("switching away from a dirty file and back preserves the unsaved buffer", async () => {
     const { store, files } = await openFile("/repo/a.ts", "aaa");
     store.getState().setBuffer("aaa edited");
     files.fileReads.set("/repo/b.ts", { kind: "text", content: "bbb" });
 
-    // Switch away — a.ts should be tracked as dirty for the tree.
     await store.getState().selectFile("/repo/b.ts");
     expect(store.getState().dirtyPaths["/repo/a.ts"]).toBe(true);
     expect(store.getState().buffer).toBe("bbb");
 
-    // Switch back — the stashed edit is restored, still dirty.
     await store.getState().selectFile("/repo/a.ts");
     const s = store.getState();
     expect(s.selectedPath).toBe("/repo/a.ts");
     expect(s.editorStatus).toBe("dirty");
     expect(s.buffer).toBe("aaa edited");
-    expect(s.savedContent).toBe("aaa"); // baseline still disk
+    expect(s.savedContent).toBe("aaa");
   });
 
   it("re-selecting the already-open file is a no-op (buffer untouched)", async () => {
@@ -493,9 +455,9 @@ describe("editor state machine", () => {
     store.getState().setBuffer("aaa edited");
     expect(store.getState().editorStatus).toBe("dirty");
 
-    await store.getState().selectFile("/repo/a.ts"); // same file
+    await store.getState().selectFile("/repo/a.ts");
     const s = store.getState();
-    expect(s.buffer).toBe("aaa edited"); // NOT reset to disk
+    expect(s.buffer).toBe("aaa edited");
     expect(s.editorStatus).toBe("dirty");
   });
 
@@ -512,7 +474,6 @@ describe("editor state machine", () => {
     expect(store.getState().dirtyPaths["/repo/a.ts"]).toBeUndefined();
   });
 
-  // --- Fix 2: save completion must not blanket-mark clean ---
   it("typing during an in-flight save stays dirty; savedContent equals what was written", async () => {
     const { store, files } = await openFile("/repo/a.ts", "v0");
     store.getState().setBuffer("first");
@@ -521,7 +482,6 @@ describe("editor state machine", () => {
     const savePromise = store.getState().saveFile();
     expect(store.getState().editorStatus).toBe("saving");
 
-    // User keeps typing while the write is in flight.
     store.getState().setBuffer("first + more");
 
     files.resolveWrite();
@@ -529,13 +489,12 @@ describe("editor state machine", () => {
     await flush();
 
     const s = store.getState();
-    expect(s.savedContent).toBe("first"); // exactly what we wrote
-    expect(s.editorStatus).toBe("dirty"); // buffer moved on — still dirty
+    expect(s.savedContent).toBe("first");
+    expect(s.editorStatus).toBe("dirty");
     expect(s.buffer).toBe("first + more");
     expect(files.writes).toEqual([{ path: "/repo/a.ts", contents: "first" }]);
   });
 
-  // --- Fix 3: Mod-S during a conflict is a guarded no-op ---
   it("saveFile during a conflict writes nothing (banner is the only exit)", async () => {
     const { store, files } = await openFile("/repo/a.ts", "v1");
     store.getState().setBuffer("mine");
@@ -545,11 +504,10 @@ describe("editor state machine", () => {
     expect(store.getState().editorStatus).toBe("conflict");
 
     await store.getState().saveFile();
-    expect(store.getState().editorStatus).toBe("conflict"); // unchanged
-    expect(files.writes).toEqual([]); // nothing hit disk
+    expect(store.getState().editorStatus).toBe("conflict");
+    expect(files.writes).toEqual([]);
   });
 
-  // --- Fix 4+5: reconciliation during a save, and one-shot lastSaved ---
   it("an external write while status is 'saving' is treated as an external change", async () => {
     const { store, files } = await openFile("/repo/a.ts", "v0");
     store.getState().setBuffer("mine");
@@ -557,11 +515,9 @@ describe("editor state machine", () => {
     const savePromise = store.getState().saveFile();
     expect(store.getState().editorStatus).toBe("saving");
 
-    // An agent writes different bytes to disk WHILE our save is in flight.
     files.fileReads.set("/repo/a.ts", { kind: "text", content: "agent wrote this" });
     files.emitChanged(["/repo/a.ts"]);
     await flush();
-    // Must NOT be skipped just because status was "saving" — it's a conflict.
     expect(store.getState().editorStatus).toBe("conflict");
     expect(store.getState().diskContent).toBe("agent wrote this");
 
@@ -575,24 +531,18 @@ describe("editor state machine", () => {
     await store.getState().saveFile();
     expect(store.getState().editorStatus).toBe("clean");
 
-    // First echo: our own write landing back — suppressed, consumes lastSaved.
     files.emitChanged(["/repo/a.ts"]);
     await flush();
     expect(store.getState().editorStatus).toBe("clean");
 
-    // A clean external change moves the disk baseline forward to "moved-on".
     files.fileReads.set("/repo/a.ts", { kind: "text", content: "moved-on" });
     files.emitChanged(["/repo/a.ts"]);
     await flush();
     expect(store.getState().savedContent).toBe("moved-on");
 
-    // The user edits, making the buffer dirty against "moved-on".
     store.getState().setBuffer("dirty now");
     expect(store.getState().editorStatus).toBe("dirty");
 
-    // An agent legitimately rewrites the file back to the ORIGINAL saved bytes.
-    // If the one-shot lastSaved had lingered it would suppress this as our echo;
-    // because it was already consumed, this must surface as a genuine conflict.
     files.fileReads.set("/repo/a.ts", { kind: "text", content: "saved-bytes" });
     files.emitChanged(["/repo/a.ts"]);
     await flush();
@@ -600,12 +550,11 @@ describe("editor state machine", () => {
     expect(store.getState().diskContent).toBe("saved-bytes");
   });
 
-  // --- Fix 6: delete-under-edit ---
   it("a delete under unsaved edits enters a conflict flagged as deleted-on-disk", async () => {
     const { store, files } = await openFile("/repo/a.ts", "v1");
     store.getState().setBuffer("my work");
 
-    files.readFailPaths.add("/repo/a.ts"); // file deleted
+    files.readFailPaths.add("/repo/a.ts");
     files.emitChanged(["/repo/a.ts"]);
     await flush();
 
@@ -613,19 +562,19 @@ describe("editor state machine", () => {
     expect(s.editorStatus).toBe("conflict");
     expect(s.deletedOnDisk).toBe(true);
     expect(s.diskContent).toBeNull();
-    expect(s.buffer).toBe("my work"); // buffer preserved
+    expect(s.buffer).toBe("my work");
   });
 
   it("a delete under a clean buffer closes the file", async () => {
     const { store, files } = await openFile("/repo/a.ts", "v1");
     expect(store.getState().editorStatus).toBe("clean");
 
-    files.readFailPaths.add("/repo/a.ts"); // file deleted
+    files.readFailPaths.add("/repo/a.ts");
     files.emitChanged(["/repo/a.ts"]);
     await flush();
 
     const s = store.getState();
-    expect(s.selectedPath).toBeNull(); // closed
+    expect(s.selectedPath).toBeNull();
     expect(s.fileContent).toBeNull();
     expect(s.buffer).toBe("");
   });
@@ -642,8 +591,6 @@ describe("editor state machine", () => {
     expect(store.getState().selectedPath).toBeNull();
   });
 });
-
-// --- File manager (v1.1): op flows, filter, inline edit ---
 
 describe("file manager ops", () => {
   let ctx: ReturnType<typeof makeStore>;
@@ -665,8 +612,6 @@ describe("file manager ops", () => {
     await Promise.resolve();
   }
 
-  // --- create ---
-
   it("beginCreate + commit creates a new file and relists the parent", async () => {
     const { store, files } = await withRoot();
 
@@ -678,7 +623,6 @@ describe("file manager ops", () => {
 
     expect(files.createFileCalls).toEqual([{ root: "/repo", path: "/repo/new.ts" }]);
     expect(store.getState().edit).toBeNull();
-    // Optimistic relist picked up the new entry.
     expect(store.getState().children["/repo"].map((e) => e.name)).toContain("new.ts");
   });
 
@@ -695,23 +639,19 @@ describe("file manager ops", () => {
     const { store, files } = await withRoot();
 
     await store.getState().beginCreate("/repo", "file");
-    // Empty name.
     store.getState().setEditDraft("   ");
     await store.getState().commitEdit();
     expect(store.getState().edit).not.toBeNull();
     expect(store.getState().edit?.error).toMatch(/empty/);
 
-    // Slash in name.
     store.getState().setEditDraft("a/b");
     await store.getState().commitEdit();
     expect(store.getState().edit?.error).toMatch(/\//);
 
-    // Collision with existing sibling "a.ts".
     store.getState().setEditDraft("a.ts");
     await store.getState().commitEdit();
     expect(store.getState().edit?.error).toMatch(/already exists/);
 
-    // No op ever fired for the invalid attempts.
     expect(files.createFileCalls).toEqual([]);
   });
 
@@ -792,8 +732,6 @@ describe("file manager ops", () => {
     expect(store.getState().edit?.error).toMatch(/already exists/);
   });
 
-  // --- rename ---
-
   it("rename commits and relists the parent", async () => {
     const { store, files } = await withRoot();
     store.getState().beginRename(file("a.ts", "/repo/a.ts"));
@@ -811,7 +749,6 @@ describe("file manager ops", () => {
   it("renaming to the same name is a no-op (no rename op)", async () => {
     const { store, files } = await withRoot();
     store.getState().beginRename(file("a.ts", "/repo/a.ts"));
-    // draft already "a.ts"; commit unchanged.
     await store.getState().commitEdit();
     expect(files.renameCalls).toEqual([]);
     expect(store.getState().edit).toBeNull();
@@ -827,7 +764,6 @@ describe("file manager ops", () => {
     store.getState().setEditDraft("renamed.ts");
     await store.getState().commitEdit();
 
-    // The editor now points at the new path; its buffer is untouched.
     expect(store.getState().selectedPath).toBe("/repo/renamed.ts");
     expect(store.getState().buffer).toBe("x");
   });
@@ -845,31 +781,25 @@ describe("file manager ops", () => {
     expect(store.getState().selectedPath).toBe("/repo/lib/index.ts");
   });
 
-  // --- Fix 4: rename remaps ALL dirty bookkeeping, not just the open file ---
-
   it("a background dirty file keeps its stash+dot across its OWN rename and reopens restored", async () => {
     const { store, files } = await withRoot();
     files.fileReads.set("/repo/a.ts", { kind: "text", content: "disk" });
     files.fileReads.set("/repo/src/index.ts", { kind: "text", content: "other" });
 
-    // Make a.ts dirty in the background: open, edit, then switch away.
     await store.getState().selectFile("/repo/a.ts");
     store.getState().setBuffer("dirty work");
     await store.getState().toggleDir("/repo/src");
     await store.getState().selectFile("/repo/src/index.ts");
     expect(store.getState().dirtyPaths["/repo/a.ts"]).toBe(true);
-    expect(store.getState().selectedPath).toBe("/repo/src/index.ts"); // a.ts is background
+    expect(store.getState().selectedPath).toBe("/repo/src/index.ts");
 
-    // Rename the BACKGROUND file (not the open one).
     store.getState().beginRename(file("a.ts", "/repo/a.ts"));
     store.getState().setEditDraft("renamed.ts");
     await store.getState().commitEdit();
 
-    // Its dirty dot must follow to the new path; old key gone.
     expect(store.getState().dirtyPaths["/repo/renamed.ts"]).toBe(true);
     expect(store.getState().dirtyPaths["/repo/a.ts"]).toBeUndefined();
 
-    // Reopening at the NEW path restores the stashed buffer.
     await store.getState().selectFile("/repo/renamed.ts");
     expect(store.getState().selectedPath).toBe("/repo/renamed.ts");
     expect(store.getState().editorStatus).toBe("dirty");
@@ -882,13 +812,11 @@ describe("file manager ops", () => {
     files.fileReads.set("/repo/src/index.ts", { kind: "text", content: "disk" });
     files.fileReads.set("/repo/a.ts", { kind: "text", content: "aa" });
 
-    // Make src/index.ts dirty in the background.
     await store.getState().selectFile("/repo/src/index.ts");
     store.getState().setBuffer("nested dirty");
-    await store.getState().selectFile("/repo/a.ts"); // switch away — index.ts is background
+    await store.getState().selectFile("/repo/a.ts");
     expect(store.getState().dirtyPaths["/repo/src/index.ts"]).toBe(true);
 
-    // Rename the ANCESTOR dir. A component-aware swap must remap the descendant.
     store.getState().beginRename(dir("src", "/repo/src"));
     store.getState().setEditDraft("lib");
     await store.getState().commitEdit();
@@ -896,10 +824,7 @@ describe("file manager ops", () => {
     expect(store.getState().dirtyPaths["/repo/lib/index.ts"]).toBe(true);
     expect(store.getState().dirtyPaths["/repo/src/index.ts"]).toBeUndefined();
 
-    // The mock only remaps the exact renamed dir, not descendant file reads;
-    // model the real fs where the dir rename moved the file's bytes too.
     files.fileReads.set("/repo/lib/index.ts", { kind: "text", content: "disk" });
-    // Reopen at the new descendant path — buffer restored.
     await store.getState().selectFile("/repo/lib/index.ts");
     expect(store.getState().editorStatus).toBe("dirty");
     expect(store.getState().buffer).toBe("nested dirty");
@@ -907,7 +832,6 @@ describe("file manager ops", () => {
 
   it("a parent-dir rename does not remap a sibling with a shared name prefix (/a/b vs /a/bee)", async () => {
     const { store, files } = await withRoot();
-    // Two sibling dirs: /repo/b and /repo/bee. A file under /repo/bee is dirty.
     files.tree.set("/repo", [dir("b", "/repo/b"), dir("bee", "/repo/bee")]);
     files.tree.set("/repo/bee", [file("x.ts", "/repo/bee/x.ts")]);
     await store.getState().toggleDir("/repo/bee");
@@ -918,18 +842,13 @@ describe("file manager ops", () => {
     await store.getState().selectFile("/repo/a.ts");
     expect(store.getState().dirtyPaths["/repo/bee/x.ts"]).toBe(true);
 
-    // Rename /repo/b (NOT /repo/bee). The prefix "/repo/b" must not swallow
-    // "/repo/bee/x.ts".
     store.getState().beginRename(dir("b", "/repo/b"));
     store.getState().setEditDraft("c");
     await store.getState().commitEdit();
 
-    // The dirty file under /repo/bee is untouched.
     expect(store.getState().dirtyPaths["/repo/bee/x.ts"]).toBe(true);
     expect(store.getState().dirtyPaths["/repo/c/x.ts"]).toBeUndefined();
   });
-
-  // --- trash ---
 
   it("trashEntry moves to trash and relists the parent", async () => {
     const { store, files } = await withRoot();
@@ -948,7 +867,6 @@ describe("file manager ops", () => {
     await store.getState().trashEntry(file("a.ts", "/repo/a.ts"));
     await flush();
 
-    // Clean-and-gone: the editor closed.
     expect(store.getState().selectedPath).toBeNull();
     expect(store.getState().fileContent).toBeNull();
   });
@@ -976,26 +894,20 @@ describe("file manager ops", () => {
     expect(store.getState().children["/repo"].map((e) => e.name)).toContain("a.ts");
   });
 
-  // --- Fix 5: trash cleans up dirty bookkeeping for background files ---
-
   it("a background dirty file's stash+dot are gone after trashing it", async () => {
     const { store, files } = await withRoot();
     files.fileReads.set("/repo/a.ts", { kind: "text", content: "disk" });
     files.fileReads.set("/repo/src/index.ts", { kind: "text", content: "other" });
 
-    // a.ts dirty in the background.
     await store.getState().selectFile("/repo/a.ts");
     store.getState().setBuffer("dirty work");
     await store.getState().toggleDir("/repo/src");
     await store.getState().selectFile("/repo/src/index.ts");
     expect(store.getState().dirtyPaths["/repo/a.ts"]).toBe(true);
 
-    // Trash the BACKGROUND file: its stash is recoverable in Trash, so the
-    // orphaned stash+dot must be cleaned up.
     await store.getState().trashEntry(file("a.ts", "/repo/a.ts"));
     await flush();
     expect(store.getState().dirtyPaths["/repo/a.ts"]).toBeUndefined();
-    // The open file is unaffected.
     expect(store.getState().selectedPath).toBe("/repo/src/index.ts");
   });
 
@@ -1007,7 +919,7 @@ describe("file manager ops", () => {
 
     await store.getState().selectFile("/repo/src/index.ts");
     store.getState().setBuffer("nested dirty");
-    await store.getState().selectFile("/repo/a.ts"); // index.ts now background dirty
+    await store.getState().selectFile("/repo/a.ts");
     expect(store.getState().dirtyPaths["/repo/src/index.ts"]).toBe(true);
 
     await store.getState().trashEntry(dir("src", "/repo/src"));
@@ -1025,13 +937,10 @@ describe("file manager ops", () => {
     await store.getState().trashEntry(file("a.ts", "/repo/a.ts"));
     await flush();
 
-    // #9 deleted-on-disk conflict — NOT cleaned away like a background file.
     expect(store.getState().editorStatus).toBe("conflict");
     expect(store.getState().deletedOnDisk).toBe(true);
     expect(store.getState().buffer).toBe("unsaved work");
   });
-
-  // --- Fix 6: pending-op guard vs the watcher ---
 
   it("a watcher reconcile racing a rename does not close/false-flag the editor", async () => {
     const { store, files } = await withRoot();
@@ -1040,22 +949,17 @@ describe("file manager ops", () => {
     await store.getState().selectFile("/repo/a.ts");
     expect(store.getState().selectedPath).toBe("/repo/a.ts");
 
-    // Gate the rename IPC so the op is in flight while the watcher fires.
     files.deferRename = true;
     store.getState().beginRename(file("a.ts", "/repo/a.ts"));
     store.getState().setEditDraft("b.ts");
     const commit = store.getState().commitEdit();
     await flush();
 
-    // The mock's rename already removed /repo/a.ts (readFile now rejects). A
-    // watcher event for the old path arrives mid-op — reconcile must be gated by
-    // the pending set and NOT close/conflict the still-clean editor.
     files.emitChanged(["/repo/a.ts"]);
     await flush();
-    expect(store.getState().selectedPath).toBe("/repo/a.ts"); // not closed
-    expect(store.getState().editorStatus).toBe("clean"); // not false-flagged
+    expect(store.getState().selectedPath).toBe("/repo/a.ts");
+    expect(store.getState().editorStatus).toBe("clean");
 
-    // Complete the rename: the op's own followRename swaps the path cleanly.
     files.resolveRename();
     await commit;
     await flush();
@@ -1063,63 +967,48 @@ describe("file manager ops", () => {
     expect(store.getState().editorStatus).toBe("clean");
   });
 
-  // --- Fix 7: save completion survives a rename ---
-
   it("a rename during an in-flight save resolves status without stranding in 'saving'", async () => {
     const { store, files } = await withRoot();
     files.fileReads.set("/repo/a.ts", { kind: "text", content: "v0" });
     await store.getState().selectFile("/repo/a.ts");
     store.getState().setBuffer("saved bytes");
 
-    // Gate the write so the save is in flight (status === "saving").
     files.deferWrite = true;
     const savePromise = store.getState().saveFile();
     expect(store.getState().editorStatus).toBe("saving");
 
-    // Rename the file WHILE the save is in flight.
     store.getState().beginRename(file("a.ts", "/repo/a.ts"));
     store.getState().setEditDraft("b.ts");
     await store.getState().commitEdit();
     expect(store.getState().selectedPath).toBe("/repo/b.ts");
 
-    // Let the save complete: it must resolve, not stay stuck in "saving".
     files.resolveWrite();
     await savePromise;
     await flush();
 
     expect(store.getState().editorStatus).not.toBe("saving");
-    // Buffer still equals what was written → clean; savedContent is our bytes.
     expect(store.getState().editorStatus).toBe("clean");
     expect(store.getState().savedContent).toBe("saved bytes");
   });
 
-  // --- Fix 8: inline-edit session token ---
-
   it("beginning a new edit invalidates a pending blur-commit from the previous row", async () => {
     const { store, files } = await withRoot();
 
-    // Edit A: a rename of a.ts, drafted but NOT yet committed.
     store.getState().beginRename(file("a.ts", "/repo/a.ts"));
     store.getState().setEditDraft("A-renamed.ts");
-    // Capture A's commit (as a blur would trigger) but don't await it yet.
     const aCommit = store.getState().commitEdit();
 
-    // Before A's commit settles, edit B begins (a new create) — bumps the token.
     await store.getState().beginCreate("/repo", "file");
     store.getState().setEditDraft("B.ts");
 
-    // A's stale commit now settles — it must NOT clobber B's live edit.
     await aCommit;
     expect(store.getState().edit?.kind).toBe("create");
     expect(store.getState().edit?.draft).toBe("B.ts");
 
-    // B commits normally.
     await store.getState().commitEdit();
     expect(store.getState().edit).toBeNull();
     expect(files.createFileCalls).toEqual([{ root: "/repo", path: "/repo/B.ts" }]);
   });
-
-  // --- reveal ---
 
   it("revealEntry calls the IPC with the project root", async () => {
     const { store, files } = await withRoot();
@@ -1127,12 +1016,9 @@ describe("file manager ops", () => {
     expect(files.revealCalls).toEqual([{ root: "/repo", path: "/repo/a.ts" }]);
   });
 
-  // --- refresh / collapse-all ---
-
   it("refreshAll re-lists every loaded directory", async () => {
     const { store, files } = await withRoot();
     await store.getState().toggleDir("/repo/src");
-    // Change the mock fs out from under the tree (as if edited externally).
     files.tree.set("/repo/src", [file("index.ts", "/repo/src/index.ts"), file("new.ts", "/repo/src/new.ts")]);
 
     await store.getState().refreshAll();
@@ -1147,11 +1033,8 @@ describe("file manager ops", () => {
     store.getState().collapseAll();
     expect(store.getState().expanded["/repo/src"]).toBeFalsy();
     expect(store.getState().expanded["/repo"]).toBe(true);
-    // Cached children survive so re-expanding is instant.
     expect(store.getState().children["/repo/src"]).toBeDefined();
   });
-
-  // --- filter ---
 
   it("setFilter stores the substring; clearing restores it", () => {
     const { store } = ctx;
@@ -1207,28 +1090,21 @@ describe("filterMatches", () => {
   });
 
   it("keeps a directory visible when a loaded descendant matches", () => {
-    // "index" only appears under /repo/src — the dir must survive so the path shows.
     expect(filterMatches(dir("src", "/repo/src"), "index", children)).toBe(true);
-    // No descendant matches — the dir drops out.
     expect(filterMatches(dir("src", "/repo/src"), "nomatch", children)).toBe(false);
   });
 
   it("a dir with unloaded children can't claim a hidden hit", () => {
-    // /repo/src not present in `children` map = not loaded.
     expect(filterMatches(dir("src", "/repo/src"), "index", { "/repo": children["/repo"] })).toBe(
       false,
     );
-    // ...unless the dir's own name matches.
     expect(filterMatches(dir("src", "/repo/src"), "src", { "/repo": children["/repo"] })).toBe(
       true,
     );
   });
 });
 
-// --- Editor tabs (v1.1) ---
 describe("editor tabs", () => {
-  // A store rooted at /repo with a couple of text files ready to open, plus a
-  // record of every onTabsChanged callback so persistence wiring is assertable.
   async function makeTabStore() {
     const files = new MockFiles();
     const tabEvents: { root: string; tabs: string[] }[] = [];
@@ -1304,7 +1180,7 @@ describe("editor tabs", () => {
     const { store } = await makeTabStore();
     await store.getState().selectFile("/repo/a.ts");
     await store.getState().selectFile("/repo/b.ts");
-    await store.getState().selectFile("/repo/a.ts"); // already open — no dup
+    await store.getState().selectFile("/repo/a.ts");
     expect(tabStrings(store.getState().openTabs)).toEqual(["/repo/a.ts", "/repo/b.ts"]);
     expect(store.getState().selectedPath).toBe("/repo/a.ts");
   });
@@ -1336,7 +1212,6 @@ describe("editor tabs", () => {
     });
   });
 
-  // Archived embedded browser (#62): a build without the feature.
   it("ignores browser actions entirely when the feature is compiled out", async () => {
     const files = new MockFiles();
     const tabEvents: { root: string; tabs: string[] }[] = [];
@@ -1356,8 +1231,6 @@ describe("editor tabs", () => {
     const s = store.getState();
     expect(s.openTabs).toEqual([{ kind: "file", path: "/repo/a.ts" }]);
     expect(s.activeTab).toEqual({ kind: "file", path: "/repo/a.ts" });
-    // The v2 shell must not auto-switch to the Editor for a browser open that
-    // can never render.
     expect(s.openIntentCount).toBe(intentBefore);
     expect(tabEvents.at(-1)).toEqual({ root: "/repo", tabs: ["/repo/a.ts"] });
   });
@@ -1438,18 +1311,18 @@ describe("editor tabs", () => {
     const { store } = await makeTabStore();
     await store.getState().selectFile("/repo/a.ts");
     await store.getState().selectFile("/repo/b.ts");
-    await store.getState().selectFile("/repo/c.ts"); // active = c
+    await store.getState().selectFile("/repo/c.ts");
     store.getState().closeTab({ kind: "file", path: "/repo/c.ts" });
     await Promise.resolve();
     expect(tabStrings(store.getState().openTabs)).toEqual(["/repo/a.ts", "/repo/b.ts"]);
-    expect(store.getState().selectedPath).toBe("/repo/b.ts"); // left of c
+    expect(store.getState().selectedPath).toBe("/repo/b.ts");
   });
 
   it("closing the first (active) tab activates the new first tab", async () => {
     const { store } = await makeTabStore();
     await store.getState().selectFile("/repo/a.ts");
     await store.getState().selectFile("/repo/b.ts");
-    await store.getState().selectFile("/repo/a.ts"); // active = a (index 0)
+    await store.getState().selectFile("/repo/a.ts");
     store.getState().closeTab({ kind: "file", path: "/repo/a.ts" });
     await Promise.resolve();
     expect(tabStrings(store.getState().openTabs)).toEqual(["/repo/b.ts"]);
@@ -1459,10 +1332,10 @@ describe("editor tabs", () => {
   it("closing an inactive tab leaves the active one alone", async () => {
     const { store } = await makeTabStore();
     await store.getState().selectFile("/repo/a.ts");
-    await store.getState().selectFile("/repo/b.ts"); // active = b
+    await store.getState().selectFile("/repo/b.ts");
     store.getState().closeTab({ kind: "file", path: "/repo/a.ts" });
     expect(tabStrings(store.getState().openTabs)).toEqual(["/repo/b.ts"]);
-    expect(store.getState().selectedPath).toBe("/repo/b.ts"); // unchanged
+    expect(store.getState().selectedPath).toBe("/repo/b.ts");
   });
 
   it("closing the last tab clears the editor", async () => {
@@ -1480,13 +1353,13 @@ describe("editor tabs", () => {
     const { store } = await makeTabStore();
     await store.getState().selectFile("/repo/a.ts");
     await store.getState().selectFile("/repo/b.ts");
-    await store.getState().selectFile("/repo/c.ts"); // active = c (index 2)
+    await store.getState().selectFile("/repo/c.ts");
 
-    store.getState().cycleTab(1); // wraps to a
+    store.getState().cycleTab(1);
     await Promise.resolve();
     expect(store.getState().selectedPath).toBe("/repo/a.ts");
 
-    store.getState().cycleTab(-1); // wraps back to c
+    store.getState().cycleTab(-1);
     await Promise.resolve();
     expect(store.getState().selectedPath).toBe("/repo/c.ts");
   });
@@ -1494,8 +1367,8 @@ describe("editor tabs", () => {
   it("the dirty dot follows a file across a tab switch (stash preserved)", async () => {
     const { store } = await makeTabStore();
     await store.getState().selectFile("/repo/a.ts");
-    store.getState().setBuffer("A edited"); // a is now dirty
-    await store.getState().selectFile("/repo/b.ts"); // switch away stashes a
+    store.getState().setBuffer("A edited");
+    await store.getState().selectFile("/repo/b.ts");
     expect(store.getState().dirtyPaths["/repo/a.ts"]).toBe(true);
     expect(tabStrings(store.getState().openTabs)).toEqual(["/repo/a.ts", "/repo/b.ts"]);
   });
@@ -1504,24 +1377,23 @@ describe("editor tabs", () => {
     const { store } = await makeTabStore();
     await store.getState().selectFile("/repo/a.ts");
     store.getState().setBuffer("A edited");
-    await store.getState().selectFile("/repo/b.ts"); // a stashed dirty
+    await store.getState().selectFile("/repo/b.ts");
     store.getState().closeTab({ kind: "file", path: "/repo/a.ts" });
-    expect(store.getState().dirtyPaths["/repo/a.ts"]).toBe(true); // stash survives
+    expect(store.getState().dirtyPaths["/repo/a.ts"]).toBe(true);
   });
 
   it("closing the ACTIVE dirty tab stashes its edits — reopening restores them (#30 spec)", async () => {
     const { store } = await makeTabStore();
     await store.getState().selectFile("/repo/a.ts");
-    await store.getState().selectFile("/repo/b.ts"); // active = b
-    store.getState().setBuffer("B edited"); // b is dirty and active
-    store.getState().closeTab({ kind: "file", path: "/repo/b.ts" }); // close the active dirty tab
+    await store.getState().selectFile("/repo/b.ts");
+    store.getState().setBuffer("B edited");
+    store.getState().closeTab({ kind: "file", path: "/repo/b.ts" });
     await Promise.resolve();
     const s = store.getState();
     expect(tabStrings(s.openTabs)).toEqual(["/repo/a.ts"]);
-    expect(s.selectedPath).toBe("/repo/a.ts"); // left neighbor
-    expect(s.dirtyPaths["/repo/b.ts"]).toBe(true); // edits stashed, dot survives
+    expect(s.selectedPath).toBe("/repo/a.ts");
+    expect(s.dirtyPaths["/repo/b.ts"]).toBe(true);
 
-    // Reopening restores the unsaved buffer — nothing was lost silently.
     await store.getState().selectFile("/repo/b.ts");
     expect(store.getState().buffer).toBe("B edited");
     expect(store.getState().editorStatus).toBe("dirty");
@@ -1531,12 +1403,12 @@ describe("editor tabs", () => {
     const { store } = await makeTabStore();
     await store.getState().selectFile("/repo/a.ts");
     store.getState().setBuffer("A edited");
-    store.getState().closeTab({ kind: "file", path: "/repo/a.ts" }); // last tab, dirty
+    store.getState().closeTab({ kind: "file", path: "/repo/a.ts" });
     await Promise.resolve();
-    expect(store.getState().selectedPath).toBeNull(); // editor empty
-    expect(store.getState().dirtyPaths["/repo/a.ts"]).toBe(true); // preserved
+    expect(store.getState().selectedPath).toBeNull();
+    expect(store.getState().dirtyPaths["/repo/a.ts"]).toBe(true);
 
-    await store.getState().selectFile("/repo/a.ts"); // reopen
+    await store.getState().selectFile("/repo/a.ts");
     expect(store.getState().buffer).toBe("A edited");
     expect(store.getState().editorStatus).toBe("dirty");
   });
@@ -1547,35 +1419,29 @@ describe("editor tabs", () => {
     await store.getState().selectFile("/repo/b.ts");
     store.getState().closeTab({ kind: "file", path: "/repo/a.ts" });
     await Promise.resolve();
-    // The last recorded event reflects the current set.
     expect(tabEvents.at(-1)).toEqual({ root: "/repo", tabs: ["/repo/b.ts"] });
   });
 
-  // --- Fix: closing/switching away mid-save must not lose edits ---
   it("closing the last tab during an in-flight save that then FAILS restores the buffer on reopen", async () => {
     const { store, files } = await makeTabStore();
     await store.getState().selectFile("/repo/a.ts");
     store.getState().setBuffer("A in flight");
 
-    // Gate the write so the save is in flight (status === "saving").
     files.deferWrite = true;
     const savePromise = store.getState().saveFile();
     expect(store.getState().editorStatus).toBe("saving");
 
-    // Close the (only) tab mid-save — "saving" must be stashed like dirty.
     store.getState().closeTab({ kind: "file", path: "/repo/a.ts" });
     await Promise.resolve();
     expect(store.getState().selectedPath).toBeNull();
-    expect(store.getState().dirtyPaths["/repo/a.ts"]).toBe(true); // buffer preserved
+    expect(store.getState().dirtyPaths["/repo/a.ts"]).toBe(true);
 
-    // The write fails after the tab closed — the stash must survive.
     files.rejectWrite("read-only");
     await savePromise;
     await Promise.resolve();
     expect(store.getState().dirtyPaths["/repo/a.ts"]).toBe(true);
-    expect(files.writes).toEqual([]); // nothing hit disk
+    expect(files.writes).toEqual([]);
 
-    // Reopening restores the unsaved buffer — nothing was lost.
     await store.getState().selectFile("/repo/a.ts");
     expect(store.getState().buffer).toBe("A in flight");
     expect(store.getState().editorStatus).toBe("dirty");
@@ -1590,20 +1456,16 @@ describe("editor tabs", () => {
     const savePromise = store.getState().saveFile();
     expect(store.getState().editorStatus).toBe("saving");
 
-    // Close the only tab mid-save — stashed as dirty for now.
     store.getState().closeTab({ kind: "file", path: "/repo/a.ts" });
     await Promise.resolve();
     expect(store.getState().dirtyPaths["/repo/a.ts"]).toBe(true);
 
-    // The write succeeds after the tab closed: the stash equals what was written,
-    // so it's clean now — the dot must clear even though nothing is selected.
     files.resolveWrite();
     await savePromise;
     await Promise.resolve();
     expect(store.getState().dirtyPaths["/repo/a.ts"]).toBeUndefined();
     expect(files.writes).toEqual([{ path: "/repo/a.ts", contents: "A saved bytes" }]);
 
-    // Reopening reads the just-written bytes as the clean baseline.
     await store.getState().selectFile("/repo/a.ts");
     expect(store.getState().buffer).toBe("A saved bytes");
     expect(store.getState().editorStatus).toBe("clean");
@@ -1619,7 +1481,6 @@ describe("editor tabs", () => {
     const savePromise = store.getState().saveFile();
     expect(store.getState().editorStatus).toBe("saving");
 
-    // Switch to b.ts mid-save — a.ts (saving) must be stashed like dirty.
     await store.getState().selectFile("/repo/b.ts");
     expect(store.getState().dirtyPaths["/repo/a.ts"]).toBe(true);
 
@@ -1628,7 +1489,6 @@ describe("editor tabs", () => {
     await Promise.resolve();
     expect(store.getState().dirtyPaths["/repo/a.ts"]).toBe(true);
 
-    // Reopen a.ts — the unsaved buffer is restored.
     await store.getState().selectFile("/repo/a.ts");
     expect(store.getState().buffer).toBe("A in flight");
     expect(store.getState().editorStatus).toBe("dirty");
@@ -1639,27 +1499,25 @@ describe("editor tabs", () => {
     await store.getState().selectFile("/repo/a.ts");
     await store.getState().selectFile("/repo/b.ts");
 
-    // Switch to a second project — its tab set starts empty.
     files.fileReads.set("/other/x.ts", { kind: "text", content: "X" });
     await store.getState().setRoot("/other");
     expect(tabStrings(store.getState().openTabs)).toEqual([]);
     await store.getState().selectFile("/other/x.ts");
     expect(tabStrings(store.getState().openTabs)).toEqual(["/other/x.ts"]);
 
-    // Switch back — the original project's tabs are restored.
     await store.getState().setRoot("/repo");
     expect(tabStrings(store.getState().openTabs)).toEqual(["/repo/a.ts", "/repo/b.ts"]);
   });
 
   it("restoreTabs opens persisted tabs and prunes ones that fail to read", async () => {
     const { store, files } = await makeTabStore();
-    files.readFailPaths.add("/repo/gone.ts"); // deleted since last session
+    files.readFailPaths.add("/repo/gone.ts");
     await store
       .getState()
       .restoreTabs("/repo", ["/repo/a.ts", "/repo/gone.ts", "/repo/b.ts"]);
     const s = store.getState();
-    expect(tabStrings(s.openTabs)).toEqual(["/repo/a.ts", "/repo/b.ts"]); // gone.ts dropped
-    expect(s.selectedPath).toBe("/repo/b.ts"); // last valid becomes active
+    expect(tabStrings(s.openTabs)).toEqual(["/repo/a.ts", "/repo/b.ts"]);
+    expect(s.selectedPath).toBe("/repo/b.ts");
   });
 
   it("restores persisted drive and UNC file tabs under case-varied roots", async () => {
@@ -1710,33 +1568,24 @@ describe("editor tabs", () => {
     const { store, files } = await makeTabStore();
     files.fileReads.set("/other/x.ts", { kind: "text", content: "X" });
     await store.getState().setRoot("/other");
-    // Restore for the old root now that /other is active — must no-op.
     await store.getState().restoreTabs("/repo", ["/repo/a.ts"]);
     expect(tabStrings(store.getState().openTabs)).toEqual([]);
   });
 
-  // --- Fix: restoreTabs generation guard ---
   it("restoreTabs paused mid-read yields to an A→B→A switch (no clobber of the new /repo)", async () => {
     const { store, files } = await makeTabStore();
     files.fileReads.set("/other/x.ts", { kind: "text", content: "X" });
 
-    // Start a restore for /repo, gated in the first readFile so it pauses in
-    // its loop with the ORIGINAL /repo generation captured.
     files.deferRead = true;
     const restore = store.getState().restoreTabs("/repo", ["/repo/a.ts", "/repo/b.ts"]);
     await Promise.resolve();
 
-    // A→B→A: leave /repo, then come back — this is a NEWER /repo generation
-    // with its own watcher/tree, even though rootPath is /repo again.
     files.deferRead = false;
     await store.getState().setRoot("/other");
     await store.getState().setRoot("/repo");
-    // The user opens a live tab under the new /repo generation.
     await store.getState().selectFile("/repo/b.ts");
     expect(tabStrings(store.getState().openTabs)).toEqual(["/repo/b.ts"]);
 
-    // Release the stale restore's paused read: it must bail on the generation
-    // change and NOT overwrite the live tab set with its own [a, b].
     files.resolveRead();
     await restore;
     await Promise.resolve();
@@ -1747,19 +1596,14 @@ describe("editor tabs", () => {
   it("restoreTabs yields when the user opens a tab mid-restore (their state wins)", async () => {
     const { store, files } = await makeTabStore();
 
-    // Gate the restore's reads so it pauses inside the loop (same generation).
     files.deferRead = true;
     const restore = store.getState().restoreTabs("/repo", ["/repo/a.ts", "/repo/b.ts"]);
     await Promise.resolve();
 
-    // The user opens c.ts while the restore is paused — live tab activity that
-    // diverges from the snapshot the restore captured at start.
     files.deferRead = false;
     await store.getState().selectFile("/repo/c.ts");
     expect(tabStrings(store.getState().openTabs)).toEqual(["/repo/c.ts"]);
 
-    // Release the paused read: the restore must detect the snapshot changed and
-    // yield rather than publishing its stale [a, b] over the user's [c].
     files.resolveRead();
     await restore;
     await Promise.resolve();
@@ -1767,25 +1611,20 @@ describe("editor tabs", () => {
     expect(store.getState().selectedPath).toBe("/repo/c.ts");
   });
 
-  // --- Integration: rename remaps open tabs, trash closes them ---
-
   it("renaming a BACKGROUND file's tab remaps it and fires onTabsChanged", async () => {
     const { store, files, tabEvents } = await makeTabStore();
-    // Load the root listing so rename validation sees the parent's children.
     files.tree.set("/repo", [file("a.ts", "/repo/a.ts"), file("b.ts", "/repo/b.ts")]);
     await store.getState().setRoot("/repo");
     await store.getState().selectFile("/repo/a.ts");
-    await store.getState().selectFile("/repo/b.ts"); // a is background, b active
+    await store.getState().selectFile("/repo/b.ts");
 
-    tabEvents.length = 0; // isolate the rename's persistence event
+    tabEvents.length = 0;
     store.getState().beginRename(file("a.ts", "/repo/a.ts"));
     store.getState().setEditDraft("renamed.ts");
     await store.getState().commitEdit();
 
-    // The background tab's path follows the rename; the active tab is untouched.
     expect(tabStrings(store.getState().openTabs)).toEqual(["/repo/renamed.ts", "/repo/b.ts"]);
     expect(store.getState().selectedPath).toBe("/repo/b.ts");
-    // Persistence sees the remapped set.
     expect(tabEvents.at(-1)).toEqual({
       root: "/repo",
       tabs: ["/repo/renamed.ts", "/repo/b.ts"],
@@ -1797,19 +1636,18 @@ describe("editor tabs", () => {
     files.tree.set("/repo", [file("a.ts", "/repo/a.ts"), file("b.ts", "/repo/b.ts")]);
     await store.getState().setRoot("/repo");
     await store.getState().selectFile("/repo/a.ts");
-    await store.getState().selectFile("/repo/b.ts"); // b is active
+    await store.getState().selectFile("/repo/b.ts");
 
     store.getState().beginRename(file("b.ts", "/repo/b.ts"));
     store.getState().setEditDraft("renamed.ts");
     await store.getState().commitEdit();
 
     expect(tabStrings(store.getState().openTabs)).toEqual(["/repo/a.ts", "/repo/renamed.ts"]);
-    expect(store.getState().selectedPath).toBe("/repo/renamed.ts"); // active follows
+    expect(store.getState().selectedPath).toBe("/repo/renamed.ts");
   });
 
   it("renaming an ancestor DIR remaps nested tabs", async () => {
     const { store, files } = await makeTabStore();
-    // /repo/src/index.ts and /repo/src/util.ts both open; rename /repo/src.
     files.tree.set("/repo", [dir("src", "/repo/src"), file("a.ts", "/repo/a.ts")]);
     files.tree.set("/repo/src", [
       file("index.ts", "/repo/src/index.ts"),
@@ -1820,13 +1658,12 @@ describe("editor tabs", () => {
     await store.getState().setRoot("/repo");
     await store.getState().toggleDir("/repo/src");
     await store.getState().selectFile("/repo/src/index.ts");
-    await store.getState().selectFile("/repo/src/util.ts"); // util active, index background
+    await store.getState().selectFile("/repo/src/util.ts");
 
     store.getState().beginRename(dir("src", "/repo/src"));
     store.getState().setEditDraft("lib");
     await store.getState().commitEdit();
 
-    // Both nested tabs remap component-aware; active selection follows too.
     expect(tabStrings(store.getState().openTabs)).toEqual([
       "/repo/lib/index.ts",
       "/repo/lib/util.ts",
@@ -1839,12 +1676,11 @@ describe("editor tabs", () => {
     files.tree.set("/repo", [file("a.ts", "/repo/a.ts"), file("b.ts", "/repo/b.ts")]);
     await store.getState().setRoot("/repo");
     await store.getState().selectFile("/repo/a.ts");
-    await store.getState().selectFile("/repo/b.ts"); // a background, b active
+    await store.getState().selectFile("/repo/b.ts");
 
     tabEvents.length = 0;
     await store.getState().trashEntry(file("a.ts", "/repo/a.ts"));
 
-    // The background tab closes; the active file's tab stays.
     expect(tabStrings(store.getState().openTabs)).toEqual(["/repo/b.ts"]);
     expect(store.getState().selectedPath).toBe("/repo/b.ts");
     expect(tabEvents.at(-1)).toEqual({ root: "/repo", tabs: ["/repo/b.ts"] });
@@ -1857,31 +1693,26 @@ describe("editor tabs", () => {
     files.fileReads.set("/repo/src/index.ts", { kind: "text", content: "I" });
     await store.getState().setRoot("/repo");
     await store.getState().toggleDir("/repo/src");
-    await store.getState().selectFile("/repo/src/index.ts"); // nested tab open
-    await store.getState().selectFile("/repo/a.ts"); // a active, nested is background
+    await store.getState().selectFile("/repo/src/index.ts");
+    await store.getState().selectFile("/repo/a.ts");
 
     await store.getState().trashEntry(dir("src", "/repo/src"));
 
-    // The nested tab under the trashed dir closes; the active file's tab stays.
     expect(tabStrings(store.getState().openTabs)).toEqual(["/repo/a.ts"]);
     expect(store.getState().selectedPath).toBe("/repo/a.ts");
   });
 
-  // --- Fix: prune tabsByRoot on project removal ---
   it("dropTabsForRoot forgets a background root's tabs (re-adding starts empty)", async () => {
     const { store, files } = await makeTabStore();
     await store.getState().selectFile("/repo/a.ts");
     await store.getState().selectFile("/repo/b.ts");
-    // Leave /repo for another project so /repo is a BACKGROUND root.
     files.fileReads.set("/other/x.ts", { kind: "text", content: "X" });
     await store.getState().setRoot("/other");
     expect(tabStrings(store.getState().getTabsForRoot("/repo"))).toEqual(["/repo/a.ts", "/repo/b.ts"]);
 
-    // Project removed: drop its tab closure entry.
     store.getState().dropTabsForRoot("/repo");
     expect(tabStrings(store.getState().getTabsForRoot("/repo"))).toEqual([]);
 
-    // Re-adding the same folder starts with no tabs.
     await store.getState().setRoot("/repo");
     expect(tabStrings(store.getState().openTabs)).toEqual([]);
   });
@@ -1892,13 +1723,10 @@ describe("editor tabs", () => {
     await store.getState().selectFile("/repo/b.ts");
     expect(tabStrings(store.getState().openTabs)).toEqual(["/repo/a.ts", "/repo/b.ts"]);
 
-    // Removing the active project drops its closure and clears the strip.
     store.getState().dropTabsForRoot("/repo");
     expect(tabStrings(store.getState().openTabs)).toEqual([]);
     expect(tabStrings(store.getState().getTabsForRoot("/repo"))).toEqual([]);
   });
-
-  // --- KödSSH remote tabs (M11d) ---
 
   it("keeps remote project tabs usable when there is no local file root", () => {
     const store = createFilesStore({ files: new MockFiles() });
@@ -1947,14 +1775,11 @@ describe("editor tabs", () => {
     expect(tabStrings(store.getState().openTabs)).toEqual(["remote-files:box\0/repo"]);
     expect(store.getState().activeTab).toEqual({ kind: "remote-files", host: "box", path: "/repo" });
 
-    // Opening a file tab, then re-opening the same remote target activates
-    // it rather than duplicating it (order unchanged — no new tab appended).
     await store.getState().selectFile("/repo/a.ts");
     store.getState().openRemoteFilesTab("box", "/repo");
     expect(tabStrings(store.getState().openTabs)).toEqual(["remote-files:box\0/repo", "/repo/a.ts"]);
     expect(store.getState().activeTab).toEqual({ kind: "remote-files", host: "box", path: "/repo" });
 
-    // A different path on the same host is a distinct tab.
     store.getState().openRemoteFilesTab("box", "/other");
     expect(tabStrings(store.getState().openTabs)).toEqual([
       "remote-files:box\0/repo",

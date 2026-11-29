@@ -1,9 +1,3 @@
-// KödHarness store (M10b): Zustand vanilla factory, injected deps — the same
-// shape as the github store (src/github/store.ts). Drives a scan across the
-// injected adapters via scan.ts's pure scanInventory/buildInventory and holds
-// the resulting inventory for the pane. M10b wires PROJECT scope + the claude
-// adapter only; the store itself takes an `adapters` list so M10c (multi-CLI
-// matrix, global scope) widens the roster without reshaping this file.
 
 import { createStore } from "zustand/vanilla";
 import { FEATURES, hasFeature as hasLicenseFeature } from "../license";
@@ -43,9 +37,6 @@ export type HarnessDeps = {
   hasFeature?: typeof hasLicenseFeature;
 };
 
-// One config file a new MCP server can be merged into: derived from a CLI's
-// catalog MCP location (path + format + the key holding the server map). The
-// "+ add server…" affordance offers these as targets.
 export type McpTarget = {
   cli: string;
   path: string;
@@ -53,28 +44,17 @@ export type McpTarget = {
   keyPath: McpKeyPath;
 };
 
-// A staged change is durable across pane lifecycles, so it records the surface
-// and project/workspace scope that created it. A different pane may leave the
-// staged change alone, but must not present or apply it as its own.
 export type PendingChangeOwner = {
   surface: "harness" | "memory" | "connections" | "skills";
   scopeId: string;
 };
 
-// A prepared-but-not-yet-applied change plus the plan() output, held while the
-// confirm dialog is open. `cli` selects the adapter that will apply it; `title`
-// is the dialog's summary line. `artifact` is present for changes to an existing
-// row (skill toggle, instruction edit) and absent for add-mcp-server (a brand-new
-// entry that has no row yet).
 export type PendingChange = {
   cli: string;
   title: string;
   change: ConfigChange;
   artifact?: HarnessArtifact;
   owner: PendingChangeOwner;
-  // M15 batches keep the legacy single fields above as their first item so
-  // existing KödMem/M10 consumers remain source-compatible. The store always
-  // applies `items` when present.
   items?: PendingChangeItem[];
   validate?: () => Promise<VerifyResult>;
 };
@@ -149,10 +129,9 @@ export type HarnessState = {
   scanError: string | null;
   lastScannedAt: number | null;
 
-  // --- Mutation (M10d): enable/disable through plan → confirm → apply/verify ---
   pendingChange: PendingChange | null;
-  preparing: boolean; // plan() in flight (opening the confirm dialog)
-  applying: boolean; // apply → verify in flight (the dialog's [apply] button)
+  preparing: boolean;
+  applying: boolean;
   mutationError: string | null;
   kodSkills: KodSkillsModel | null;
   kodSkillsLoading: boolean;
@@ -161,26 +140,14 @@ export type HarnessState = {
   projectSkillLoading: boolean;
   projectSkillError: string | null;
 
-  // Build the ConfigChange for toggling one artifact and stage it as
-  // pendingChange (opening the confirm dialog). Never writes — plan() is
-  // disk-free. A failure surfaces via mutationError.
   prepareToggle(artifactId: string, projectRoot: string, owner?: PendingChangeOwner): Promise<void>;
-  // M10e: stage a whole-file instruction edit (CLAUDE.md/AGENTS.md-class) for the
-  // confirm dialog. plan() reads current bytes for the diff + optimistic hash;
-  // no write happens until confirmPendingChange.
   prepareEdit(
     artifactId: string,
     newText: string,
     projectRoot: string,
     owner?: PendingChangeOwner,
   ): Promise<void>;
-  // M10e: the config files a new MCP server could be merged into for `scope`
-  // (one per detected CLI MCP location). Drives the "+ add server…" target picker.
   listMcpTargets(scope: HarnessScope, projectRoot: string): Promise<McpTarget[]>;
-  // M10e: stage a format-preserving single-key MCP merge into `target` for the
-  // confirm dialog. plan() runs merge.ts (parse + single-key assertion); a corrupt
-  // config, duplicate, or over-broad diff surfaces via mutationError and stages
-  // nothing.
   prepareAddMcpServer(
     target: McpTarget,
     spec: McpServerSpec,
@@ -193,11 +160,7 @@ export type HarnessState = {
     owner: PendingChangeOwner,
     validate?: () => Promise<VerifyResult>,
   ): Promise<void>;
-  // Apply the staged change, verify it, and on a verify failure auto-restore
-  // from the receipt and surface the reason. Rescans the last scope on either
-  // outcome so the row reflects disk. Clears pendingChange when done.
   confirmPendingChange(owner?: PendingChangeOwner): Promise<void>;
-  // Discard the staged change without touching disk.
   cancelPendingChange(owner?: PendingChangeOwner): void;
   loadKodSkills(projectRoot: string): Promise<void>;
   prepareKodSkills(
@@ -224,20 +187,8 @@ export type HarnessState = {
   ): Promise<void>;
   clearProjectSkill(): void;
 
-  // Re-scan one scope across every injected adapter. Monotonic generation
-  // guard (the github store's pattern): a slower stale rescan can never
-  // clobber a newer one's result, whichever scope/project it was for. Pure
-  // seam over an already-built ScanContext, so it stays trivially testable
-  // with a hand-built context (no IPC involved).
   rescan(scope: HarnessScope, ctx: ScanContext): Promise<void>;
-  // Convenience wrapper (M10c): builds the real ScanContext (home/platform via
-  // config.env()) for `projectRoot` and rescans `scope` with it. This is what
-  // the pane calls — it replaced a project-scope-only "" home placeholder plus
-  // path-sniffed platform guess, now that a real home/platform IPC exists.
   rescanScope(scope: HarnessScope, projectRoot: string): Promise<void>;
-  // On-demand read of one artifact's raw file (an instruction file, a skill's
-  // SKILL.md, a subagent file) for the pane's read-only [view] preview. Goes
-  // through the same guarded ConfigIpc the scan uses — never a second seam.
   readArtifact(path: string, projectRoot: string): Promise<FileRead>;
 };
 
@@ -247,8 +198,6 @@ export function createHarnessStore(deps: HarnessDeps) {
   const featureEnabled = deps.hasFeature ?? hasLicenseFeature;
   const hasHarnessPro = () => featureEnabled(FEATURES.harnessPro);
   let projectSkillOwnerIds: readonly string[] | undefined;
-  // The last scope/projectRoot rescanned, so a post-mutation rescan can reuse
-  // them (mutation actions are called from the pane without those args).
   let lastScan: { scope: HarnessScope; projectRoot: string } | null = null;
 
   const adapterFor = (cli: string): HarnessAdapter | undefined =>
@@ -279,7 +228,7 @@ export function createHarnessStore(deps: HarnessDeps) {
       set({ scanning: true, scanError: null });
       try {
         const inventory = await scanInventory(deps.adapters, scope, ctx, now);
-        if (gen !== generation) return; // superseded by a newer rescan
+        if (gen !== generation) return;
         set({ inventory, scanning: false, lastScannedAt: inventory.scannedAt });
       } catch (error) {
         if (gen !== generation) return;
@@ -291,9 +240,6 @@ export function createHarnessStore(deps: HarnessDeps) {
     },
 
     async rescanScope(scope, projectRoot) {
-      // rescan() owns the monotonic generation guard end-to-end; this just
-      // builds the ScanContext first. A config.env() failure surfaces the
-      // same way an adapter failure would, via the same scanError seam.
       lastScan = { scope, projectRoot };
       set({ scanning: true, scanError: null });
       try {
@@ -631,9 +577,6 @@ export function createHarnessStore(deps: HarnessDeps) {
           applied.push({ adapter, receipt });
           const result = await adapter.verify(receipt);
           if (!result.ok) {
-            // Verify failed — auto-restore from the receipt and surface why. If the
-            // restore ALSO fails, keep both reasons: losing the verify failure would
-            // hide why the change was rejected in the first place.
             const restoreErrors = await rollback(applied);
             let message = `${items.length > 1 ? "batch" : "change"} reverted: ${result.reason}`;
             if (restoreErrors.length > 0) {
@@ -659,8 +602,6 @@ export function createHarnessStore(deps: HarnessDeps) {
         set({ applying: false, pendingChange: null });
         await rescan();
       } catch (error) {
-        // A later batch item can fail after earlier items committed. Roll those
-        // receipts back in reverse order; each adapter owns its inverse.
         const restoreErrors = await rollback(applied);
         const detail = error instanceof Error ? error.message : String(error);
         set({
@@ -682,9 +623,6 @@ export function createHarnessStore(deps: HarnessDeps) {
   }));
 }
 
-// Build the ScanContext for one rescan: home/platform come from the real
-// config_env IPC call (M10c), so project AND global scope both resolve
-// against the user's actual home rather than a blank placeholder.
 export async function buildScanContext(
   config: ConfigIpc,
   projectRoot: string,

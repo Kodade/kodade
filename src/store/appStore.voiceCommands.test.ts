@@ -10,12 +10,6 @@ const originalTargetState = {
 };
 const originalSetRoot = filesStore.getState().setRoot;
 
-// Regression (M9f): the "send" voice command writes directly through the
-// terminal registry (not the dictation insertion path, which strips trailing
-// newlines and would swallow the carriage return). registry.write() rejects
-// for a session that was never opened or has since closed — that rejection
-// must never escape as an unhandled promise rejection; "send" has to no-op
-// as gracefully as every other out-of-range voice command.
 describe("voiceCommandActions.submit (M9f)", () => {
   afterEach(() => {
     appStore.setState(originalTargetState);
@@ -37,8 +31,6 @@ describe("voiceCommandActions.submit (M9f)", () => {
   it("no-ops gracefully (no unhandled rejection) against a dead/closed session", async () => {
     appStore.setState({
       activeProjectId: "project-x",
-      // Never opened in the terminal registry — this is what a closed/dead
-      // session looks like from submit()'s point of view.
       activeSessionByProject: { "project-x": "session-never-opened" },
     });
     await expect(voiceCommandActions.submit()).resolves.toBeUndefined();
