@@ -256,7 +256,7 @@ function main() {
     console.error("Run `node scripts/lint-comments.mjs --list <file>` to see them.");
   }
   if (stale.length) {
-    console.error("Comments were removed; lock in the lower count with `npm run lint:comments -- --update`.");
+    console.error("Comments were removed; lock in the lower count with `node scripts/lint-comments.mjs --update`.");
     console.error(stale.join("\n"));
   }
   if (over.length || stale.length) process.exit(1);

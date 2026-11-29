@@ -36,7 +36,7 @@ jobs:
       - name: Verify versions
         run: pnpm check:version
       - name: Lint comments
-        run: pnpm lint:comments
+        run: node scripts/lint-comments.mjs
       - name: Typecheck
         run: pnpm typecheck
       - name: Test

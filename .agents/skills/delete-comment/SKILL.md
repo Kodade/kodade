@@ -1,12 +1,12 @@
 ---
 name: delete-comment
-description: Classify and delete code comments in Ködade, file an issue for each one that excused a hack, move real decisions into an ADR, and tighten the comment ratchet. Use for '/delete-comment', 'delete comments in <path>', 'burn down the comment baseline', or when pnpm lint:comments fails on an existing file.
+description: Classify and delete code comments in Ködade, file an issue for each one that excused a hack, move real decisions into an ADR, and tighten the comment ratchet. Use for '/delete-comment', 'delete comments in <path>', 'burn down the comment baseline', or when scripts/lint-comments.mjs fails on an existing file.
 ---
 
 # Delete comments
 
 ADR 0001 (`docs/adr/0001-no-code-comments.md`) bans code comments.
-`pnpm lint:comments` holds every file at or below its count in
+`node scripts/lint-comments.mjs` holds every file at or below its count in
 `scripts/comment-baseline.json`. This skill lowers it.
 
 ## 1. Pick the scope
@@ -57,8 +57,8 @@ file and symbol, the deleted comment quoted, the right fix, and "Found by
 ## 5. Tighten and verify
 
 ```bash
-pnpm lint:comments --update
-pnpm lint:comments
+node scripts/lint-comments.mjs --update
+node scripts/lint-comments.mjs
 pnpm typecheck && pnpm test && pnpm test:public
 cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
 cargo check --manifest-path src-tauri/Cargo.toml --all-targets

@@ -14,14 +14,14 @@ decision were hard to find and drifted from the code they described.
 Code carries no comments. A reason goes into a name, a type, a test, or an ADR
 in `docs/adr/`.
 
-`pnpm lint:comments` (`scripts/lint-comments.mjs`) runs in the Quality
+`node scripts/lint-comments.mjs` runs in the Quality
 workflow over Rust, TypeScript, JavaScript, CSS, HTML, YAML, and TOML outside
 `docs/`. It is a ratchet:
 
 - `scripts/comment-baseline.json` caps each file at its current count. A file
   missing from the baseline is capped at zero, so new files stay clean.
 - The check fails when a file goes over its cap, and also when it drops below
-  it, until `pnpm lint:comments --update` records the lower number.
+  it, until `node scripts/lint-comments.mjs --update` records the lower number.
 - `--update` never raises a cap.
 
 Allowed, because a tool reads them: `# vN` tags after pinned action SHAs,
