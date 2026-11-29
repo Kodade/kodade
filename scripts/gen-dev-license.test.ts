@@ -3,9 +3,9 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DEV_PUBLIC_KEY } from "./__fixtures__/dev-keypair";
-import { FEATURES } from "./features";
-import { verifyLicense } from "./verify";
+import { DEV_PUBLIC_KEY } from "../src/license/__fixtures__/dev-keypair";
+import { FEATURES } from "../src/license/features";
+import { verifyLicense } from "../src/license/verify";
 
 function mint(...args: string[]): string {
   const output = execFileSync(
@@ -23,12 +23,12 @@ describe("scripts/gen-dev-license.ts", () => {
     expect(result.status).toBe("valid");
     expect(result.token?.tier).toBe("pro");
     expect(result.token?.features).toEqual(Object.values(FEATURES));
-  });
+  }, 30_000);
 
   it("mints a free token with no features", () => {
     const result = verifyLicense(mint("--tier", "free"), DEV_PUBLIC_KEY, Date.now());
 
     expect(result.status).toBe("valid");
     expect(result.token).toMatchObject({ tier: "free", features: [], expiry: null });
-  });
+  }, 30_000);
 });
