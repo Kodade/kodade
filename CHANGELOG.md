@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- The classic four-pane layout and its title-bar switch are removed; the tabbed
+  layout is the only one. A background-prompt setting changed before your saved
+  settings finish loading now stays changed, including a change back to the
+  default (#130, #131, #146).
 - Preserve the restart action for a downloaded update when checking again (#111).
 - Review comments now stay with their project and review scope (#116).
 - Fixed headless agent startup hanging on large prompts: output drains before

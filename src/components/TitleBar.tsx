@@ -5,7 +5,6 @@ import {
   browserPaneAvailable,
   capabilitiesStore,
 } from "../platform/capabilities";
-import { RELEASE_MANIFEST } from "../release/manifest";
 import { KodadeMark, KodadeWordmark } from "./KodadeBrand";
 import type { ShellTabId } from "./shell/shell-layout";
 import { shellTabButtonId, shellTabPanelId } from "./shell/tab-ids";
@@ -26,49 +25,25 @@ export function TitleBar() {
   const browserPaneCapable = useStore(capabilitiesStore, (state) =>
     browserPaneAvailable(state.capabilities),
   );
-  const shellFeature = RELEASE_MANIFEST.features.shell;
-  const shellV2Enabled = useStore(appStore, (s) => s.shellV2Enabled);
   const activeTab = useStore(appStore, (s) => s.shellLayout.activeTab);
-  const showShellTabs = shellFeature && shellV2Enabled;
 
   return (
     <header
       data-tauri-drag-region
-      className={`${showShellTabs ? "relative " : ""}flex h-[34px] shrink-0 items-center justify-between border-b border-border bg-surface pl-[78px] text-text`}
+      className={`relative flex h-[34px] shrink-0 items-center justify-between border-b border-border bg-surface pl-[78px] text-text`}
     >
       <div data-tauri-drag-region className="flex items-center gap-1.5">
         <KodadeMark size={10} />
         <KodadeWordmark className="text-xs" />
       </div>
-      {showShellTabs && (
-        <ShellTabPills
-          activeTab={activeTab}
-          onSelect={(tab) => {
-            const { shellLayout, setShellLayout } = appStore.getState();
-            setShellLayout({ ...shellLayout, activeTab: tab });
-          }}
-        />
-      )}
+      <ShellTabPills
+        activeTab={activeTab}
+        onSelect={(tab) => {
+          const { shellLayout, setShellLayout } = appStore.getState();
+          setShellLayout({ ...shellLayout, activeTab: tab });
+        }}
+      />
       <div className="flex h-full items-stretch">
-        {shellFeature && (
-          <div
-            data-shell-switch
-            className="mr-2 flex h-full items-stretch border-r border-border"
-          >
-            <TitleAction
-              label={
-                shellV2Enabled
-                  ? "Use the classic layout"
-                  : "Use the tabbed layout"
-              }
-              onClick={() =>
-                appStore.getState().setShellV2Enabled(!shellV2Enabled)
-              }
-            >
-              <ShellToggleIcon active={shellV2Enabled} />
-            </TitleAction>
-          </div>
-        )}
         {browserPaneCapable && (
           <TitleAction
             label="open browser"
@@ -148,31 +123,6 @@ function ShellTabPills({
         );
       })}
     </div>
-  );
-}
-
-function ShellToggleIcon({ active }: { active: boolean }) {
-  return (
-    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-      <rect
-        x="1.5"
-        y="2.5"
-        width="13"
-        height="11"
-        rx="2"
-        fill="none"
-        stroke="currentColor"
-      />
-      <rect
-        x="1.5"
-        y="2.5"
-        width="4.5"
-        height="11"
-        rx="2"
-        fill={active ? "currentColor" : "none"}
-        stroke="currentColor"
-      />
-    </svg>
   );
 }
 

@@ -641,21 +641,12 @@ const kodworkPresence = createKodworkPresence({
   openTask: (taskId) => {
     const task = kodworkStore.getState().tasks[taskId];
     if (!task) return;
-    const shellV2 =
-      RELEASE_MANIFEST.features.shell && appStore.getState().shellV2Enabled;
-    if (shellV2) {
-      void openAgentRun(kodworkStore, agentsStore, task.projectId, taskId).then(
-        () => {
-          const state = appStore.getState();
-          state.setShellLayout({ ...state.shellLayout, activeTab: "task" });
-        },
-      );
-      return;
-    }
-    void appStore.getState().setActiveProject(task.projectId).then(async () => {
-      await kodworkStore.getState().openTask(task.id, task.projectId);
-      filesStore.getState().openKodworkTab(task.id);
-    });
+    void openAgentRun(kodworkStore, agentsStore, task.projectId, taskId).then(
+      () => {
+        const state = appStore.getState();
+        state.setShellLayout({ ...state.shellLayout, activeTab: "task" });
+      },
+    );
   },
 });
 export const providersStore = createProvidersStore({

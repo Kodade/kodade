@@ -5,31 +5,22 @@ Date: 2026-11-29
 
 ## Context
 
-`src/App.tsx` composes a resizable workspace whose terminal hosts live outside
+`src/App.tsx` mounts the tabbed shell, whose terminal hosts live outside
 React, and the embedded browser pane was archived in #62 while older builds had
 already written configuration for it.
 
 ## Decision
 
 **Terminal hosts are never remounted.** The session registry owns the xterm
-hosts, so remounting the panel group would reparent live canvases mid-session (a
-WKWebView/WebGL hazard). Saved pane sizes are applied imperatively
-(`setLayout`) after hydration and on rail-mode changes; in rail mode the 44px
-constraints win and the saved layout is reapplied untouched when they lift.
-Settings covers the workspace instead of replacing it, with `inert` taking the
-covered workspace out of focus and the accessibility tree. The panel id stays
-`terminal` because persisted layouts are keyed by it.
+hosts, so remounting the shell would reparent live canvases mid-session (a
+WKWebView/WebGL hazard). Settings covers the workspace instead of replacing it,
+with `inert` taking the covered workspace out of focus and the accessibility
+tree. Panel `minSize` must be a percentage string, because bare numbers are
+pixels. The `~/.ssh/config` listener is app-level, not per component, because
+Settings overlays the sidebar without unmounting it and per-component listeners
+would scan twice.
 
-**Restore.** The classic `Group` is unmounted while the tabbed shell renders, so
-`shellV2` is an effect dependency and `defaultLayout` carries the saved sizes:
-without both, a user returning through the escape hatch lands on factory widths
-and the first drag overwrites the saved layout. react-resizable-panels reconciles
-a rail's old constraint after the parent effect, so the effect reasserts the
-size on the next frame. Only user-driven changes persist
-(`isUserInteraction`), so restoring never re-persists. Panel `minSize` must be a
-percentage string, because bare numbers are pixels. The `~/.ssh/config` listener
-is app-level, not per component, because Settings overlays the sidebar without
-unmounting it and per-component listeners would scan twice.
+The classic v1 shell and its title-bar toggle are gone (ADR 0110).
 
 **Platform seams.** Tauri types positions as physical pixels, but macOS
 delivers logical points from WKWebView, so `src/chat/drop-target.ts` scales only

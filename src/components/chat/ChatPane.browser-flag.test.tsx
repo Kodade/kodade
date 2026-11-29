@@ -11,7 +11,6 @@ vi.mock("../../release/manifest", () => {
     voice: false,
     ssh: false,
     work: true,
-    shell: false,
     browser: false,
   };
   const manifest = { profile: "public", features };

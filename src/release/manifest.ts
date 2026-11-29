@@ -4,7 +4,6 @@ export type DevelopmentFeature =
   | "voice"
   | "ssh"
   | "work"
-  | "shell"
   | "browser";
 
 export type ReleaseManifest = {
@@ -21,7 +20,6 @@ export function releaseManifestFor(profile: ReleaseProfile): ReleaseManifest {
       voice: enabled,
       ssh: enabled,
       work: true,
-      shell: true,
       browser: enabled,
     }),
   });

@@ -71,3 +71,5 @@ Decisions that the code cannot show on its own. Code carries no comments
 | [0105](0105-voice-dictation-models-and-cleanup.md) | KödWhisper dictation, models, vocabulary, and cleanup |
 | [0106](0106-in-app-updater.md) | In-app updater |
 | [0107](0107-test-environment.md) | Frontend test environment |
+| [0110](0110-retire-the-classic-shell.md) | Retire the classic shell |
+| [0111](0111-changed-this-session-flags.md) | Changed-this-session flags for pre-hydration settings |

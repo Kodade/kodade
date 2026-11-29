@@ -35,8 +35,7 @@ and risks a WKWebView/WebGL crash.
   navigation, a close activating a neighbor, the cycle shortcut, the tab strip,
   project re-seeds, and boot restore do not. The rule is not conditioned on
   `activeTab` changing: pressing GitHub while that tab is already active still
-  asks to look at it. `ShellV2` subscribes once, so every path is covered and a
-  classic-shell user never installs it.
+  asks to look at it. `ShellV2` subscribes once, so every path is covered.
 - `editor.panels` in the shell layout mirrors which GitHub and review tabs are
   open and is written only. Nothing restores from it: the files store persists
   tabs per root and reopens them itself, while the flag is shell-global.
