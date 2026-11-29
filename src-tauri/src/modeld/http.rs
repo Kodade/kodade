@@ -129,8 +129,6 @@ impl IntoResponse for ApiError {
 }
 
 pub fn router(state: AppState) -> Router {
-    // There is intentionally no pairing auth in M14a: the CLI refuses every
-    // non-loopback bind, so the spike is reachable only from this machine.
     Router::new()
         .route("/v1/models", get(list_models))
         .route("/v1/chat/completions", post(chat_completions))
@@ -140,13 +138,7 @@ pub fn router(state: AppState) -> Router {
         .route("/kod/health", get(health))
         .route("/kod/capabilities", get(capabilities))
         .route("/kod/memory", get(memory_report))
-        // CORS governs browser response access, not whether a cross-origin
-        // request reaches loopback. Reject disallowed POST origins at the
-        // request boundary before any mutating handler runs.
         .route_layer(middleware::from_fn(reject_disallowed_post_origins))
-        // The desktop webview talks directly to this loopback HTTP surface so
-        // chat never crosses IPC. Keep that convenience narrow: no wildcard
-        // CORS and no LAN bind escape hatch.
         .layer(
             CorsLayer::new()
                 .allow_origin(AllowOrigin::predicate(|origin, _parts| {
@@ -177,9 +169,6 @@ async fn reject_disallowed_post_origins(request: AxumRequest, next: Next) -> Res
             return StatusCode::FORBIDDEN.into_response();
         }
 
-        // Non-browser callers may omit Origin, so JSON control-plane requests
-        // remain supported. A bodyless/form "simple" POST has neither JSON nor
-        // the daemon header and is rejected before it can reach any handler.
         let is_json = request
             .headers()
             .get(CONTENT_TYPE)
@@ -263,9 +252,6 @@ async fn shutdown(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, StatusCode> {
-    // This header makes every browser shutdown attempt preflight. It is also
-    // checked server-side so a bodyless simple POST cannot trigger lifecycle
-    // teardown even from a local process with no Origin header.
     if headers
         .get("x-kodade-modeld")
         .and_then(|value| value.to_str().ok())

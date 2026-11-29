@@ -1,5 +1,3 @@
-// Thin ingress adapters keep transport/store details out of ActivityModule.
-// Events forwarded to it contain no terminal output, file bodies, or paths.
 
 import type { ActivityEvent, ActivityModule } from "./activity";
 
@@ -22,8 +20,6 @@ export type WorkspaceActivityFact = Extract<
 >;
 export type FileActivityFact = {
   type: "file-opened" | "file-saved";
-  // Routing-only. App wiring resolves this root to a registered workspace, then
-  // removes it before the fact reaches ActivityModule.
   root: string | null;
 };
 

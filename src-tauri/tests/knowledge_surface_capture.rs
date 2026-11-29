@@ -1,15 +1,3 @@
-//! Fixture generator for the KödMem knowledge-surface invariant tests.
-//!
-//! This is a recording tool, not an assertion. It builds a real vault-mapped
-//! KödMem setup with the production code paths and writes the resulting SQLite
-//! dump, scaffold plan, and on-disk layout into `tests/fixtures/knowledge/`.
-//! The committed fixtures were recorded from the pre-change tree (commit
-//! 436cda0, schema version 12) and must not be regenerated casually: the
-//! invariant tests exist precisely to prove that today's code still reproduces
-//! that recording byte for byte.
-//!
-//! Run with: `cargo test --test knowledge_surface_capture -- --ignored`
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -70,14 +58,12 @@ fn record_vault_fixture() {
         .join("knowledge");
     fs::create_dir_all(&fixtures).expect("fixture dir");
 
-    // SQLite dump with absolute roots replaced by substitution tokens.
     let dump = sqlite_dump(&db)
         .replace(vault.to_str().expect("utf8"), "__VAULT_ROOT__")
         .replace(checkout.to_str().expect("utf8"), "__WORKSPACE_ROOT__")
         .replace(&workspace.id, "__WORKSPACE_ID__");
     fs::write(fixtures.join("vault-mapped-v12.sql"), dump).expect("write dump");
 
-    // The complete on-disk project folder, path plus bytes.
     let project_root = vault.join("10-Projects").join(PROJECT_ID);
     let mut entries = Vec::new();
     walk(&project_root, &project_root, &mut entries);

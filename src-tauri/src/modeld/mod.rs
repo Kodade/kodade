@@ -1,6 +1,3 @@
-// KödLocal's shared inference daemon: OpenAI-compatible loopback transport over
-// an engine registry that selects native implementations by model format.
-
 pub mod cli;
 mod engine;
 mod http;
@@ -66,8 +63,6 @@ pub async fn serve(config: cli::ServeConfig) -> Result<(), String> {
         .with_graceful_shutdown(shutdown_signal(requested_shutdown, Arc::clone(&registry)))
         .await
         .map_err(|error| format!("server error: {error}"));
-    // The router has stopped accepting work. Explicitly unload before the
-    // registry drops so managed MLX sidecars are reaped on every shutdown path.
     registry.shutdown();
     result
 }
@@ -97,9 +92,6 @@ async fn shutdown_signal(
         _ = requested_shutdown.changed() => {}
     }
     eprintln!("kodade-modeld: shutting down");
-    // Begin native/sidecar teardown as soon as shutdown is requested. The
-    // detached blocking task runs alongside axum's graceful HTTP drain; the
-    // idempotent call after serve returns remains a final join-side safety net.
     let _teardown = tokio::task::spawn_blocking(move || registry.shutdown());
 }
 

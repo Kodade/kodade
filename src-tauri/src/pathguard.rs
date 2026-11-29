@@ -1,12 +1,5 @@
-// Path confinement for filesystem operations. Mutations keep the literal final
-// path component so rename/trash affect a symlink itself; document reads resolve
-// the entire target so a symlink cannot expose data outside the project.
-
 use std::path::{Component, Path, PathBuf};
 
-// Resolve the parent of a mutation target and preserve the target's literal final
-// component. This confines creates and blocks directory-symlink escapes, while
-// preserving the expected semantics for rename/trash of an existing symlink.
 pub fn confine_mutation(root: &str, target: &str) -> Result<PathBuf, String> {
     let root_canon = std::fs::canonicalize(root)
         .map_err(|e| format!("project root is unavailable: {root}: {e}"))?;
@@ -29,15 +22,10 @@ pub fn confine_mutation(root: &str, target: &str) -> Result<PathBuf, String> {
     ensure_inside_root(&root_canon, parent_canon.join(file_name), target)
 }
 
-// Resolve an existing document fully before serving it. Unlike mutation
-// confinement, the resolved path intentionally follows the final symlink.
 pub fn confine_document_read(root: &str, target: &str) -> Result<PathBuf, String> {
     confine_existing(root, target, false)
 }
 
-// Resolve an existing directory fully before listing it. Directory reads use
-// the same symlink-aware boundary as document reads, but the project root
-// itself is a valid list target (`list_dir({path:"."})`).
 pub fn confine_directory_read(root: &str, target: &str) -> Result<PathBuf, String> {
     confine_existing(root, target, true)
 }
@@ -74,17 +62,11 @@ fn ensure_inside_root_with(
             "refusing to operate outside the project root: {target}"
         ));
     }
-    // The root itself is never a valid mutation target: you can create/rename/
-    // trash things INSIDE the project, but the project directory itself must not
-    // be renamed or trashed out from under the app. `starts_with` above is true
-    // for `root == resolved`, so reject that exact case explicitly.
     if !allow_root && resolved == root_canon {
         return Err(format!(
             "refusing to operate on the project root itself: {target}"
         ));
     }
-    // Belt-and-suspenders: no ".." survived into the resolved path (canonicalize
-    // strips them, but a defensive check costs nothing and documents intent).
     if resolved.components().any(|c| c == Component::ParentDir) {
         return Err(format!("path escapes the project root: {target}"));
     }
@@ -96,14 +78,11 @@ fn ensure_inside_root_with(
 mod tests {
     use super::*;
 
-    // A unique temp dir per test so parallel tests never collide.
     fn temp_dir(tag: &str) -> PathBuf {
         let dir =
             std::env::temp_dir().join(format!("kodade-pathguard-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        // Canonicalize so the test's expectations compare against the same real
-        // location the guard resolves to (/tmp vs /private/tmp on macOS).
         std::fs::canonicalize(&dir).unwrap()
     }
 
@@ -133,7 +112,6 @@ mod tests {
         let root = temp_dir("dotdot");
         let sub = root.join("sub");
         std::fs::create_dir(&sub).unwrap();
-        // sub/../../escape.txt resolves above the root.
         let target = sub.join("..").join("..").join("escape.txt");
         let err = confine_mutation(root.to_str().unwrap(), target.to_str().unwrap())
             .expect_err("a ../ escape must be rejected");
@@ -146,7 +124,6 @@ mod tests {
         let base = temp_dir("sibling");
         let root = base.join("project");
         std::fs::create_dir(&root).unwrap();
-        // A path in `base` (the root's parent) is outside the confined root.
         let target = base.join("secret.txt");
         let err = confine_mutation(root.to_str().unwrap(), target.to_str().unwrap())
             .expect_err("a sibling outside the root must be rejected");
@@ -165,8 +142,6 @@ mod tests {
         std::fs::create_dir(&root).unwrap();
         std::fs::create_dir(&outside).unwrap();
 
-        // A symlink inside the root pointing AT the outside dir. Writing through
-        // it (root/link/evil.txt) resolves the parent to `outside` — must reject.
         let link = root.join("link");
         symlink(&outside, &link).unwrap();
         let target = link.join("evil.txt");
@@ -179,8 +154,6 @@ mod tests {
 
     #[test]
     fn confine_rejects_the_root_itself_as_a_target() {
-        // The project root must never be a mutation target — fs_trash(root, root)
-        // and the like must fail even though the root trivially "starts_with" itself.
         let root = temp_dir("root-target");
         let err = confine_mutation(root.to_str().unwrap(), root.to_str().unwrap())
             .expect_err("the root itself must be rejected as a mutation target");

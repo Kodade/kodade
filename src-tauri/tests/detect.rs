@@ -1,6 +1,3 @@
-// Integration tests for provider detection against the selected platform shell.
-// rustc is present anywhere this Cargo test is running and supports --version.
-
 use kodade_lib::detect::detect_version;
 use kodade_lib::shell::ShellEnvironment;
 
@@ -14,8 +11,6 @@ fn detects_an_existing_binary_and_returns_its_version_output() {
         !text.trim().is_empty(),
         "version output should be non-empty"
     );
-    // The token trim happens in TypeScript; Rust returns the raw banner, which
-    // for rustc contains a dotted release number.
     assert!(
         text.starts_with("rustc ") && text.chars().any(|c| c == '.'),
         "expected a rustc version banner, got: {text}"

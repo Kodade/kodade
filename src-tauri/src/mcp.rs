@@ -338,8 +338,6 @@ impl KodadeMcp {
             }
             "forget_memory" => {
                 let params = parse_arguments::<ForgetMemoryParams>(arguments)?;
-                // Tombstones have no reason field; accept the contract hint without
-                // inventing storage outside MemoryStore's existing model.
                 let _reason = params.reason;
                 let current = match self.store.memory(&params.id) {
                     Ok(record) => record,
@@ -703,8 +701,6 @@ fn validate_persisted_text<'a>(
     field: &str,
     values: impl IntoIterator<Item = &'a str>,
 ) -> Result<(), CallToolResult> {
-    // One tool call is one persistence boundary, so scan across all of its
-    // text fields. Secrets split across separate calls remain out of scope.
     let mut combined = String::new();
     for (index, value) in values.into_iter().enumerate() {
         if index > 0 {

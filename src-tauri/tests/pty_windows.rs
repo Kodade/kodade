@@ -1,8 +1,5 @@
 #![cfg(windows)]
 
-// Real ConPTY integration tests. These use the platform-selected PowerShell/cmd
-// and exercise the same manager/event seam as the frontend.
-
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -87,9 +84,6 @@ fn wait_for_output(buffer: &Arc<Mutex<Vec<u8>>>, needle: &str) -> bool {
     false
 }
 
-// portable-pty asks the terminal for its cursor position while inheriting the
-// Windows console cursor. xterm replies automatically in production; the test
-// sink must complete the same handshake before interactive shell input flows.
 fn complete_cursor_handshake(mgr: &PtyManager, id: &str, buffer: &Arc<Mutex<Vec<u8>>>) {
     assert!(
         wait_for_output(buffer, "\x1b[6n"),
@@ -404,9 +398,6 @@ fn retained_identity_exposes_the_attached_pid_and_creation_filetime() {
 #[test]
 fn retained_handle_fallback_is_idempotent_through_drop() {
     prepare_spawn().expect("root Job Object should be ready before direct spawn");
-    // This process predates the fallback root. The test seam forges a stale
-    // ToolHelp parent edge to that newer root; creation-time validation must
-    // reject it rather than terminating an unrelated retained handle.
     let mut stale_candidate = std::process::Command::new("powershell.exe")
         .args([
             "-NoLogo",
@@ -447,7 +438,7 @@ fn retained_handle_fallback_is_idempotent_through_drop() {
         .expect("retained-handle fallback should terminate once");
     tree.terminate()
         .expect("a repeated termination should be an idempotent no-op");
-    drop(tree); // Drop must not repeat a completed identity-bound sweep.
+    drop(tree);
     child.wait().expect("fallback root should be reapable");
     assert!(
         wait_until_stopped(child_pid),
@@ -466,8 +457,6 @@ fn retained_handle_fallback_is_idempotent_through_drop() {
 
 #[test]
 fn direct_child_time_bounds_reject_stale_and_post_exit_identities() {
-    // 99 is an older process behind a stale parent edge; 201 models a new
-    // process reusing the root PID after the original root exited at 200.
     assert!(!direct_child_creation_is_valid_for_test(100, 200, 99));
     assert!(direct_child_creation_is_valid_for_test(100, 200, 150));
     assert!(!direct_child_creation_is_valid_for_test(100, 200, 201));

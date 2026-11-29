@@ -1,5 +1,3 @@
-//! KödMem's fail-closed persistence guard for likely credential material.
-
 use super::{MemoryError, Result};
 
 pub(super) fn validate_optional_no_likely_credential(
@@ -68,7 +66,6 @@ fn json_scalar(value: &serde_json::Value) -> Option<String> {
 
 fn contains_likely_credential_text(value: &str) -> bool {
     let upper = value.to_ascii_uppercase();
-    // Split the markers so source-secret scanners do not mistake the detector for a key.
     let private_key_markers = [
         concat!("-----BEGIN ", "PRIVATE KEY-----"),
         concat!("-----BEGIN RSA ", "PRIVATE KEY-----"),
@@ -88,9 +85,6 @@ fn contains_likely_credential_text(value: &str) -> bool {
         || contains_suspicious_assignment(value)
 }
 
-// This is deliberately conservative rather than pretending arbitrary prose can
-// be classified perfectly. We reject well-known credential forms and values
-// assigned to credential-shaped keys, while accepting explicit template values.
 fn contains_known_credential_token(value: &str) -> bool {
     const PREFIXES: [(&str, usize); 13] = [
         ("ghp_", 24),
@@ -141,9 +135,6 @@ fn contains_jwt_bearer(value: &str) -> bool {
     false
 }
 
-// A credential-like Bearer or Basic value is unsafe when it is attached to an
-// authorization header. Unlike raw prose about bearer tokens, that shape is a
-// concrete request credential even if an OAuth provider makes the value opaque.
 fn contains_authorization_credential(value: &str) -> bool {
     let lower = value.to_ascii_lowercase();
     let mut search_from = 0;
@@ -207,9 +198,6 @@ fn is_authorization_explanatory_prose(value: &str) -> bool {
     )
 }
 
-// JSON, JavaScript object literals, and serialized snippets commonly quote both
-// the Authorization key and its value. Accept only those narrow wrappers before
-// requiring a real header separator, so prose about authorization still passes.
 fn trim_serialized_quotes(value: &str) -> &str {
     let mut remaining = value.trim_start_matches(char::is_whitespace);
     loop {

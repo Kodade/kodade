@@ -43,10 +43,6 @@ pub use knowledge::{
     ProjectKnowledgeSource, ProjectKnowledgeSync, ProjectKnowledgeSyncStatus,
 };
 
-/// Where a workspace's durable knowledge lives. `Vault` is the original
-/// projects-vault mapping; `Local` keeps the same documents inside the
-/// workspace itself. Legacy configs have no stored mode and always resolve to
-/// `Vault` through the existing mapping.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum KnowledgeSurfaceMode {
@@ -54,8 +50,6 @@ pub enum KnowledgeSurfaceMode {
     Local,
 }
 
-/// The resolved knowledge surface for one workspace. Vault surfaces are derived
-/// from the existing mapping and never written to the knowledge config table.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceKnowledgeSurface {
@@ -73,21 +67,14 @@ pub(crate) struct ProjectLocation {
     pub(crate) project_id: String,
     pub(crate) project_display_name: String,
     pub(crate) mode: KnowledgeSurfaceMode,
-    /// Vault surfaces: the registered vault root. Local surfaces: the
-    /// workspace knowledge root, which is also the project root.
     pub(crate) surface_root: PathBuf,
     pub(crate) project_root: PathBuf,
 }
 
-/// The knowledge root a local surface uses: `<workspaceRoot>/.kodade/knowledge`.
-/// Deliberately separate from `.kodade/memory`, which belongs to the repo-local
-/// working-memory feature and keeps its own STATE.md format there.
 pub(crate) fn local_knowledge_root(workspace_root: &Path) -> PathBuf {
     workspace_root.join(".kodade").join("knowledge")
 }
 
-/// Directory that must contain `project_root`. Vault surfaces confine to
-/// `<vault>/10-Projects`; local surfaces confine to the knowledge root itself.
 pub(crate) fn validate_knowledge_container(location: &ProjectLocation) -> Result<PathBuf> {
     match location.mode {
         KnowledgeSurfaceMode::Vault => Ok(PathBuf::from(validate_projects_vault_root(
@@ -113,12 +100,9 @@ pub(crate) fn validate_local_knowledge_root(root: &Path) -> Result<PathBuf> {
     std::fs::canonicalize(root).map_err(Into::into)
 }
 
-/// One knowledge surface per workspace: the refusal a vault mapping gives a
-/// workspace that already keeps its knowledge locally.
 const LOCAL_SURFACE_BLOCKS_MAPPING: &str =
     "this workspace uses local project knowledge; turn it off before mapping it to a projects vault";
 
-/// Confinement failure wording, kept byte-identical for vault surfaces.
 pub(crate) fn knowledge_escape_message(mode: KnowledgeSurfaceMode, label: &str) -> String {
     match mode {
         KnowledgeSurfaceMode::Vault => {
@@ -192,8 +176,6 @@ impl MemoryStore {
         })
     }
 
-    /// The stored local knowledge config for a workspace, if it has one. Vault
-    /// surfaces are derived from the mapping and never appear here.
     fn local_knowledge_config(
         &self,
         workspace_id: &str,
@@ -204,9 +186,6 @@ impl MemoryStore {
         })
     }
 
-    /// Resolve the knowledge surface for a workspace without writing anything.
-    /// Legacy configs carry no stored mode: a mapping resolves to `Vault`, and
-    /// a workspace with neither mapping nor local config has no surface at all.
     pub fn workspace_knowledge_surface(
         &self,
         workspace_id: &str,
@@ -236,8 +215,6 @@ impl MemoryStore {
         }))
     }
 
-    /// Opt a workspace into a local knowledge surface. Idempotent: an already
-    /// local workspace returns its existing surface untouched.
     pub fn enable_local_knowledge(&self, workspace_id: &str) -> Result<WorkspaceKnowledgeSurface> {
         validate_no_likely_credential("workspace id", workspace_id)?;
         if let Some(existing) = self.local_knowledge_config(workspace_id)? {
@@ -249,10 +226,6 @@ impl MemoryStore {
                     .into(),
             ));
         }
-        // One knowledge surface per workspace. The two features now use
-        // separate directories, so this is a coherence rule rather than a
-        // collision fix. (The reverse direction is already refused by
-        // activate_working_memory once a local surface has authority.)
         if self.working_memory_status(workspace_id)?.is_some() {
             return Err(MemoryError::InvalidInput(
                 "repo-local working memory is already active for this workspace; turn it off before using local knowledge"
@@ -296,9 +269,6 @@ impl MemoryStore {
         })
     }
 
-    /// Turn a local knowledge surface back off. Only local configs can be
-    /// disabled; a vault mapping is refused. Idempotent for a workspace that
-    /// has no surface at all. Files under the knowledge root are left alone.
     pub fn disable_local_knowledge(&self, workspace_id: &str) -> Result<()> {
         validate_no_likely_credential("workspace id", workspace_id)?;
         let Some(surface) = self.local_knowledge_config(workspace_id)? else {
@@ -319,10 +289,6 @@ impl MemoryStore {
                 "DELETE FROM workspace_knowledge_config WHERE workspace_id = ?1 AND mode = 'local'",
                 [workspace_id],
             )?;
-            // logical_projects is RESTRICT-referenced and also carries record
-            // provenance. Drop the local project only when nothing points at it
-            // any more; otherwise leave the row, which stays kind = 'local' and
-            // therefore stays out of the vault project picker.
             let referenced: bool = transaction.query_row(
                 "SELECT EXISTS(
                     SELECT 1 FROM workspace_knowledge_config WHERE project_id = ?1
@@ -378,9 +344,6 @@ impl MemoryStore {
             ));
         }
         validate_no_likely_credential("logical project display name", project_display_name)?;
-        // Refused before the lock work below, which would otherwise report the
-        // local knowledge root instead of the real reason. The same check runs
-        // again inside the transaction, where it is race-free.
         if self.local_knowledge_config(workspace_id)?.is_some() {
             return Err(MemoryError::InvalidInput(
                 LOCAL_SURFACE_BLOCKS_MAPPING.into(),
@@ -394,9 +357,6 @@ impl MemoryStore {
         validate_projects_vault_root(Path::new(&vault.canonical_root))?;
         validate_project_folder(&vault.canonical_root, project_id)?;
 
-        // Mapping changes participate in the same canonical-root locks as
-        // portable writes and migrations. Sorting the exact roots avoids
-        // deadlock when a remap spans two logical projects.
         let mut locked_locations = Vec::new();
         if let Some(current) = self.project_location(workspace_id)? {
             locked_locations.push(current);
@@ -458,19 +418,9 @@ impl MemoryStore {
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .optional()?;
-            // One knowledge surface per workspace, enforced from both
-            // directions: `enable_local_knowledge` refuses a vault-mapped
-            // workspace, and a local surface refuses a vault mapping. Without
-            // this a workspace could hold both rows at once, and
-            // `workspace_knowledge_surface` would silently prefer the local
-            // config while a vault mapping looked active. Re-checked here in
-            // the immediate transaction so a concurrent enable cannot slip
-            // between the pre-flight check and this write.
             if local_knowledge_surface_with_connection(&transaction, workspace_id)?.is_some() {
                 return Err(MemoryError::InvalidInput(LOCAL_SURFACE_BLOCKS_MAPPING.into()));
             }
-            // A local-surface project owns workspace-local files; it can never
-            // become a vault mapping target.
             if existing_project
                 .as_ref()
                 .is_some_and(|(_, kind)| kind == "local")
@@ -635,7 +585,6 @@ fn projects_vault_with_connection(connection: &Connection) -> Result<Option<Proj
     validate_projects_vault_root(Path::new(&canonical_root))?;
 
     let mut projects = BTreeMap::<String, LogicalProject>::new();
-    // Local-surface projects never appear in the vault picker.
     let mut statement = connection.prepare(
         "SELECT id, display_name FROM logical_projects WHERE kind = 'vault' ORDER BY id",
     )?;
@@ -735,7 +684,6 @@ pub(crate) fn local_knowledge_surface_with_connection(
     }))
 }
 
-/// Derive a valid, unused logical project ID from a workspace display name.
 fn available_local_project_id(connection: &Connection, display_name: &str) -> Result<String> {
     let base = slug_project_id(display_name);
     for attempt in 0..1_000u32 {
@@ -763,10 +711,6 @@ fn available_local_project_id(connection: &Connection, display_name: &str) -> Re
     ))
 }
 
-/// Mirrors `projectIdFromName` in ProjectsVaultSetup.tsx so a local project ID
-/// looks like the one the vault setup form would suggest: NFKD-decompose, drop
-/// the combining diacritics block, then collapse every run of non-`[a-z0-9]`
-/// into a single hyphen.
 fn slug_project_id(display_name: &str) -> String {
     let folded = display_name
         .nfkd()

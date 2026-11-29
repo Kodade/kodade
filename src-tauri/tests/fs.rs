@@ -1,6 +1,3 @@
-// Integration tests for the fs module: directory listing, file read caps and
-// binary sniffing, and the recursive debounced watcher against real temp dirs.
-
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -11,7 +8,6 @@ use kodade_lib::fs::{
     MAX_FILE_BYTES,
 };
 
-// A unique temp dir per test so parallel tests never collide.
 fn temp_dir(tag: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("kodade-fs-test-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -19,20 +15,17 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
     dir
 }
 
-// --- list_dir ---
-
 #[test]
 fn list_dir_sorts_dirs_first_then_names_and_skips_ignored() {
     let dir = temp_dir("list");
     std::fs::create_dir(dir.join("src")).unwrap();
-    std::fs::create_dir(dir.join("node_modules")).unwrap(); // must be skipped
-    std::fs::create_dir(dir.join(".git")).unwrap(); // must be skipped
+    std::fs::create_dir(dir.join("node_modules")).unwrap();
+    std::fs::create_dir(dir.join(".git")).unwrap();
     std::fs::write(dir.join("README.md"), b"hi").unwrap();
     std::fs::write(dir.join("app.ts"), b"x").unwrap();
 
     let entries = list_dir(dir.to_str().unwrap()).expect("list ok");
     let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
-    // "src" (dir) first, then files alphabetically; ignored dirs absent.
     assert_eq!(names, vec!["src", "app.ts", "README.md"]);
     assert!(entries[0].is_dir);
     assert!(!entries[1].is_dir);
@@ -44,8 +37,6 @@ fn list_dir_sorts_dirs_first_then_names_and_skips_ignored() {
 fn list_dir_missing_path_errors() {
     assert!(list_dir("/no/such/kodade/path/xyz").is_err());
 }
-
-// --- read_file ---
 
 #[test]
 fn read_file_returns_text_for_small_utf8() {
@@ -64,7 +55,6 @@ fn read_file_returns_text_for_small_utf8() {
 fn read_file_flags_too_large() {
     let dir = temp_dir("read-large");
     let path = dir.join("big.bin");
-    // One byte over the cap.
     let data = vec![b'a'; (MAX_FILE_BYTES + 1) as usize];
     std::fs::write(&path, &data).unwrap();
 
@@ -79,7 +69,7 @@ fn read_file_flags_too_large() {
 fn read_file_flags_binary_on_null_byte() {
     let dir = temp_dir("read-binary");
     let path = dir.join("data.bin");
-    std::fs::write(&path, [0x89u8, 0x00, 0x50, 0x4e]).unwrap(); // contains NUL
+    std::fs::write(&path, [0x89u8, 0x00, 0x50, 0x4e]).unwrap();
 
     assert_eq!(
         read_file(path.to_str().unwrap()).expect("read ok"),
@@ -112,22 +102,17 @@ fn read_file_uses_the_larger_image_viewer_cap() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// --- write_file ---
-
 #[test]
 fn write_file_creates_and_overwrites_atomically() {
     let dir = temp_dir("write");
     let path = dir.join("note.txt");
 
-    // Create.
     write_file(path.to_str().unwrap(), "first").expect("create ok");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "first");
 
-    // Overwrite with different-length content — full replace, no truncation.
     write_file(path.to_str().unwrap(), "second-longer").expect("overwrite ok");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "second-longer");
 
-    // No temp scratch files linger after the renames.
     let leftovers: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
         .filter_map(|e| e.ok())
@@ -171,7 +156,6 @@ fn write_file_readonly_errors_and_keeps_original() {
     let path = dir.join("locked.txt");
     write_file(path.to_str().unwrap(), "precious").expect("seed ok");
 
-    // Make the file read-only: a save must fail with a clear error, not clobber.
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o444)).unwrap();
     let err = write_file(path.to_str().unwrap(), "clobbered").unwrap_err();
     assert!(
@@ -179,7 +163,6 @@ fn write_file_readonly_errors_and_keeps_original() {
         "expected read-only error, got: {err}"
     );
 
-    // Restore perms so we can verify the original bytes survived.
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "precious");
 
@@ -195,7 +178,6 @@ fn write_file_preserves_permissions() {
     let path = dir.join("run.sh");
     write_file(path.to_str().unwrap(), "#!/bin/sh\necho hi\n").expect("seed ok");
 
-    // Make it executable (0o755) — a save must not silently drop the exec bits.
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     write_file(path.to_str().unwrap(), "#!/bin/sh\necho bye\n").expect("overwrite ok");
 
@@ -220,12 +202,9 @@ fn write_file_follows_symlink_to_referent_and_keeps_link() {
     std::fs::write(&real, "original").unwrap();
     symlink(&real, &link).unwrap();
 
-    // Save through the symlink: the referent's bytes must update...
     write_file(link.to_str().unwrap(), "via link").expect("write through link ok");
     assert_eq!(std::fs::read_to_string(&real).unwrap(), "via link");
 
-    // ...and the link must still be a symlink pointing at `real` (not replaced
-    // by a regular file from the rename).
     let meta = std::fs::symlink_metadata(&link).unwrap();
     assert!(
         meta.file_type().is_symlink(),
@@ -239,17 +218,10 @@ fn write_file_follows_symlink_to_referent_and_keeps_link() {
 #[cfg(unix)]
 #[test]
 fn write_file_precreated_temp_path_does_not_clobber() {
-    // A pre-existing file/symlink sitting at our predictable temp path must not
-    // be truncated or followed: create_new (O_EXCL) fails on it and the write
-    // retries with the next sequence number, so the save still succeeds and the
-    // decoy is left untouched.
     let dir = temp_dir("write-excl");
     let target = dir.join("doc.txt");
     std::fs::write(&target, "before").unwrap();
 
-    // The temp name is ".kodade.tmp.<pid>.<seq>". We can't know the exact seq,
-    // so plant decoys across the first several sequence numbers this process
-    // will try. Each must remain intact (O_EXCL skips them, never truncates).
     let pid = std::process::id();
     let mut decoys = Vec::new();
     for seq in 0..8u64 {
@@ -261,9 +233,6 @@ fn write_file_precreated_temp_path_does_not_clobber() {
     write_file(target.to_str().unwrap(), "after").expect("save skips decoys");
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "after");
 
-    // Every decoy that wasn't consumed as the eventual temp survives with its
-    // contents. (The one the save used will have been renamed away; the rest
-    // must still read "DECOY", never truncated.)
     let survivors = decoys
         .iter()
         .filter(|d| d.exists())
@@ -277,8 +246,6 @@ fn write_file_precreated_temp_path_does_not_clobber() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// --- file-manager mutations (v1.1) ---
-
 #[test]
 fn create_file_makes_an_empty_file_and_rejects_a_collision() {
     let dir = temp_dir("create-file");
@@ -288,7 +255,6 @@ fn create_file_makes_an_empty_file_and_rejects_a_collision() {
     assert!(path.is_file());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "");
 
-    // A second create at the same path must fail (never clobber a sibling).
     let err = create_file(&path).unwrap_err();
     assert!(err.contains("already exists"), "got: {err}");
 
@@ -320,7 +286,6 @@ fn rename_moves_and_refuses_to_overwrite() {
     assert!(!from.exists());
     assert_eq!(std::fs::read_to_string(&to).unwrap(), "body");
 
-    // Renaming onto an existing sibling must be refused, not silently destroy it.
     let other = dir.join("other.txt");
     std::fs::write(&other, b"keep").unwrap();
     let err = rename(&to, &other).unwrap_err();
@@ -332,9 +297,6 @@ fn rename_moves_and_refuses_to_overwrite() {
 
 #[test]
 fn rename_refuses_a_collision_race_free() {
-    // The no-replace rename (renamex_np RENAME_EXCL on macOS) must refuse to
-    // overwrite an existing target — same guarantee as before, now without the
-    // exists()+rename TOCTOU window.
     let dir = temp_dir("rename-collision");
     let from = dir.join("src.txt");
     let to = dir.join("dst.txt");
@@ -343,7 +305,6 @@ fn rename_refuses_a_collision_race_free() {
 
     let err = rename(&from, &to).unwrap_err();
     assert!(err.contains("already exists"), "got: {err}");
-    // Neither side was touched.
     assert_eq!(std::fs::read_to_string(&from).unwrap(), "src");
     assert_eq!(std::fs::read_to_string(&to).unwrap(), "keep");
 
@@ -352,10 +313,6 @@ fn rename_refuses_a_collision_race_free() {
 
 #[test]
 fn rename_case_only_succeeds_on_case_insensitive_volume() {
-    // Foo.txt -> foo.txt is a case-only rename. On case-insensitive APFS the two
-    // names are the same inode, so a plain no-replace rename would see the target
-    // as "already existing" and fail; the case-only path uses a plain rename so
-    // it succeeds. On a case-sensitive volume it's just an ordinary rename.
     let dir = temp_dir("rename-case");
     let from = dir.join("Foo.txt");
     let to = dir.join("foo.txt");
@@ -363,8 +320,6 @@ fn rename_case_only_succeeds_on_case_insensitive_volume() {
 
     rename(&from, &to).expect("case-only rename must succeed");
     assert_eq!(std::fs::read_to_string(&to).unwrap(), "body");
-    // The final on-disk name is the lowercase target (verify via the parent
-    // listing so this holds on both case-sensitive and case-insensitive volumes).
     let names: Vec<String> = std::fs::read_dir(&dir)
         .unwrap()
         .filter_map(|e| e.ok())
@@ -406,8 +361,6 @@ fn rename_unicode_case_only_succeeds_on_windows() {
 #[cfg(unix)]
 #[test]
 fn rename_operates_on_a_dangling_symlink() {
-    // A symlink whose referent is gone is still a real dir entry: rename checks
-    // the source with symlink_metadata, so a dangling link can be renamed.
     use std::os::unix::fs::symlink;
     let dir = temp_dir("rename-dangling");
     let link = dir.join("dead.link");
@@ -416,7 +369,6 @@ fn rename_operates_on_a_dangling_symlink() {
     assert!(!link.exists(), "precondition: the link must be dangling");
 
     rename(&link, &renamed).expect("a dangling symlink must be renamable");
-    // The link entry moved; still a (dangling) symlink at the new path.
     assert!(std::fs::symlink_metadata(&renamed)
         .unwrap()
         .file_type()
@@ -426,10 +378,6 @@ fn rename_operates_on_a_dangling_symlink() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// trash::delete needs a real desktop trash backend, which sandboxed CI often
-// lacks (no XDG trash dir / no Finder). Ignored by default so the suite stays
-// green everywhere; run explicitly with `cargo test -- --ignored` locally to
-// verify the happy path moves a file off disk into the trash.
 #[test]
 #[ignore = "requires an OS trash backend (Finder/XDG); run with --ignored locally"]
 fn trash_moves_a_file_off_disk() {
@@ -458,8 +406,6 @@ fn trash_missing_path_errors() {
 #[test]
 #[ignore = "requires an OS trash backend (Finder/XDG); run with --ignored locally"]
 fn trash_operates_on_a_dangling_symlink() {
-    // A dangling symlink must be trashable: trash() checks the source with
-    // symlink_metadata, so the missing referent doesn't make it "not found".
     use kodade_lib::fs::trash;
     use std::os::unix::fs::symlink;
     let dir = temp_dir("trash-dangling");
@@ -476,9 +422,6 @@ fn trash_operates_on_a_dangling_symlink() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// --- watcher ---
-
-// A change sink that forwards each debounced batch of paths over a channel.
 type TestChangeSink = (ChangeSink, Receiver<Vec<String>>, Arc<Mutex<Vec<String>>>);
 
 fn change_sink() -> TestChangeSink {
@@ -492,7 +435,6 @@ fn change_sink() -> TestChangeSink {
     (sink, rx, all)
 }
 
-// Wait for at least one change batch that references `needle`, up to ~5s.
 fn wait_for_change(
     rx: &Receiver<Vec<String>>,
     all: &Arc<Mutex<Vec<String>>>,
@@ -506,7 +448,6 @@ fn wait_for_change(
         if std::time::Instant::now() >= deadline {
             return false;
         }
-        // Block briefly on the channel so we react promptly to new batches.
         let _ = rx.recv_timeout(Duration::from_millis(200));
     }
 }
@@ -517,10 +458,8 @@ fn watcher_emits_on_create_change_and_delete() {
     let (sink, rx, all) = change_sink();
     let handle = watch(dir.to_str().unwrap(), sink).expect("watch starts");
 
-    // Give the watcher a moment to arm before mutating.
     std::thread::sleep(Duration::from_millis(200));
 
-    // Create
     let path = dir.join("created.txt");
     std::fs::write(&path, b"one").unwrap();
     assert!(
@@ -528,7 +467,6 @@ fn watcher_emits_on_create_change_and_delete() {
         "create should emit a change"
     );
 
-    // Change
     all.lock().unwrap().clear();
     std::fs::write(&path, b"two-longer").unwrap();
     assert!(
@@ -536,7 +474,6 @@ fn watcher_emits_on_create_change_and_delete() {
         "modify should emit a change"
     );
 
-    // Delete
     all.lock().unwrap().clear();
     std::fs::remove_file(&path).unwrap();
     assert!(
@@ -558,9 +495,7 @@ fn watcher_ignores_node_modules_churn() {
     let handle = watch(dir.to_str().unwrap(), sink).expect("watch starts");
     std::thread::sleep(Duration::from_millis(200));
 
-    // Churn inside node_modules — must NOT surface.
     std::fs::write(ignored.join("junk.js"), b"noise").unwrap();
-    // A real change outside — MUST surface, and proves the watcher is alive.
     std::fs::write(dir.join("real.ts"), b"code").unwrap();
 
     assert!(
@@ -578,8 +513,6 @@ fn watcher_ignores_node_modules_churn() {
 
 #[test]
 fn project_under_an_ancestor_named_build_still_gets_events() {
-    // The ignore list must apply to components INSIDE the root only — a
-    // project living at .../build/myproj must not be silently event-dead.
     let base = temp_dir("watch-ancestor");
     let root = base.join("build").join("myproj");
     std::fs::create_dir_all(&root).unwrap();
@@ -600,7 +533,6 @@ fn project_under_an_ancestor_named_build_still_gets_events() {
 
 #[test]
 fn dir_entry_serializes_camel_case_for_the_ipc_contract() {
-    // The frontend reads `isDir`; snake_case here silently breaks the tree.
     let dir = temp_dir("serde-contract");
     std::fs::create_dir(dir.join("sub")).unwrap();
     let entries = list_dir(dir.to_str().unwrap()).unwrap();

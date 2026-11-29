@@ -9,7 +9,6 @@ use ringbuf::traits::Producer;
 
 pub(crate) const TARGET_SAMPLE_RATE: usize = 16_000;
 
-// Create the single-producer/single-consumer handoff used by the device callback.
 pub(crate) fn audio_handoff(capacity: usize) -> (HeapProd<f32>, HeapCons<f32>) {
     HeapRb::new(capacity).split()
 }
@@ -38,15 +37,9 @@ pub(crate) struct AudioInput {
 
 pub(crate) trait AudioSource: Send {
     fn default_device_name(&self) -> Option<String>;
-    // Every input device name the host currently exposes, for the expert
-    // device picker. Default implementation is empty so test fakes don't need
-    // to implement device enumeration.
     fn list_input_devices(&self) -> Vec<String> {
         Vec::new()
     }
-    // `device_name` requests a specific input device by name (from
-    // list_input_devices); None or a name that no longer exists falls back to
-    // the host default rather than failing the capture.
     fn open(
         &mut self,
         on_error: ErrorSink,
@@ -122,8 +115,6 @@ impl AudioSource for CpalAudioSource {
     }
 }
 
-// The realtime callback only converts one scalar and attempts one lock-free
-// push per sample. Overflow is dropped instead of blocking the audio device.
 fn build_input_stream<T>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
@@ -148,7 +139,6 @@ where
         .map_err(|e| format!("open microphone: {e}"))
 }
 
-// Convert device-native interleaved audio to Whisper's 16 kHz mono format.
 pub(crate) fn resample_interleaved(
     samples: &[f32],
     channels: usize,
@@ -192,8 +182,6 @@ pub(crate) fn resample_interleaved(
         output.extend_from_slice(&chunk[0]);
     }
 
-    // FFT resampling delays the signal. Push zero frames until the complete
-    // utterance is available, then remove that leading delay and padded tail.
     for _ in 0..2 {
         if output.len() >= delay + expected_frames {
             break;

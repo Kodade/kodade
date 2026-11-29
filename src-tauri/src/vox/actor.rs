@@ -16,17 +16,10 @@ const STOP_DRAIN_GRACE: Duration = Duration::from_millis(150);
 const MIN_SPEECH_MS: u64 = 100;
 const MIN_PEAK_RMS: f32 = 0.01;
 const MIN_OVERALL_RMS: f32 = 0.003;
-// Streaming partials (KödWhisper Pro): re-decode the growing buffer on this
-// cadence. Generous by design — each partial re-runs whisper over the whole
-// utterance so far, which is why the feature is Pro- and hardware-gated in TS.
 const PARTIAL_INTERVAL: Duration = Duration::from_millis(600);
-// Don't bother decoding a buffer shorter than this (16 kHz mono samples ≈ 400 ms)
-// — too little audio to produce a useful hypothesis.
 const MIN_PARTIAL_SAMPLES: usize = 6_400;
 static NEXT_UTTERANCE: AtomicU64 = AtomicU64::new(1);
 
-// Options for a single decode. `initial_prompt` biases whisper toward the
-// project vocabulary (KödWhisper Pro); None is the unbiased free-tier decode.
 pub(crate) struct DecodeOptions<'a> {
     pub language: &'a str,
     pub initial_prompt: Option<&'a str>,
@@ -36,17 +29,12 @@ pub(crate) trait Transcriber: Send {
     fn transcribe(&mut self, pcm16k: &[f32], options: &DecodeOptions) -> Result<String, String>;
 }
 
-// Per-capture options threaded from `vox_start`. `streaming` turns on the
-// re-decode partial loop; the engine stays tier-blind — TS decides when to set it.
 pub(crate) struct StartOptions {
     pub language: Option<String>,
     pub initial_prompt: Option<String>,
     pub streaming: bool,
 }
 
-// LocalAgreement-2 stabilization: the committed text is the longest word-wise
-// common prefix of the two most recent hypotheses. Pure and unit-tested — this
-// is what keeps streaming partials from flicker-rewriting already-shown text.
 pub(crate) fn local_agreement_prefix(prev: &[String], curr: &[String]) -> Vec<String> {
     prev.iter()
         .zip(curr.iter())
@@ -98,14 +86,9 @@ enum ActorCommand {
 struct Capture {
     utterance_id: String,
     language: String,
-    // Vocabulary bias for both partial and final decodes (KödWhisper Pro).
     initial_prompt: Option<String>,
-    // Streaming partial state. `streaming` off = classic transcribe-on-release.
     streaming: bool,
-    // The committed (already-emitted) stabilized words — never shrinks, so the
-    // UI's partial text never rewrites itself.
     stable_words: Vec<String>,
-    // The previous hypothesis, for the LocalAgreement common-prefix check.
     prev_words: Vec<String>,
     on_event: EventSink,
     audio: UtteranceAudio,
@@ -175,8 +158,6 @@ impl UtteranceAudio {
         resample_interleaved(&self.mono, 1, self.sample_rate)
     }
 
-    // A 16 kHz snapshot of the audio captured so far, without consuming the
-    // buffer — used for streaming partial re-decodes while capture continues.
     fn snapshot_pcm16k(&self) -> Result<Vec<f32>, String> {
         resample_interleaved(&self.mono, 1, self.sample_rate)
     }
@@ -187,9 +168,6 @@ struct Actor {
     audio_source: Box<dyn AudioSource>,
     transcriber: Option<Box<dyn Transcriber>>,
     model_path: Option<String>,
-    // The expert-picked input device (by name). None means "use the host
-    // default." Changing it invalidates any already-open stream so the next
-    // start() reopens against the newly selected device.
     preferred_device: Option<String>,
     input: Option<AudioInput>,
     capture: Option<Capture>,
@@ -376,8 +354,6 @@ impl Actor {
             if emitted_level {
                 next_level = Instant::now() + LEVEL_INTERVAL;
             }
-            // Streaming partials: re-decode the growing buffer on its cadence.
-            // Best-effort — a failed partial never disturbs the capture.
             if self.streaming_capture_active() && Instant::now() >= next_partial {
                 self.maybe_emit_partial();
                 next_partial = Instant::now() + PARTIAL_INTERVAL;
@@ -455,8 +431,6 @@ impl Actor {
         let device_name = device_name.filter(|value| !value.trim().is_empty());
         if self.preferred_device != device_name {
             self.preferred_device = device_name;
-            // An already-open stream is bound to the previous device; drop it
-            // so the next start() reopens against the newly selected one.
             self.input = None;
         }
         if self.model_path.as_deref() != Some(model_path.as_str()) || self.transcriber.is_none() {
@@ -623,10 +597,6 @@ impl Actor {
             .is_some_and(|capture| capture.streaming)
     }
 
-    // Re-decode the audio captured so far and emit a stabilized partial. The
-    // committed prefix (LocalAgreement-2) only grows, so the UI never sees
-    // already-shown words rewritten. Any failure is swallowed — partials are a
-    // preview, and the authoritative decode still happens on stop().
     fn maybe_emit_partial(&mut self) {
         let Some(capture) = self.capture.as_ref() else {
             return;
@@ -1011,8 +981,6 @@ mod tests {
         controller.init("model.bin".to_string()).unwrap();
         controller.start(None, Arc::new(|_| {})).unwrap();
         controller.cancel().unwrap();
-        // Re-init with the same model but a different device: the cached
-        // stream from the default device must not be reused.
         controller
             .init_with_device("model.bin".to_string(), Some("USB headset".to_string()))
             .unwrap();
@@ -1027,7 +995,7 @@ mod tests {
 
     #[test]
     fn voiced_audio_is_transcribed_with_language_and_audio_duration() {
-        let samples = vec![0.2; 48_000]; // 500 ms of 48 kHz stereo audio.
+        let samples = vec![0.2; 48_000];
         let ActorFixture {
             handle,
             calls,
@@ -1228,21 +1196,17 @@ mod tests {
 
     #[test]
     fn local_agreement_prefix_is_the_common_word_prefix() {
-        // Growing hypotheses that agree on their prefix commit that prefix.
         assert_eq!(
             local_agreement_prefix(&words("add a focused"), &words("add a focused test")),
             words("add a focused")
         );
-        // A diverging tail truncates the committed prefix at the disagreement.
         assert_eq!(
             local_agreement_prefix(&words("add a focused test"), &words("add a broad test")),
             words("add a")
         );
-        // No agreement commits nothing (no premature/flickering text).
         assert!(
             local_agreement_prefix(&words("delete the file"), &words("open the file")).is_empty()
         );
-        // Empty previous hypothesis commits nothing on the first pass.
         assert!(local_agreement_prefix(&[], &words("anything")).is_empty());
     }
 
@@ -1274,7 +1238,6 @@ mod tests {
 
     #[test]
     fn streaming_capture_emits_a_stabilized_partial() {
-        // Plenty of voiced audio so the partial re-decode has enough to work with.
         let ActorFixture { handle, .. } =
             actor_with_samples(vec![0.2; 192_000], "add a focused test");
         let controller = handle.controller();
@@ -1295,7 +1258,6 @@ mod tests {
                 sink,
             )
             .unwrap();
-        // Two partial intervals (600 ms each) so LocalAgreement can commit.
         thread::sleep(Duration::from_millis(1_500));
         let final_result = controller.stop().unwrap();
 
@@ -1312,7 +1274,6 @@ mod tests {
             !partials.is_empty(),
             "a streaming capture should emit at least one partial"
         );
-        // Committed partial text never rewrites: each is a prefix of the final.
         for partial in &partials {
             assert!(
                 final_result.text.starts_with(partial.as_str()),

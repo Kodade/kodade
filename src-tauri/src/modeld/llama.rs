@@ -365,8 +365,6 @@ fn generate_inner(
     let mut finish_reason = "length";
 
     for offset in 0..max_tokens {
-        // llama_sampler_sample applies and accepts the selected token; accepting
-        // again would advance a grammar twice and invalidate its stack.
         let token = sampler.sample(&context, batch.n_tokens() - 1);
         if loaded.model.is_eog_token(token) {
             finish_reason = "stop";
@@ -422,8 +420,6 @@ fn format_chat(
         }
     }
 
-    // M14b/M14e can grow this identity-based fallback into the community
-    // template-fix registry without changing callers or the engine trait.
     let fallback = fallback_template(handle.metadata.architecture.as_deref());
     let template = LlamaChatTemplate::new(fallback)
         .map_err(|error| EngineError::internal(format!("build fallback template: {error}")))?;

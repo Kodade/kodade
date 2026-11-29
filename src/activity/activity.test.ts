@@ -544,12 +544,6 @@ describe("ActivityModule", () => {
       });
     }
 
-    // Warm up once (cold JIT/GC would otherwise dominate the first run), then
-    // take the minimum elapsed across several runs. Min-of-N is robust to
-    // scheduler noise and CI contention — a stray slow run never fails the
-    // guard — while a genuine algorithmic regression raises the minimum too.
-    // The stable minimum is ~0.25ms on a dev laptop, so a 5ms budget keeps
-    // ~20x machine headroom while still catching a real complexity blow-up.
     const runOnce = () => {
       const started = performance.now();
       const view = activity.workspaceView(
@@ -559,7 +553,7 @@ describe("ActivityModule", () => {
       return { view, elapsed };
     };
 
-    runOnce(); // warm-up, result discarded
+    runOnce();
     let best = runOnce();
     for (let run = 0; run < 4; run++) {
       const next = runOnce();

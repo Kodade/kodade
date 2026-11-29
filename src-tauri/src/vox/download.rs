@@ -526,12 +526,6 @@ mod tests {
         }
     }
 
-    // M9c threads a user-supplied `model_root` (the storage-location override)
-    // straight into `allowed_root` here. These pin the exact garbage/attack
-    // inputs that override can now carry: relative paths, empty strings, and
-    // (on unix) a root that is itself a symlink — none of which previously
-    // had a caller able to reach this code path, since `allowed_root` used to
-    // always come from `app_data_dir()`.
     #[test]
     fn download_rejects_a_relative_model_root() {
         let temp = tempfile::tempdir().unwrap();
@@ -607,9 +601,6 @@ mod tests {
         assert!(!outside.join("model.bin").exists());
     }
 
-    // A native folder picker can hand back a path with a trailing separator;
-    // the root must still canonicalize and confine correctly rather than
-    // rejecting a perfectly valid override.
     #[test]
     fn download_allows_a_model_root_with_a_trailing_separator() {
         const BODY: &[u8] = b"trailing separator body";
@@ -642,9 +633,6 @@ mod tests {
         assert_eq!(result.bytes, BODY.len() as u64);
     }
 
-    // Unicode directory and file names (accented characters, emoji) must
-    // round-trip through canonicalization and confinement without breaking
-    // the `starts_with(root_canon)` check.
     #[test]
     fn download_allows_unicode_model_root_and_filename() {
         const BODY: &[u8] = b"unicode body";

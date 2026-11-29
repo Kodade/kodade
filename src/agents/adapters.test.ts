@@ -1,6 +1,3 @@
-// Dialect parsing, driven by NDJSON captured from the REAL shipped CLIs
-// (fixtures/*.jsonl). If a CLI changes its stream shape, these fail here rather
-// than as an empty chat pane.
 
 import { describe, expect, it } from "vitest";
 import { PROVIDERS } from "../providers/catalog";
@@ -67,7 +64,6 @@ describe("claude dialect", () => {
       type: "thinking-complete",
       text: 'The file contains "hello world" on the first line, followed by an empty second line.',
     });
-    // Deltas arrive before the assembled block, so a pane can show live thinking.
     expect(events.filter((e) => e.type === "thinking-delta").length).toBeGreaterThan(0);
   });
 
@@ -324,7 +320,6 @@ describe("codex dialect", () => {
       callId: "item_9",
       outcome: { status: "error", result: "exited with status 1" },
     });
-    // A completed item with no prior item.started still opens its card.
     expect(failed.filter((e) => e.type === "tool-call-started")).toHaveLength(1);
   });
 
@@ -370,9 +365,6 @@ describe("codex dialect", () => {
     ]);
   });
 
-  // Real codex runs emit config warnings as items of type `error` and then
-  // complete normally. Treating those as failures would leave every thread on
-  // such a machine permanently flagged "needs you".
   const WARNING_ITEM = JSON.stringify({
     type: "item.completed",
     item: {
@@ -439,7 +431,6 @@ describe("grok dialect", () => {
       messageId: "msg-2",
       message: { role: "assistant", content: "**4217**" },
     });
-    // Deltas share the id of the message they later complete into.
     const deltas = events.filter((e) => e.type === "message-delta");
     expect(deltas[0]).toMatchObject({ messageId: "msg-1", text: "I'll" });
     expect(deltas.at(-1)).toMatchObject({ messageId: "msg-2", text: "**" });
@@ -484,8 +475,6 @@ describe("grok dialect", () => {
   });
 
   it("reports a non-zero command exit as a failed tool outcome", () => {
-    // A failing command can update with status "completed"; the failure lives
-    // in rawOutput.exit_code.
     const failed = drain("grok", [
       JSON.stringify({
         type: "tool_call",
@@ -623,9 +612,6 @@ describe("run termination is uniform across dialects", () => {
     }
   });
 
-  // Each shipped CLI complains about being signed out in its own words. All
-  // four must reach the transcript's auth card, since that card is the only
-  // in-chat path back to a signed-in provider (issue #63).
   it("classifies each shipped CLI's own signed-out wording", () => {
     const wording: Record<string, string> = {
       claude: "Invalid API key · Please run /login",
@@ -648,9 +634,6 @@ describe("run termination is uniform across dialects", () => {
 });
 
 describe("argv comes from the catalog, not the adapters", () => {
-  // Standard access must pre-approve commands and out-of-project reads:
-  // headless `-p` runs cannot answer a permission prompt, so anything not
-  // allowed here is silently denied (the original all-tools-fail bug).
   const CLAUDE_STANDARD = [
     "--permission-mode",
     "acceptEdits",
@@ -693,7 +676,6 @@ describe("argv comes from the catalog, not the adapters", () => {
 
   it("codex keeps exec options ahead of the resume subcommand", () => {
     const adapter = adapterFor("codex")!;
-    // Order is load-bearing: `codex exec resume --json` is a parse error.
     expect(
       adapter.spawn({
         prompt: "again",
@@ -848,7 +830,6 @@ describe("argv comes from the catalog, not the adapters", () => {
   });
 
   it("bypass flags appear ONLY when the user explicitly chose full access", () => {
-    // The posture pin, updated for access levels: the default never bypasses.
     const banned = [
       "--dangerously-skip-permissions",
       "--dangerously-bypass-approvals-and-sandbox",
@@ -879,7 +860,6 @@ describe("argv comes from the catalog, not the adapters", () => {
   });
 
   it("claude places the thinking level after the model and before resume", () => {
-    // `--effort <level>` verified against claude 2.1.223 --help.
     const args = adapterFor("claude")!.spawn({
       prompt: "again",
       cwd: "/repo",
@@ -891,7 +871,6 @@ describe("argv comes from the catalog, not the adapters", () => {
   });
 
   it("codex passes thinking as a -c override, still ahead of resume", () => {
-    // `-c model_reasoning_effort=<level>` verified against codex 0.146.1.
     const args = adapterFor("codex")!.spawn({
       prompt: "again",
       cwd: "/repo",
@@ -905,8 +884,6 @@ describe("argv comes from the catalog, not the adapters", () => {
   });
 
   it("drops a thinking level the chosen model does not offer", () => {
-    // gpt-5.5's registry entry tops out at xhigh; a stale "ultra" (from a
-    // model switch or hand-edited document) must not reach the CLI.
     const args = adapterFor("codex")!.spawn({
       prompt: "x",
       cwd: "/repo",
@@ -969,13 +946,9 @@ describe("auth classification", () => {
   });
 });
 
-// Ködade's background prompt (issue #63). The pre-slice construction is
-// pinned here byte-for-byte: with the prompt off, or absent, a spawn must be
-// exactly what it was before the feature existed.
 describe("the Ködade background prompt reaches only spawned sessions", () => {
   const AMBIENT = "You are running inside Ködade.";
 
-  // Captured from the shipped adapters BEFORE this slice.
   const BASELINE: Record<string, { fresh: string[]; resume: string[] }> = {
     claude: {
       fresh: [
@@ -1084,8 +1057,6 @@ describe("the Ködade background prompt reaches only spawned sessions", () => {
       args: [...BASELINE.claude.fresh, `--append-system-prompt=${AMBIENT}`],
       stdin: "hi",
     });
-    // Each turn is a fresh process, so the flag rides every spawn — and it
-    // still precedes nothing that would break argument order.
     expect(
       adapter.spawn({ prompt: "hi", cwd: "/repo", resumeId: "s1", ambient: AMBIENT }).args,
     ).toEqual([
@@ -1096,16 +1067,11 @@ describe("the Ködade background prompt reaches only spawned sessions", () => {
     ]);
   });
 
-  // An override written as a markdown bullet list is ordinary user input, and
-  // `grok --rules "- Be concise."` fails outright ("unexpected argument '- '"),
-  // so the note must never reach a CLI as its own argv token.
   it("an override starting with a dash can never be read as a flag", () => {
     const bullets = "- Be concise.\n- Skip preamble.";
     for (const id of ["claude", "codex", "grok"]) {
       const args = adapterFor(id)!.spawn({ prompt: "hi", cwd: "/repo", ambient: bullets }).args;
       const carrying = args.filter((arg) => arg.includes("Be concise."));
-      // Exactly one argv token, and the text is always attached to its key —
-      // never a bare token the CLI's parser would see as another option.
       expect(carrying).toHaveLength(1);
       expect(carrying[0]).toMatch(/^(--[a-z-]+=|developer_instructions=")/);
     }
@@ -1113,9 +1079,6 @@ describe("the Ködade background prompt reaches only spawned sessions", () => {
       .toEqual([...BASELINE.grok.fresh, `--rules=${bullets}`]);
   });
 
-  // String.replace expands `$&` and "$`" in a replacement, so a prompt using
-  // either would arrive at the CLI corrupted if any substitution used the
-  // plain string form.
   it("dollar sequences in the prompt survive substitution verbatim", () => {
     const tricky = "Prefer $& over $` and $$ in examples.";
     expect(
@@ -1127,7 +1090,6 @@ describe("the Ködade background prompt reaches only spawned sessions", () => {
     expect(
       adapterFor("codex")!.spawn({ prompt: "hi", cwd: "/repo", ambient: tricky }).args.at(-1),
     ).toBe(`developer_instructions="${tricky}"`);
-    // The same hazard applies to every other templated value.
     expect(
       adapterFor("claude")!.spawn({ prompt: "hi", cwd: "/repo", resumeId: "$&x" }).args.at(-1),
     ).toBe("$&x");
@@ -1143,7 +1105,6 @@ describe("the Ködade background prompt reaches only spawned sessions", () => {
       "-c",
       `developer_instructions="${AMBIENT}"`,
     ]);
-    // Exec options must precede the resume subcommand, or codex refuses.
     expect(
       adapter.spawn({ prompt: "hi", cwd: "/repo", resumeId: "s1", ambient: AMBIENT }).args,
     ).toEqual([
@@ -1165,9 +1126,6 @@ describe("the Ködade background prompt reaches only spawned sessions", () => {
     expect(args.at(-1)).toBe('developer_instructions="true\\nsay \\"hi\\" \\\\ now"');
   });
 
-  // A pasted control character is illegal inside a TOML basic string; left
-  // raw it would fail to parse and drop codex back to its raw-literal
-  // fallback, defeating the quoting.
   it("codex escapes control characters instead of breaking the TOML value", () => {
     const args = adapterFor("codex")!.spawn({
       prompt: "hi",
@@ -1175,7 +1133,6 @@ describe("the Ködade background prompt reaches only spawned sessions", () => {
       ambient: "be\u0007terse\u0000now\u007f",
     }).args;
     expect(args.at(-1)).toBe('developer_instructions="be\\u0007terse\\u0000now\\u007F"');
-    // Tabs and newlines keep their short escapes.
     expect(
       adapterFor("codex")!
         .spawn({ prompt: "hi", cwd: "/repo", ambient: "a\tb\nc" })
@@ -1183,10 +1140,6 @@ describe("the Ködade background prompt reaches only spawned sessions", () => {
     ).toBe('developer_instructions="a\\tb\\nc"');
   });
 
-  // Verified live before shipping this: a fresh codex run plus two
-  // `exec resume --last` turns carrying the same override recorded the marker
-  // text exactly once in the session's rollout JSONL, so the flag does NOT
-  // accumulate per resume and belongs on every spawn.
   it("codex sends the override once per spawn, resume included", () => {
     const fresh = adapterFor("codex")!.spawn({ prompt: "hi", cwd: "/repo", ambient: AMBIENT });
     const resumed = adapterFor("codex")!.spawn({
@@ -1217,10 +1170,9 @@ describe("the Ködade background prompt reaches only spawned sessions", () => {
     const adapter = adapterFor("opencode")!;
     expect(adapter.spawn({ prompt: "hi", cwd: "/repo", ambient: AMBIENT })).toEqual({
       bin: "opencode",
-      args: BASELINE.opencode.fresh, // argv is untouched
+      args: BASELINE.opencode.fresh,
       stdin: `<kodade-harness>\n${AMBIENT}\n</kodade-harness>\n\nhi`,
     });
-    // A resumed session already carries the note in its own history.
     expect(
       adapter.spawn({ prompt: "next", cwd: "/repo", resumeId: "s1", ambient: AMBIENT }),
     ).toEqual({
@@ -1248,10 +1200,6 @@ describe("the Ködade background prompt reaches only spawned sessions", () => {
     expect(spawn.initialInput).toBe(encodeClaudeUserMessage("hi"));
   });
 
-  // Coverage that actually walks the chat-capable catalog: every CLI needs a
-  // verified argv/stdin mechanism, and Ollama — which has no argv at all —
-  // must be covered through its chat transport's system message instead
-  // (asserted in chat/store.test.ts).
   it("every chat-capable provider is covered, Ollama included", () => {
     const covered: string[] = [];
     for (const id of chatProviderIds()) {
@@ -1261,8 +1209,6 @@ describe("the Ködade background prompt reaches only spawned sessions", () => {
         covered.push(id);
         continue;
       }
-      // The only non-CLI chat transport. Its injection point is the system
-      // message, so it has no catalog entry by design.
       expect(provider.chat?.kind).toBe("ollama");
       covered.push(id);
     }

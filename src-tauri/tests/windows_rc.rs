@@ -1,8 +1,5 @@
 #![cfg(windows)]
 
-// Native Windows release-candidate probes that cross the public Rust seams.
-// Keep these serial: provider detection temporarily prepends a fixture to PATH.
-
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

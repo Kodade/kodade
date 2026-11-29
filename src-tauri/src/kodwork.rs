@@ -1,8 +1,3 @@
-// Native byte-snapshot boundary for KödWork output review. Product policy,
-// risk ranking, prompts, and task state stay in TypeScript; this module only
-// captures a bounded folder baseline, reports byte changes, and performs a
-// verified reversible restore for non-git work.
-
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap};
@@ -100,8 +95,6 @@ impl KodworkLedgerManager {
         let ledger_root = app_data.join("kodwork-ledgers");
         std::fs::create_dir_all(&ledger_root)
             .map_err(|e| format!("create KödWork ledger directory: {e}"))?;
-        // Keep the existing, recognizable backup convention while placing the
-        // snapshot outside the user's task folder.
         let backup_root = ledger_root.join(format!("{task_id}.kodade-bak-current"));
         let baseline = if backup_root.exists() {
             let mut recovered = scan_tree(&backup_root, None)?;
@@ -116,10 +109,6 @@ impl KodworkLedgerManager {
                 .map_err(|e| format!("create KödWork snapshot: {e}"))?;
             scan_tree(&root, Some(&backup_root))?
         };
-        // Reuse the application's recursive fs watcher for the exact run
-        // window. The final bounded scan is authoritative (it also catches
-        // short-lived/coalesced events), while the handle fixes ownership and
-        // teardown to this task rather than the active file-tree project.
         let observed = std::sync::Arc::new(Mutex::new(BTreeSet::new()));
         let observed_sink = observed.clone();
         let watcher = fs::watch_unfiltered(

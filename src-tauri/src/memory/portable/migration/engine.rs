@@ -1,12 +1,10 @@
 use super::*;
 
 impl MemoryStore {
-    /// Produce a complete, bounded plan without changing SQLite or either tree.
     pub fn preview_legacy_migration(&self, workspace_id: &str) -> Result<LegacyMigrationPlan> {
         Ok(self.compute_legacy_migration(workspace_id)?.public)
     }
 
-    /// Apply exactly the state observed by a preview, retaining all legacy data.
     pub fn apply_legacy_migration(
         &self,
         workspace_id: &str,
@@ -92,8 +90,6 @@ impl MemoryStore {
             backup
         } else {
             let backup = self.prepare_backup(&plan, &migration_id, &manifest_sha256)?;
-            // Validate the complete source/export/preimage envelope and every
-            // preview CAS before creating the durable recovery namespace.
             validate_backup(&backup, &location, &migration_id, &manifest_sha256)?;
             let created_path = migration_backup_path(self, &location, &migration_id, true)?;
             if created_path != backup_path {
@@ -186,7 +182,6 @@ impl MemoryStore {
 
         validate_written_plan(&plan)?;
         super::super::validate_project_root(&location)?;
-        // Structured canonical records must parse before authority can change.
         let _ = collect_memories(&plan.location)?;
         let _ = collect_checkpoints(&plan.location)?;
         migration_failpoint("validation")?;
@@ -215,9 +210,6 @@ impl MemoryStore {
             ));
         }
 
-        // Build the derived projection while migration-owned notes are still
-        // hidden. The staged knowledge index uses the prospective authority
-        // bytes so it is complete before the final vault write.
         self.project_canonical_notes(&plan.location, workspace_id, None)?;
         self.stage_project_knowledge(workspace_id, &project_note)?;
         migration_failpoint("projection")?;
@@ -252,7 +244,6 @@ impl MemoryStore {
         })
     }
 
-    /// Roll back only if every migration-owned target still matches its postimage.
     pub fn rollback_legacy_migration(
         &self,
         workspace_id: &str,
@@ -615,8 +606,6 @@ impl MemoryStore {
                         )));
                     }
                 }
-                // The cutover receipt is the final vault write, so a matching
-                // receipt proves projection/validation already completed.
                 backup.phase = BackupPhase::Complete;
                 write_backup(&path, &backup)?;
             }
@@ -849,9 +838,6 @@ impl MemoryStore {
             return Ok(complete);
         }
 
-        // Existing cutover receipts authorize only the exact source components
-        // they name. Incremental migration plans the uncovered components; it
-        // must not re-render already imported notes under a new migration ID.
         let snapshot = uncovered_snapshot(full_snapshot, cutover.as_ref());
 
         let seed = serde_json::to_vec(&(

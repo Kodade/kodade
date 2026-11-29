@@ -1,9 +1,3 @@
-// Thin PTY device driver. All product logic lives in the TypeScript frontend;
-// this module only spawns login shells, pumps bytes, resizes, and reaps them.
-//
-// Output and exit are delivered through caller-supplied closures (a sink), so
-// the manager has no Tauri dependency and can be driven by real-PTY unit tests.
-
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -21,24 +15,13 @@ use crate::process_tree::prepare_spawn;
 use crate::process_tree::ProcessTree;
 use crate::shell::ShellEnvironment;
 
-// Callbacks the caller wires to Tauri events (or, in tests, to channels).
-pub type OutputSink = Arc<dyn Fn(String, String) + Send + Sync>; // (id, base64 data)
-pub type ExitSink = Arc<dyn Fn(String, Option<i32>) + Send + Sync>; // (id, code)
+pub type OutputSink = Arc<dyn Fn(String, String) + Send + Sync>;
+pub type ExitSink = Arc<dyn Fn(String, Option<i32>) + Send + Sync>;
 
-// Distinguishes spawns that reused an id, so a stale waiter thread can never
-// remove a newer session that happens to own the same id.
 static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
 
-// How long the waiter waits for the reader to drain remaining output after the
-// child exits. A disowned process holding the PTY slave open must not block the
-// exit event forever — after this deadline exit is emitted regardless.
 const DRAIN_DEADLINE: Duration = Duration::from_secs(2);
 
-// A single live PTY. The Child itself lives in the waiter thread which blocks
-// on wait(); teardown goes through the pid (process group) or the portable
-// killer, so killing never touches that thread. The writer sits behind its own
-// lock so a blocking write (big paste into a stopped process) can't freeze the
-// session map for resize/kill/shutdown.
 struct PtySession {
     master: Box<dyn MasterPty + Send>,
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
@@ -52,8 +35,6 @@ struct PtySession {
     tree: Arc<ProcessTree>,
 }
 
-// Holds every live PTY session, keyed by frontend-supplied id.
-// Cloneable handle (Arc inside) so waiter/escalation threads can reach it too.
 #[derive(Clone, Default)]
 pub struct PtyManager {
     sessions: Arc<Mutex<HashMap<String, PtySession>>>,
@@ -64,8 +45,6 @@ impl PtyManager {
         Self::default()
     }
 
-    // Spawn a login shell in `cwd`; forward output via `on_output`, exit via `on_exit`.
-    // Errors if `id` is already live — ids are single-use while a session exists.
     pub fn spawn(
         &self,
         id: String,
@@ -75,8 +54,6 @@ impl PtyManager {
         on_output: OutputSink,
         on_exit: ExitSink,
     ) -> Result<(), String> {
-        // Hold the map lock across create+insert so two spawns can't race one id.
-        // Everything here is quick (openpty + fork/exec); writes never hold this lock.
         let mut sessions = self.sessions.lock().unwrap();
         if sessions.contains_key(&id) {
             return Err(format!("pty id already in use: {id}"));
@@ -92,29 +69,22 @@ impl PtyManager {
             })
             .map_err(|e| e.to_string())?;
 
-        // Use the platform shell contract: Unix gets its login shell; Windows
-        // gets pwsh, Windows PowerShell, or cmd without Unix-only flags.
         let shell = ShellEnvironment::current();
         let mut cmd = CommandBuilder::new(shell.executable());
         cmd.args(shell.interactive_args());
-        // Empty cwd means the platform home directory.
         let dir = if cwd.is_empty() {
             shell.home().to_path_buf()
         } else {
             std::path::PathBuf::from(cwd)
         };
         cmd.cwd(&dir);
-        // Make xterm feature detection and truecolor work like the user's real terminal.
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
 
         prepare_spawn()?;
         let mut child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
-        // Slave dropped here; the master keeps the PTY open.
         drop(pair.slave);
 
-        // The process inherited the process-wide root Job Object at creation.
-        // Add a per-session job for targeted close/kill operations.
         #[cfg(windows)]
         let (tree, shell_identity) = {
             let pid = match child.process_id() {
@@ -130,8 +100,6 @@ impl PtyManager {
             (tree, identity)
         };
 
-        // From here the child is live: any setup failure must kill and reap it,
-        // or an orphaned shell outlives the failed spawn.
         let mut reader = match pair.master.try_clone_reader() {
             Ok(r) => r,
             Err(e) => {
@@ -170,10 +138,6 @@ impl PtyManager {
         );
         drop(sessions);
 
-        // This structured record is emitted only after the shell is managed by
-        // the process tree and registered as a live PTY session. Windows RC
-        // automation correlates the retained PID + creation FILETIME instead
-        // of mistaking PID reuse or a transient provider probe for this shell.
         #[cfg(windows)]
         {
             if let Some((shell_pid, creation_filetime)) = shell_identity {
@@ -188,17 +152,14 @@ impl PtyManager {
             }
         }
 
-        // Reader thread: forward output chunks until the pipe closes (shell
-        // exit). `drain_tx` drops when the thread finishes — the waiter uses
-        // that as its "all output delivered" signal.
         let (drain_tx, drain_rx) = std::sync::mpsc::channel::<()>();
         let out_id = id.clone();
         thread::spawn(move || {
-            let _drain_tx = drain_tx; // dropped on thread exit → drain signal
+            let _drain_tx = drain_tx;
             let mut buf = [0u8; 8192];
             loop {
                 match reader.read(&mut buf) {
-                    Ok(0) => break, // EOF: shell exited
+                    Ok(0) => break,
                     Ok(n) => {
                         let data = base64::engine::general_purpose::STANDARD.encode(&buf[..n]);
                         on_output(out_id.clone(), data);
@@ -208,18 +169,10 @@ impl PtyManager {
             }
         });
 
-        // Waiter thread owns the child: block on wait(), drop OUR session entry
-        // (token-checked — never a newer session reusing the id), emit exit once.
         let sessions = self.sessions.clone();
         let exit_id = id;
         thread::spawn(move || {
             let code = child.wait().ok().map(|s| s.exit_code() as i32);
-            // Bounded drain before exit: in the normal case the reader EOFs as
-            // the child dies, drain_tx drops, and recv returns immediately — so
-            // buffered output never trails "[process exited]" in the UI. But a
-            // disowned process can inherit the PTY slave and never EOF the
-            // reader; after the deadline we emit exit and clean up anyway, and
-            // the reader thread dies whenever the fd finally closes.
             let _ = drain_rx.recv_timeout(DRAIN_DEADLINE);
             {
                 let mut sessions = sessions.lock().unwrap();
@@ -233,8 +186,6 @@ impl PtyManager {
         Ok(())
     }
 
-    // Write raw input bytes to a PTY. Blocking I/O happens on the per-session
-    // writer lock only — the session map stays free for resize/kill/shutdown.
     pub fn write(&self, id: &str, data: &[u8]) -> Result<(), String> {
         let writer = {
             let sessions = self.sessions.lock().unwrap();
@@ -245,20 +196,6 @@ impl PtyManager {
         w.flush().map_err(|e| e.to_string())
     }
 
-    // Name of the process currently in the foreground of a PTY (what the user
-    // is looking at): the shell when idle, "claude"/"vitest"/… while a command
-    // runs. None for an unknown id or when the lookup can't resolve a name.
-    //
-    // Route: portable-pty's master exposes process_group_leader() on unix, which
-    // is tcgetpgrp(master_fd) — the foreground process GROUP id of the tty. We
-    // resolve that pgid's leader to a process name (macOS: proc_pidpath). This
-    // is the fd route the ticket preferred; no child-pid bookkeeping needed.
-    //
-    // Orphaned-leader fallback: the pgid equals the group LEADER's pid, but the
-    // leader may have already exited while other group members run on (e.g. a
-    // pipeline whose first stage finished). Resolving the pgid-as-pid then fails
-    // and the session reads idle even though a command is live. On macOS we
-    // recover by enumerating the group's live members and naming the first one.
     pub fn foreground(&self, id: &str) -> Option<String> {
         #[cfg(unix)]
         {
@@ -270,9 +207,6 @@ impl PtyManager {
         }
         #[cfg(windows)]
         {
-            // ConPTY has no foreground-process-group API. Descendant depth is
-            // not equivalent to foreground ownership, so report the selected
-            // shell instead of presenting a heuristic as authoritative.
             let sessions = self.sessions.lock().unwrap();
             Some(sessions.get(id)?.shell_name.clone())
         }
@@ -283,13 +217,10 @@ impl PtyManager {
         }
     }
 
-    // True while a session with this id is live. Lets the daemon treat a
-    // re-spawn of a live id as a reattach instead of an error.
     pub fn is_live(&self, id: &str) -> bool {
         self.sessions.lock().unwrap().contains_key(id)
     }
 
-    // Resize a PTY's window (reflows the shell). An ioctl — never blocks.
     pub fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<(), String> {
         let sessions = self.sessions.lock().unwrap();
         let session = sessions.get(id).ok_or("no such pty")?;
@@ -304,9 +235,6 @@ impl PtyManager {
             .map_err(|e| e.to_string())
     }
 
-    // Kill a PTY's whole process tree: Unix signals its process group with an
-    // escalation; Windows terminates its Job Object. Unknown ids are a no-op.
-    // The waiter thread then reaps the child, emits exit, and drops the session.
     pub fn kill(&self, id: &str) -> Result<(), String> {
         #[cfg(windows)]
         {
@@ -327,10 +255,9 @@ impl PtyManager {
             let target = {
                 let mut sessions = self.sessions.lock().unwrap();
                 match sessions.get_mut(id) {
-                    None => return Ok(()), // already exited/removed
+                    None => return Ok(()),
                     Some(s) => {
                         if s.pid.is_none() {
-                            // No pid to group-signal — fall back to the portable killer.
                             if let Err(e) = s.killer.kill() {
                                 eprintln!("kodade: pty {id}: killer failed: {e}");
                             }
@@ -354,8 +281,6 @@ impl PtyManager {
         }
     }
 
-    // Kill every live PTY — called on app exit so no shells are orphaned.
-    // Grace is synchronous here (the process is exiting; helper threads would die).
     pub fn kill_all(&self) {
         #[cfg(windows)]
         {
@@ -391,7 +316,6 @@ impl PtyManager {
             for (id, pid, token) in &targets {
                 self.kill_group(id.clone(), *pid, *token, false);
             }
-            // Short grace so shells exit cleanly, then SIGKILL any group still live.
             thread::sleep(Duration::from_millis(200));
             let sessions = self.sessions.lock().unwrap();
             for (id, pid, token) in &targets {
@@ -411,9 +335,6 @@ impl PtyManager {
         }
     }
 
-    // Signal the process group behind `pid` with SIGHUP+SIGTERM. When
-    // `escalate` is set, a helper thread SIGKILLs the group after a short grace
-    // if the session (matched by token) is still in the map.
     #[cfg(unix)]
     fn kill_group(&self, id: String, pid: u32, token: u64, escalate: bool) {
         signal_pgid(pid, SIG_HUP, &id);
@@ -439,17 +360,12 @@ const SIG_TERM: i32 = libc::SIGTERM;
 #[cfg(unix)]
 const SIG_KILL: i32 = libc::SIGKILL;
 
-// Send `sig` to the process group led by `pid` (the PTY child is a session
-// leader, so -pid reaches the shell and everything it spawned). Failures are
-// logged, except ESRCH — that just means the group already exited.
 #[cfg(unix)]
 fn signal_pgid(pid: u32, sig: i32, id: &str) {
     let Some(pgid) = group_signal_target(pid) else {
         eprintln!("kodade: pty {id}: refusing to signal invalid group id {pid}");
         return;
     };
-    // SAFETY: kill takes scalar arguments and dereferences nothing; pgid is a
-    // validated negative group id, never our own group or every process.
     let rc = unsafe { libc::kill(pgid, sig) };
     if rc != 0 {
         let err = std::io::Error::last_os_error();
@@ -459,16 +375,8 @@ fn signal_pgid(pid: u32, sig: i32, id: &str) {
     }
 }
 
-// Resolve a pid to its executable basename ("claude", "zsh", "sleep").
-//
-// macOS: proc_pidpath() fills the absolute path of the running binary; we take
-// the last path component. The one unsafe block is a documented libc FFI call
-// with a caller-owned buffer — no lifetime or aliasing hazards. Returns None if
-// the process is gone or the syscall fails (e.g. permission on another user's
-// pid, which shouldn't happen for our own descendants).
 #[cfg(target_os = "macos")]
 fn process_name(pid: libc::pid_t) -> Option<String> {
-    // PROC_PIDPATHINFO_MAXSIZE (= 4 * MAXPATHLEN) is the size proc_pidpath wants.
     const PROC_PIDPATHINFO_MAXSIZE: usize = 4 * 1024;
     let mut buf = vec![0u8; PROC_PIDPATHINFO_MAXSIZE];
     let n =
@@ -484,19 +392,8 @@ fn process_name(pid: libc::pid_t) -> Option<String> {
         .map(str::to_string)
 }
 
-// Fallback when the pgid-as-pid lookup fails because the group LEADER has
-// exited but other members live (an orphaned foreground group). We enumerate
-// the group's live pids and name the first one that resolves.
-//
-// macOS: proc_listpids(PROC_PGRP_ONLY, pgid, ...) fills a caller-owned buffer
-// with the group's member pids. A tty foreground group is small, so a fixed cap
-// (64 pids) is plenty — no size-probe round trip needed. The one unsafe block is
-// a documented libc FFI call with a bounded, caller-owned buffer; on failure or
-// an empty group we return None (the session reads idle, same as before).
 #[cfg(target_os = "macos")]
 fn foreground_from_group(pgid: libc::pid_t) -> Option<String> {
-    // proc_listpids type selector for "members of this process group"
-    // (<sys/proc_info.h>: PROC_PGRP_ONLY). Not re-exported by the libc crate.
     const PROC_PGRP_ONLY: u32 = 2;
     const MAX_PIDS: usize = 64;
     let mut pids = [0i32; MAX_PIDS];
@@ -512,10 +409,7 @@ fn foreground_from_group(pgid: libc::pid_t) -> Option<String> {
     if n <= 0 {
         return None;
     }
-    // proc_listpids returns bytes written; convert to a pid count (bounded by cap).
     let count = (n as usize / std::mem::size_of::<i32>()).min(pids.len());
-    // The leader (== pgid) is dead by definition here; skip it and name the first
-    // other live member. Entries can be 0 padding — skip those too.
     pids[..count]
         .iter()
         .copied()
@@ -523,16 +417,11 @@ fn foreground_from_group(pgid: libc::pid_t) -> Option<String> {
         .find_map(process_name)
 }
 
-// Other unix (Linux/CI): scanning /proc for a matching pgid is overkill for the
-// production target (macOS), so we keep the current behavior — the direct
-// pgid-as-pid lookup only — and simply report idle when the leader has exited.
 #[cfg(all(unix, not(target_os = "macos")))]
 fn foreground_from_group(_pgid: libc::pid_t) -> Option<String> {
     None
 }
 
-// Other unix (Linux/CI): read the command name from /proc/<pid>/comm. Keeps the
-// integration tests runnable off-macOS; production target is macOS.
 #[cfg(all(unix, not(target_os = "macos")))]
 fn process_name(pid: libc::pid_t) -> Option<String> {
     let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;

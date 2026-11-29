@@ -63,11 +63,6 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     set_macos_process_name();
 
-    // Startup budget: the app should be interactive in well under a second.
-    // We keep the Rust core work at boot trivial (two in-memory managers; all
-    // provider detection / fs work is lazy, driven by frontend commands), so
-    // nothing synchronous blocks the window. This stamp lets a release build
-    // log "core ready in Nms" (spawn → RunEvent::Ready) to keep us honest.
     let boot = Instant::now();
 
     tauri::Builder::default()
@@ -77,10 +72,6 @@ pub fn run() {
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        // Updater config (endpoint + pubkey) lives only in the public build
-        // flavor's config layer; a build without it simply has no update
-        // source and the frontend check fails silently. Relaunch-after-update
-        // needs plugin-process for `relaunch()`.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(PtyManager::new())
@@ -90,23 +81,14 @@ pub fn run() {
         .manage(ModeldManager::new())
         .manage(VoxManager::new())
         .setup(|app| {
-            // The readiness state is always managed so the browser commands
-            // resolve their extractors and fail closed with a message.
             let (readiness, ready) = browser_bridge::readiness();
             app.manage(readiness);
-            // The embedded browser is archived (#62): a build without the
-            // development features never listens for browser automation. The
-            // branch is a runtime cfg! (like commands.rs's feature guards) so
-            // the bridge stays compiled and revivable.
             if cfg!(feature = "development-features") {
                 match browser_bridge::start(app.handle().clone(), ready) {
                     Ok(manager) => {
                         app.manage(manager);
                     }
                     Err(error) => {
-                        // The browser MCP server will expose no tools without a
-                        // healthy descriptor. Keep the rest of Kodade usable and
-                        // surface the unavailable state to agents instead.
                         eprintln!("kodade: internal browser agent bridge unavailable: {error}");
                     }
                 }
@@ -243,26 +225,15 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building kodade")
-        .run(move |app, event| {
-            // Kill every live PTY on the way out so no shells/child processes
-            // are left orphaned. ExitRequested is the primary path — it fires
-            // for Cmd+Q, the app-menu Quit, and (non-macOS) last-window-close.
-            // Exit is the final safety net: whatever tears down the event loop,
-            // kill_all still runs. kill_all is idempotent, so running twice
-            // (already-dead sessions are a no-op) is safe.
-            match event {
-                // First point the app is up and idle — log time-to-ready.
-                RunEvent::Ready => {
-                    println!("kodade: core ready in {}ms", boot.elapsed().as_millis());
-                }
-                RunEvent::ExitRequested { .. } | RunEvent::Exit => {
-                    app.state::<PtyManager>().kill_all();
-                    // KödChat runs are children of the app too — a headless
-                    // agent must not outlive the window that started it.
-                    app.state::<AgentManager>().cancel_all();
-                }
-                _ => {}
+        .run(move |app, event| match event {
+            RunEvent::Ready => {
+                println!("kodade: core ready in {}ms", boot.elapsed().as_millis());
             }
+            RunEvent::ExitRequested { .. } | RunEvent::Exit => {
+                app.state::<PtyManager>().kill_all();
+                app.state::<AgentManager>().cancel_all();
+            }
+            _ => {}
         });
 }
 

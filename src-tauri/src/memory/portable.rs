@@ -1,9 +1,3 @@
-//! Portable projects-vault authority.
-//!
-//! Markdown is committed before its rebuildable SQLite projection. A small
-//! machine-local journal keyed by canonical project root makes multi-file
-//! updates resumable without adding operational files to the vault.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{File, OpenOptions};
 use std::io::{Read as _, Write as _};
