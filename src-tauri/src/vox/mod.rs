@@ -226,7 +226,7 @@ pub async fn vox_relocate_model(
     to_root: String,
     file_name: String,
     expected_sha256: String,
-) -> Result<bool, String> {
+) -> Result<crate::model_files::RelocateOutcome, String> {
     require_development_feature("KödWhisper")?;
     tauri::async_runtime::spawn_blocking(move || {
         crate::model_files::relocate_model(

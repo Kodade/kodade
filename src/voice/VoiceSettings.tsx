@@ -54,6 +54,7 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
   const voice = useStore(store, (state) => state.voice);
   const inputDevices = useStore(store, (state) => state.inputDevices);
   const relocatingModels = useStore(store, (state) => state.relocatingModels);
+  const modelsMoveMessage = useStore(store, (state) => state.modelsMoveMessage);
   const pickFolderCapable = useStore(capabilitiesStore, (state) => canPickFolder(state.capabilities));
   const cleanupPro = useStore(licenseStore, (s) => s.hasFeature(FEATURES.voxCleanup));
   const vocabularyPro = useStore(licenseStore, (s) => s.hasFeature(FEATURES.voxVocabulary));
@@ -484,6 +485,11 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
                   ? "Moving installed models to the new location…"
                   : "Changing location moves installed models there."}
               </p>
+              {modelsMoveMessage && !relocatingModels && (
+                <p className="mt-1 text-2xs text-red-400" role="alert">
+                  {modelsMoveMessage}
+                </p>
+              )}
             </div>
           )}
         </div>

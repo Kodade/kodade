@@ -14,6 +14,7 @@ function controlsStore(over: Partial<VoiceStoreState> = {}) {
     preferences: DEFAULT_VOICE_PREFERENCES,
     inputDevices: [],
     relocatingModels: false,
+    modelsMoveMessage: null,
     start: vi.fn(),
     press: vi.fn(async () => undefined),
     pressCommand: vi.fn(async () => undefined),

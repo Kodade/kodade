@@ -1,4 +1,4 @@
-import type { VoxIpc } from "../ipc/contract";
+import type { VoxIpc, VoxRelocateResult } from "../ipc/contract";
 import { BINDINGS } from "../shortcuts/bindings";
 import { comboSignature, parseCombo } from "../shortcuts/match";
 
@@ -246,7 +246,7 @@ export class VoiceModelManager {
     modelId: VoiceModelId,
     fromModelsDir: string | null,
     toModelsDir: string | null,
-  ): Promise<boolean> {
+  ): Promise<VoxRelocateResult> {
     const model = MODEL_BY_ID[modelId];
     return this.vox.relocateModel({
       fileName: model.fileName,

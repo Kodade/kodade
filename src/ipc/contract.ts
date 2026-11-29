@@ -233,6 +233,7 @@ export type VoxRelocateArgs = {
   fromModelsDir: string | null;
   toModelsDir: string | null;
 };
+export type VoxRelocateResult = { installed: boolean; leftoverSource: string | null };
 export type VoxErrorEvent = { message: string };
 
 export type DirEntry = {
@@ -361,7 +362,7 @@ export interface VoxIpc {
   onError(handler: (event: VoxErrorEvent) => void): Promise<Unlisten>;
   modelPath(fileName: string, modelsDir?: string | null): Promise<string>;
   deleteModel(path: string, modelsDir?: string | null): Promise<void>;
-  relocateModel(args: VoxRelocateArgs): Promise<boolean>;
+  relocateModel(args: VoxRelocateArgs): Promise<VoxRelocateResult>;
   listInputDevices(): Promise<string[]>;
 }
 

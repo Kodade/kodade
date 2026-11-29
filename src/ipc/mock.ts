@@ -51,6 +51,7 @@ import {
   type VoxDownloadProgress,
   type VoxDownloadResult,
   type VoxRelocateArgs,
+  type VoxRelocateResult,
   type VoxErrorEvent,
   type VoxEvent,
   type VoxInitArgs,
@@ -194,6 +195,7 @@ export class MockVoxIpc implements VoxIpc {
   deleteModelCalls: { path: string; modelsDir?: string | null }[] = [];
   relocateCalls: VoxRelocateArgs[] = [];
   relocatableModels = new Set<string>();
+  leftoverSources = new Map<string, string>();
   failRelocateWith: unknown = null;
   inputDevices: string[] = ["Built-in Microphone", "USB headset"];
 
@@ -272,11 +274,14 @@ export class MockVoxIpc implements VoxIpc {
     if (this.failDeleteModelWith !== null) return Promise.reject(this.failDeleteModelWith);
     return Promise.resolve();
   }
-  relocateModel(args: VoxRelocateArgs): Promise<boolean> {
+  relocateModel(args: VoxRelocateArgs): Promise<VoxRelocateResult> {
     this.relocateCalls.push(args);
     this.operations.push("relocate-model");
     if (this.failRelocateWith !== null) return Promise.reject(this.failRelocateWith);
-    return Promise.resolve(this.relocatableModels.has(args.fileName));
+    return Promise.resolve({
+      installed: this.relocatableModels.has(args.fileName),
+      leftoverSource: this.leftoverSources.get(args.fileName) ?? null,
+    });
   }
   listInputDevices(): Promise<string[]> {
     if (this.failListInputDevicesWith !== null) return Promise.reject(this.failListInputDevicesWith);
