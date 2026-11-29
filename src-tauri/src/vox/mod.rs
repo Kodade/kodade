@@ -220,6 +220,26 @@ pub async fn vox_download_model(
     .map_err(|e| format!("model download task failed: {e}"))?
 }
 
+#[tauri::command(rename_all = "camelCase")]
+pub async fn vox_relocate_model(
+    from_root: String,
+    to_root: String,
+    file_name: String,
+    expected_sha256: String,
+) -> Result<crate::model_files::RelocateOutcome, String> {
+    require_development_feature("KödWhisper")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::model_files::relocate_model(
+            std::path::Path::new(&from_root),
+            std::path::Path::new(&to_root),
+            &file_name,
+            &expected_sha256,
+        )
+    })
+    .await
+    .map_err(|e| format!("model relocation task failed: {e}"))?
+}
+
 #[cfg(test)]
 mod ipc_tests {
     use super::*;

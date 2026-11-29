@@ -1,13 +1,34 @@
 /// <reference types="node" />
 
+import { readFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { connectMemoryMcp, resolveMcpBinary } from "./memoryMcp";
+import {
+  MCP_PROTOCOL_VERSION,
+  connectMemoryMcp,
+  resolveMcpBinary,
+} from "./memoryMcp";
 
 const roots: string[] = [];
-const SERVER_PROTOCOL_VERSION = "2026-07-28";
+
+function rustServerProtocolVersion(): string {
+  const source = readFileSync(join(process.cwd(), "src-tauri", "src", "mcp.rs"), "utf8");
+  const match = source.match(
+    /with_protocol_version\(ProtocolVersion::V_(\d{4})_(\d{2})_(\d{2})\)/,
+  );
+  if (!match) throw new Error("mcp.rs no longer advertises a dated ProtocolVersion");
+  return `${match[1]}-${match[2]}-${match[3]}`;
+}
+
+const SERVER_PROTOCOL_VERSION = rustServerProtocolVersion();
+
+describe("KödLocal MCP protocol version", () => {
+  it("matches the version the Rust KödMCP server advertises", () => {
+    expect(MCP_PROTOCOL_VERSION).toBe(SERVER_PROTOCOL_VERSION);
+  });
+});
 
 type FakeServerMode =
   | "success"

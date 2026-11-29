@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const publicConfigPath = join(root, "src-tauri", "tauri.public.conf.json");
+const publicKeySourcePath = join(root, "src", "license", "public-key.ts");
+const frontendDist = join(root, "dist");
 const forbidden = [
   "kodade-modeld",
   "kodade-tool-host",
@@ -52,6 +54,48 @@ function filesUnder(directory) {
     else files.push(path);
   }
   return files;
+}
+
+export function devLicensePublicKey(source = readFileSync(publicKeySourcePath, "utf8")) {
+  const match = source.match(/DEV_LICENSE_PUBLIC_KEY\s*=\s*"([0-9a-f]{64})"/);
+  if (!match) throw new Error("src/license/public-key.ts no longer declares DEV_LICENSE_PUBLIC_KEY");
+  return match[1];
+}
+
+export function verifyReleaseLicenseKey(env = process.env, devKey = devLicensePublicKey()) {
+  const key = (env.KODADE_LICENSE_PUBLIC_KEY ?? "").trim().toLowerCase();
+  if (key === "") {
+    throw new Error(
+      "set KODADE_LICENSE_PUBLIC_KEY to the production license public key before a public release build",
+    );
+  }
+  if (!/^[0-9a-f]{64}$/.test(key)) {
+    throw new Error("KODADE_LICENSE_PUBLIC_KEY must be a 64-character hex Ed25519 public key");
+  }
+  if (key === devKey) {
+    throw new Error(
+      "KODADE_LICENSE_PUBLIC_KEY is the development key; a public release must embed the production key",
+    );
+  }
+  return key;
+}
+
+export function verifyReleaseFrontend(
+  directory = frontendDist,
+  env = process.env,
+  devKey = devLicensePublicKey(),
+) {
+  const key = verifyReleaseLicenseKey(env, devKey);
+  if (!existsSync(directory)) throw new Error(`public frontend does not exist: ${directory}`);
+  const scripts = filesUnder(directory)
+    .filter((path) => path.endsWith(".js"))
+    .map((path) => readFileSync(path, "utf8"));
+  if (scripts.some((script) => script.includes(devKey))) {
+    throw new Error("public frontend embeds the development license public key");
+  }
+  if (!scripts.some((script) => script.includes(key))) {
+    throw new Error("public frontend does not embed KODADE_LICENSE_PUBLIC_KEY");
+  }
 }
 
 function sha256(path) {
@@ -113,6 +157,8 @@ export function verifyPublicBundle(directory) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args.includes("--config")) verifyPublicConfig();
+  if (args.includes("--license-key")) verifyReleaseLicenseKey();
+  if (args.includes("--frontend")) verifyReleaseFrontend();
   const bundleAt = args.indexOf("--bundle");
   if (bundleAt >= 0) {
     const bundle = args[bundleAt + 1];
@@ -121,6 +167,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
 
   if (args.length === 0) {
-    throw new Error("pass --config or --bundle <app directory>");
+    throw new Error("pass --config, --license-key, --frontend, or --bundle <app directory>");
   }
 }

@@ -8,7 +8,7 @@
     "pnpm": "11.17.0"
   },
   "inputs": {
-    "package.json": "4eade9b1917f714dce33aa4db2685946ea0b2aab9f795d47bfba51e0cbb15240",
+    "package.json": "62ef6afbc6881f04ee1e9dedc8e48b3c414b6ac8fc66383a74062b0ced065b8b",
     "pnpm-lock.yaml": "06bea0cd8b36f4fb4bee0ec2ac705b4e6934686f327c0d90d66cee5f4161f2ad",
     "pnpm-workspace.yaml": "8f54b693f6c41fffbb4a4ad5612d36ff45f834ba75d82dc323ec268dbcd6d523",
     "src-tauri/Cargo.toml": "5f26cb723eaf130198de32414441598ee4fc3229d6bef9a3856fe7676e85d0e3",

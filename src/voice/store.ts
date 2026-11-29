@@ -7,6 +7,7 @@ import {
   STREAMING_MIN_CORES,
   type VoiceModelId,
   type VoicePreferences,
+  VOICE_MODELS,
   VoiceModelManager,
 } from "./models";
 import { cleanTranscript, type CleanupProvider } from "./cleanup/pipeline";
@@ -31,6 +32,8 @@ import {
 } from "./commands/grammar";
 
 export const VOICE_IDLE_TEARDOWN_MS = 60_000;
+const MODELS_MOVING_MESSAGE =
+  "Voice models are moving to the new location. Try again when the move finishes.";
 
 export type VoiceContext = {
   vocabulary: Vocabulary;
@@ -75,6 +78,8 @@ export type VoiceStoreState = {
   voice: VoiceState;
   preferences: VoicePreferences;
   inputDevices: string[];
+  relocatingModels: boolean;
+  modelsMoveMessage: string | null;
   start(): void;
   press(mode?: VoiceMode): Promise<void>;
   pressCommand(): Promise<void>;
@@ -93,7 +98,7 @@ export type VoiceStoreState = {
   setPushToTalkCommandCombo(combo: string | null): void;
   refreshInputDevices(): Promise<void>;
   setInputDevice(deviceId: string | null): void;
-  setModelsDir(modelsDir: string | null): void;
+  setModelsDir(modelsDir: string | null): Promise<void>;
   openPrivacySettings(): Promise<void>;
   insertReview(): Promise<void>;
   discardReview(): void;
@@ -397,6 +402,8 @@ export function createVoiceStore(
       voice: initialVoiceState,
       preferences: initialPreferences,
       inputDevices: [],
+      relocatingModels: false,
+      modelsMoveMessage: null,
 
       start() {
       },
@@ -404,6 +411,10 @@ export function createVoiceStore(
       async press(mode: VoiceMode = "dictation") {
         const current = get().voice;
         if (current.phase !== "idle" && current.phase !== "error") return;
+        if (get().relocatingModels) {
+          transition({ type: "error", message: MODELS_MOVING_MESSAGE });
+          return;
+        }
         const commandMode =
           mode === "command" && !!deps.commands && hasFeature(FEATURES.voxCommands);
         captureMode = commandMode ? "command" : "dictation";
@@ -553,6 +564,10 @@ export function createVoiceStore(
         const phase = get().voice.phase;
         if (phase !== "no-model" && phase !== "idle" && phase !== "error") return;
         if (isProModel(modelId) && !hasFeature(FEATURES.voxStreaming)) return;
+        if (get().relocatingModels) {
+          transition({ type: "error", message: MODELS_MOVING_MESSAGE });
+          return;
+        }
         transition({ type: "download-started" });
         try {
           await deps.models.download(
@@ -588,7 +603,8 @@ export function createVoiceStore(
           phase === "capturing" ||
           phase === "transcribing" ||
           phase === "inserting" ||
-          phase === "downloading"
+          phase === "downloading" ||
+          get().relocatingModels
         )
           return;
 
@@ -689,18 +705,60 @@ export function createVoiceStore(
         savePreferences({ ...preferences, inputDeviceId: deviceId });
       },
 
-      setModelsDir(modelsDir: string | null) {
+      async setModelsDir(modelsDir: string | null) {
         const preferences = get().preferences;
         const phase = get().voice.phase;
         if (
           phase === "capturing" ||
           phase === "transcribing" ||
           phase === "inserting" ||
-          phase === "downloading"
+          phase === "downloading" ||
+          get().relocatingModels
         )
           return;
         if (preferences.modelsDir === modelsDir) return;
-        savePreferences({ ...preferences, modelsDir, installedModelIds: [] });
+        set({ relocatingModels: true, modelsMoveMessage: null });
+        try {
+          try {
+            await deps.vox.teardown();
+          } catch (error) {
+            set({
+              modelsMoveMessage: `Couldn't stop KödWhisper to move models: ${messageFrom(error)}`,
+            });
+            return;
+          }
+          const installedModelIds: VoiceModelId[] = [];
+          const failures: string[] = [];
+          const leftovers: string[] = [];
+          for (const model of VOICE_MODELS) {
+            try {
+              const outcome = await deps.models.relocate(
+                model.id,
+                preferences.modelsDir,
+                modelsDir,
+              );
+              if (outcome.installed) installedModelIds.push(model.id);
+              if (outcome.leftoverSource) leftovers.push(outcome.leftoverSource);
+            } catch (error) {
+              failures.push(`${model.fileName}: ${messageFrom(error)}`);
+            }
+          }
+          savePreferences({ ...get().preferences, modelsDir, installedModelIds });
+          const messages: string[] = [];
+          if (failures.length > 0) {
+            messages.push(
+              `Couldn't move voice models to the new location. ${failures.join("; ")}`,
+            );
+          }
+          if (leftovers.length > 0) {
+            messages.push(
+              `Moved, but couldn't remove the old copy. You can delete it: ${leftovers.join("; ")}`,
+            );
+          }
+          if (messages.length > 0) set({ modelsMoveMessage: messages.join(" ") });
+        } finally {
+          set({ relocatingModels: false });
+        }
       },
 
       async openPrivacySettings() {

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { MockPtyIpc, MockVoxIpc } from "../ipc/mock";
 import { fromBase64 } from "../terminal/base64";
 import { TerminalSession } from "../terminal/session";
-import { MODEL_BY_ID, VoiceModelManager } from "./models";
+import { MODEL_BY_ID, VOICE_MODELS, VoiceModelManager } from "./models";
 import { frameForInsertion } from "./insertion";
 import { initialVoiceState, MIN_CAPTURE_MS, type VoiceTarget } from "./reducer";
 import { createVoiceStore, VOICE_IDLE_TEARDOWN_MS } from "./store";
@@ -521,25 +521,114 @@ describe("voice store", () => {
     ]);
   });
 
-  it("clears installed models when the storage location changes, since files don't move", () => {
-    const { store, savePreferences } = setup();
+  it("moves installed models to a new storage location and keeps the ones that verify there", async () => {
+    const { store, vox, savePreferences } = setup({ preferences: { installedModelIds: ["base.en"] } });
+    vox.relocatableModels = new Set(["ggml-base.en.bin", "ggml-small.en.bin"]);
 
-    store.getState().setModelsDir("/new/location");
+    await store.getState().setModelsDir("/new/location");
 
-    expect(savePreferences).toHaveBeenCalledWith(
+    expect(vox.operations).toEqual(expect.arrayContaining(["teardown", "relocate-model"]));
+    expect(vox.relocateCalls[0]).toEqual({
+      fileName: "ggml-base.en.bin",
+      expectedSha256: MODEL_BY_ID["base.en"].sha256,
+      fromModelsDir: null,
+      toModelsDir: "/new/location",
+    });
+    expect(vox.relocateCalls).toHaveLength(VOICE_MODELS.length);
+    expect(savePreferences).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        modelsDir: "/new/location",
+        installedModelIds: ["base.en", "small.en"],
+      }),
+    );
+    expect(store.getState().relocatingModels).toBe(false);
+  });
+
+  it("reports a model that fails to move and leaves it uninstalled at the new location", async () => {
+    const { store, vox, savePreferences } = setup();
+    vox.failRelocateWith = new Error("disk full");
+
+    await store.getState().setModelsDir("/new/location");
+
+    expect(savePreferences).toHaveBeenLastCalledWith(
       expect.objectContaining({ modelsDir: "/new/location", installedModelIds: [] }),
     );
+    expect(store.getState().voice).toMatchObject({ phase: "idle" });
+    expect(store.getState().modelsMoveMessage).toContain("disk full");
+  });
+
+  it("does not replace the voice phase when a move fails during review", async () => {
+    let now = 1_000;
+    const { store, vox } = setup({ now: () => now });
+    vox.nextStop = { utteranceId: "utterance-1", text: "hello", durationMs: 850 };
+    await store.getState().press();
+    now += MIN_CAPTURE_MS;
+    await store.getState().release();
+    expect(store.getState().voice).toMatchObject({ phase: "review", text: "hello" });
+    vox.failRelocateWith = new Error("disk full");
+
+    await store.getState().setModelsDir("/new/location");
+
+    expect(store.getState().voice).toMatchObject({ phase: "review", text: "hello" });
+    expect(store.getState().voice).not.toHaveProperty("error");
+    expect(store.getState().modelsMoveMessage).toContain("disk full");
+  });
+
+  it("reports a source left behind after a verified move without failing the move", async () => {
+    const { store, vox, savePreferences } = setup({ preferences: { installedModelIds: ["base.en"] } });
+    vox.relocatableModels = new Set(["ggml-base.en.bin"]);
+    vox.leftoverSources.set("ggml-base.en.bin", "/old/ggml-base.en.bin");
+
+    await store.getState().setModelsDir("/new/location");
+
+    expect(savePreferences).toHaveBeenLastCalledWith(
+      expect.objectContaining({ modelsDir: "/new/location", installedModelIds: ["base.en"] }),
+    );
+    expect(store.getState().voice.phase).toBe("idle");
+    expect(store.getState().modelsMoveMessage).toContain("/old/ggml-base.en.bin");
+    expect(store.getState().modelsMoveMessage).not.toContain("Couldn't move");
+  });
+
+  it("refuses dictation, downloads and deletes while models are moving", async () => {
+    const { store, vox, savePreferences } = setup({ preferences: { installedModelIds: ["base.en"] } });
+    let finishMove: (value: { installed: boolean; leftoverSource: string | null }) => void = () =>
+      undefined;
+    vi.spyOn(vox, "relocateModel").mockImplementationOnce(
+      () => new Promise((resolve) => (finishMove = resolve)),
+    );
+
+    const move = store.getState().setModelsDir("/new/location");
+    await vi.waitFor(() => expect(store.getState().relocatingModels).toBe(true));
+    await Promise.resolve();
+
+    await store.getState().press();
+    expect(vox.inits).toEqual([]);
+    expect(store.getState().voice).toMatchObject({ phase: "error" });
+    expect(JSON.stringify(store.getState().voice)).toContain("moving");
+
+    await store.getState().downloadModel("small.en");
+    expect(vox.downloads).toEqual([]);
+
+    savePreferences.mockClear();
+    await store.getState().deleteModel("base.en");
+    expect(vox.operations).not.toContain("delete-model");
+    expect(savePreferences).not.toHaveBeenCalled();
+
+    finishMove({ installed: true, leftoverSource: null });
+    await move;
+    expect(store.getState().relocatingModels).toBe(false);
   });
 
   it("ignores redundant storage-location changes and changes while busy", async () => {
-    const { store, savePreferences } = setup();
+    const { store, vox, savePreferences } = setup();
 
-    store.getState().setModelsDir(null);
+    await store.getState().setModelsDir(null);
     expect(savePreferences).not.toHaveBeenCalled();
 
     await store.getState().press();
-    store.getState().setModelsDir("/new/location");
+    await store.getState().setModelsDir("/new/location");
     expect(savePreferences).not.toHaveBeenCalled();
+    expect(vox.relocateCalls).toEqual([]);
   });
 
   it("populates the input-device list from native enumeration", async () => {

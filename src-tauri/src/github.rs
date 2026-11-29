@@ -120,7 +120,7 @@ fn to_output(out: ProcOutput) -> GhOutput {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_args;
+    use super::{validate_args, PR_VIEW_FIELDS};
 
     fn strings(args: &[&str]) -> Vec<String> {
         args.iter().map(|arg| (*arg).to_string()).collect()
@@ -184,7 +184,7 @@ mod tests {
             vec!["pr", "list", "--json", "url"],
             vec!["pr", "view", "42", "--json", "url"],
             vec!["pr", "view", "42"],
-            vec!["pr", "view", "-1", "--json", PR_VIEW_FIELDS_STR],
+            vec!["pr", "view", "-1", "--json", PR_VIEW_FIELDS],
             vec!["pr", "diff", "--web", "42"],
             vec!["pr", "diff", "42", "--patch"],
             vec!["pr", "diff", "owner/repo"],
@@ -194,6 +194,4 @@ mod tests {
             assert!(validate_args(&strings(&args)).is_err(), "accepted {args:?}");
         }
     }
-
-    const PR_VIEW_FIELDS_STR: &str = "number,title,author,state,url,statusCheckRollup";
 }

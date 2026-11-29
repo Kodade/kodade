@@ -23,6 +23,7 @@ pub mod kodwork;
 pub mod license;
 pub mod mcp;
 pub mod memory;
+pub mod model_files;
 pub mod modeld;
 pub mod pathguard;
 pub mod process_tree;
@@ -219,6 +220,7 @@ pub fn run() {
             vox::vox_cancel,
             vox::vox_teardown,
             vox::vox_download_model,
+            vox::vox_relocate_model,
             vox::vox_list_input_devices,
             commands::open_microphone_privacy_settings,
         ])

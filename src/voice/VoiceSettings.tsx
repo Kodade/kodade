@@ -53,6 +53,8 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
   const preferences = useStore(store, (state) => state.preferences);
   const voice = useStore(store, (state) => state.voice);
   const inputDevices = useStore(store, (state) => state.inputDevices);
+  const relocatingModels = useStore(store, (state) => state.relocatingModels);
+  const modelsMoveMessage = useStore(store, (state) => state.modelsMoveMessage);
   const pickFolderCapable = useStore(capabilitiesStore, (state) => canPickFolder(state.capabilities));
   const cleanupPro = useStore(licenseStore, (s) => s.hasFeature(FEATURES.voxCleanup));
   const vocabularyPro = useStore(licenseStore, (s) => s.hasFeature(FEATURES.voxVocabulary));
@@ -75,7 +77,8 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
     voice.phase === "capturing" ||
     voice.phase === "transcribing" ||
     voice.phase === "inserting" ||
-    voice.phase === "downloading";
+    voice.phase === "downloading" ||
+    relocatingModels;
 
   useEffect(() => {
     void store.getState().refreshInputDevices();
@@ -469,7 +472,7 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
                 {preferences.modelsDir && (
                   <button
                     type="button"
-                    onClick={() => store.getState().setModelsDir(null)}
+                    onClick={() => void store.getState().setModelsDir(null)}
                     disabled={busy}
                     className="rounded px-1.5 py-0.5 text-2xs text-text-dim hover:bg-surface-hover hover:text-text disabled:opacity-50"
                   >
@@ -477,10 +480,14 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
                   </button>
                 )}
               </div>
-              {preferences.modelsDir !== null && preferences.installedModelIds.length === 0 && (
-                <p className="mt-1 text-2xs text-text-dim">
-                  Changing location doesn't move existing models — download again at the new
-                  location.
+              <p className="mt-1 text-2xs text-text-dim" role="status">
+                {relocatingModels
+                  ? "Moving installed models to the new location…"
+                  : "Changing location moves installed models there."}
+              </p>
+              {modelsMoveMessage && !relocatingModels && (
+                <p className="mt-1 text-2xs text-red-400" role="alert">
+                  {modelsMoveMessage}
                 </p>
               )}
             </div>
@@ -493,5 +500,5 @@ export function VoiceSettings({ store }: { store: StoreApi<VoiceStoreState> }) {
 
 async function changeModelsDir(store: StoreApi<VoiceStoreState>) {
   const destination = await platform.pickFolder();
-  if (destination) store.getState().setModelsDir(destination);
+  if (destination) await store.getState().setModelsDir(destination);
 }

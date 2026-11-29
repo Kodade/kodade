@@ -34,7 +34,7 @@
     "eval:local:typecheck": "tsc --noEmit -p scripts/kodlocal-eval/tsconfig.json",
     "preview": "vite preview",
     "tauri": "tauri",
-    "tauri:build:public": "PATH=/usr/bin:$PATH tauri build --config src-tauri/tauri.public.conf.json",
+    "tauri:build:public": "node scripts/verify-public-release.mjs --license-key && PATH=/usr/bin:$PATH tauri build --config src-tauri/tauri.public.conf.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run && node --test scripts/*.test.mjs",
     "test:projects-vault": "node scripts/projects-vault-acceptance.mjs",

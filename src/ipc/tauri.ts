@@ -61,6 +61,8 @@ import {
   type VoxDownloadArgs,
   type VoxDownloadProgress,
   type VoxDownloadResult,
+  type VoxRelocateArgs,
+  type VoxRelocateResult,
   type VoxErrorEvent,
   type VoxEvent,
   type VoxInitArgs,
@@ -115,6 +117,14 @@ export const tauriVox: VoxIpc = {
   },
   async deleteModel(path: string, modelsDir?: string | null): Promise<void> {
     return invoke<void>(CMD.trash, { root: await modelsDirectory(modelsDir), path });
+  },
+  async relocateModel(args: VoxRelocateArgs): Promise<VoxRelocateResult> {
+    return invoke<VoxRelocateResult>(CMD.voxRelocateModel, {
+      fromRoot: await modelsDirectory(args.fromModelsDir),
+      toRoot: await modelsDirectory(args.toModelsDir),
+      fileName: args.fileName,
+      expectedSha256: args.expectedSha256,
+    });
   },
   async listInputDevices(): Promise<string[]> {
     return invoke<string[]>(CMD.voxListInputDevices);
