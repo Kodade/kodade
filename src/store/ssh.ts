@@ -1,9 +1,3 @@
-// KödSSH store (M11a): Zustand vanilla factory, injected deps — same shape as
-// the harness store (src/store/harness.ts). init() detects the user's ssh
-// binary, reads ~/.ssh/config (following Include directives), parses it with
-// the pure src/ssh/config.ts parser, and populates the host list. No UI yet
-// — this is the foundation M11b's sidebar section will read from.
-
 import { createStore } from "zustand/vanilla";
 import type { SshIpc } from "../ipc/contract";
 import type { RemoteTarget, SshHost } from "../ssh/model";
@@ -14,34 +8,23 @@ import { AVAILABLE_PROVIDERS } from "../providers/catalog";
 
 export type SshDeps = {
   ssh: SshIpc;
-  // Injectable so tests can shorten the per-probe timeout; defaults to
-  // PROBE_TIMEOUT_MS. This is the ms budget handed to each ssh_exec probe.
   probeTimeoutMs?: number;
 };
 
 export type SshStatus = "idle" | "loading" | "ready" | "error";
 
-// Per-provider remote detection state for one pinned target (Pro, M11c). Every
-// remote call has a visible pending/failed/ready presentation — a slow or
-// non-POSIX remote surfaces as "failed", never a hang or crash.
 export type DetectionState =
   | { status: "pending" }
-  | { status: "ready" } // `command -v <bin>` found the CLI on the remote
-  | { status: "failed"; reason: string }; // not found, unsupported remote, or timeout
+  | { status: "ready" }
+  | { status: "failed"; reason: string };
 
-// key (remoteTargetKey) -> providerId -> state.
 export type TargetDetections = Record<string, Record<string, DetectionState>>;
 
-// The agent CLIs probed on a remote, derived from the provider catalog rather
-// than hardcoded, so adding a provider there extends remote detection too.
 const PROBE_PROVIDERS = AVAILABLE_PROVIDERS.map((p) => ({
   id: p.id,
   bin: p.remote?.bin ?? p.bin,
 }));
 
-// Per-probe ssh_exec budget. Each `command -v` is tiny, but a dead/slow host
-// must not stall the row — Rust kills the child at this bound and the call
-// rejects, which we render as "failed".
 const PROBE_TIMEOUT_MS = 8000;
 
 export type SshState = {
@@ -50,39 +33,20 @@ export type SshState = {
   sshVersion?: string;
   hosts: SshHost[];
   error?: string;
-  // Runtime-only (never persisted): remote provider detection per pinned target.
   detections: TargetDetections;
 
-  // Detect ssh, read+parse the config (including Include targets), and
-  // populate hosts. Safe to call again (e.g. a manual refresh) — each call
-  // starts from a clean slate.
   init(): Promise<void>;
 
-  // Probe the agent CLIs on a pinned target over ssh_exec, moving each
-  // provider pending -> ready/failed. Concurrent across providers; safe to
-  // call again (re-detect) — a stale in-flight probe can't clobber a newer
-  // run for the same target (monotonic per-key generation guard).
   detectTarget(target: RemoteTarget): Promise<void>;
 
-  // Drop a target's detection state (called on unpin). Also invalidates any
-  // in-flight probe run for the key, so a stale result can't repopulate the
-  // entry — an unpin → repin re-probes from scratch.
   clearDetections(target: RemoteTarget): void;
 };
 
-// Include recursion is bounded so a self-referencing or cyclical Include
-// chain can never hang the store — five hops covers every realistic config
-// layout (main file + a handful of conf.d fragments).
 const MAX_INCLUDE_DEPTH = 5;
-// Key used to dedup the main config file in the visited set (readConfig's
-// `path` is undefined for it, which can't itself be a Set key alongside the
-// string include paths).
 const MAIN_CONFIG_KEY = "\0main";
 
 export function createSshStore(deps: SshDeps) {
   const probeTimeoutMs = deps.probeTimeoutMs ?? PROBE_TIMEOUT_MS;
-  // Monotonic per-target generation: each detectTarget() run claims the next
-  // token for its key; a probe result applies only if no newer run has started.
   const detectGeneration = new Map<string, number>();
 
   return createStore<SshState>((set, get) => ({
@@ -92,8 +56,6 @@ export function createSshStore(deps: SshDeps) {
 
     clearDetections(target: RemoteTarget) {
       const key = remoteTargetKey(target);
-      // Bump the generation so an in-flight detectTarget run for this key
-      // discards its results instead of resurrecting the cleared entry.
       detectGeneration.set(key, (detectGeneration.get(key) ?? 0) + 1);
       set((s) => {
         if (!(key in s.detections)) return {};
@@ -108,9 +70,6 @@ export function createSshStore(deps: SshDeps) {
       const gen = (detectGeneration.get(key) ?? 0) + 1;
       detectGeneration.set(key, gen);
 
-      // Validate the host once up front; an invalid host fails every provider
-      // rather than throwing (Rust would reject it too, but this keeps the UI
-      // honest without a round-trip).
       let host: string;
       try {
         host = assertHost(target.host);
@@ -130,7 +89,6 @@ export function createSshStore(deps: SshDeps) {
         return;
       }
 
-      // Everything starts pending — visible immediately.
       set((s) => ({
         detections: {
           ...s.detections,
@@ -143,7 +101,6 @@ export function createSshStore(deps: SshDeps) {
         },
       }));
 
-      // Apply one provider's outcome, but only if this run is still current.
       const applyState = (providerId: string, next: DetectionState) => {
         if (detectGeneration.get(key) !== gen) return;
         set((s) => ({
@@ -154,10 +111,6 @@ export function createSshStore(deps: SshDeps) {
         }));
       };
 
-      // Probe every provider concurrently. `command -v <bin>` exits 0 and
-      // prints a path when the CLI is on the remote PATH; anything else (exit
-      // non-zero, a rejected/timed-out call on a slow or non-POSIX remote) is a
-      // clean "failed", never a throw that escapes.
       await Promise.all(
         PROBE_PROVIDERS.map(async ({ id, bin }) => {
           try {
@@ -219,12 +172,6 @@ export function createSshStore(deps: SshDeps) {
   }));
 }
 
-// A simple trailing glob (`<dir>/*` or `<dir>/*<suffix>`, e.g. `config.d/*`
-// or `conf.d/*.conf`) — the pattern tools like 1Password/orbstack write.
-// Returns the directory part and the required name suffix ("" for a bare
-// `*`), or null when the include isn't a glob we expand (no wildcard, a
-// wildcard in the directory part, or a non-trailing-star pattern) —
-// conservative, matching the parser's own posture.
 function splitTrailingGlob(
   include: string,
 ): { dir: string; suffix: string } | null {
@@ -239,14 +186,6 @@ function splitTrailingGlob(
   return { dir, suffix };
 }
 
-// Read the main config, then walk its Include directives (bounded depth,
-// deduped by path) merging every file's concrete Host aliases into one list.
-// Simple trailing-glob Includes are expanded via the guarded ssh_list_dir;
-// other patterns are skipped. First occurrence of an alias wins (mirrors
-// config.ts's own within-file rule), and a missing file (readConfig() ->
-// null) at any depth simply contributes no hosts — only the main config's
-// own read failure propagates as a store error; a bad Include target is
-// skipped so one stray Include can't blank the whole host list.
 async function loadHosts(ssh: SshIpc): Promise<SshHost[]> {
   const visited = new Set<string>();
   const byAlias = new Map<string, SshHost>();
@@ -274,8 +213,6 @@ async function loadHosts(ssh: SshIpc): Promise<SshHost[]> {
       try {
         const glob = splitTrailingGlob(include);
         if (glob) {
-          // Expand `<dir>/*<suffix>`: list the (guarded) directory and visit
-          // each matching fragment. A missing dir lists as null — no hosts.
           const names = await ssh.listDir(
             glob.dir === "" ? undefined : glob.dir,
           );
@@ -287,11 +224,7 @@ async function loadHosts(ssh: SshIpc): Promise<SshHost[]> {
         } else if (!include.includes("*") && !include.includes("?")) {
           await visit(include, depth + 1);
         }
-        // Any other pattern shape (a wildcard mid-path, `?` globs) is
-        // conservatively skipped — those hosts still work via ad-hoc entry.
       } catch {
-        // A rejected Include target (outside ~/.ssh, permission denied, …)
-        // is skipped rather than failing the whole store.
       }
     }
   }

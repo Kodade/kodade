@@ -1,18 +1,12 @@
-// Frontend wiring tests: TerminalSession against a MOCK of the typed IPC
-// contract. We test data plumbing only — never xterm rendering internals.
-
 import { describe, expect, it, vi } from "vitest";
 import { MockPtyIpc } from "../ipc/mock";
 import { toBase64 } from "./base64";
 import { TerminalSession, type TermSink } from "./session";
 
-// A tiny sink that records the bytes the session writes to the terminal.
 function recordingSink() {
   const chunks: Uint8Array[] = [];
   const sink: TermSink = { write: (d) => chunks.push(d) };
   const text = () => {
-    // Concatenate raw bytes and decode ONCE — same as xterm's streaming
-    // decoder, so multibyte sequences split across chunks stay intact.
     const total = chunks.reduce((n, c) => n + c.length, 0);
     const all = new Uint8Array(total);
     let off = 0;
@@ -25,7 +19,6 @@ function recordingSink() {
   return { sink, chunks, text };
 }
 
-// base64 for raw bytes (test-side twin of the Rust encoder).
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
   for (const b of bytes) binary += String.fromCharCode(b);
@@ -48,7 +41,6 @@ function makeSession(
   });
 }
 
-// Flush microtasks until cond() holds (bounded so a bug can't hang the suite).
 async function flushUntil(cond: () => boolean) {
   for (let i = 0; i < 20 && !cond(); i++) await Promise.resolve();
   expect(cond()).toBe(true);
@@ -103,13 +95,10 @@ describe("TerminalSession", () => {
     const s = makeSession(ipc, sink);
     await s.start();
 
-    // "héllo" — é is two bytes (0xC3 0xA9); split the stream mid-é.
     const bytes = new TextEncoder().encode("héllo");
     ipc.emitOutput({ id: "s1", data: bytesToBase64(bytes.slice(0, 2)) });
     ipc.emitOutput({ id: "s1", data: bytesToBase64(bytes.slice(2)) });
 
-    // Two raw-byte chunks delivered; combined they decode losslessly. If the
-    // session decoded each chunk to a string, the split é would be mangled.
     expect(chunks.length).toBe(2);
     expect(text()).toBe("héllo");
   });
@@ -154,8 +143,8 @@ describe("TerminalSession", () => {
     const startP = s.start();
     await flushUntil(() => ipc.spawns.length === 1);
     void s.resize(100, 30);
-    void s.resize(120, 40); // newest wins
-    expect(ipc.resizes).toEqual([]); // nothing sent while starting
+    void s.resize(120, 40);
+    expect(ipc.resizes).toEqual([]);
 
     ipc.resolveSpawn();
     await startP;
@@ -168,13 +157,11 @@ describe("TerminalSession", () => {
     const { sink } = recordingSink();
     const s = makeSession(ipc, sink);
 
-    // A provider launch types its command the instant the session is created —
-    // before the shell is live. It must arrive, in order, not be dropped.
     const startP = s.start();
     await flushUntil(() => ipc.spawns.length === 1);
     void s.input("claude");
     void s.input("\r");
-    expect(ipc.writes).toEqual([]); // nothing sent while starting
+    expect(ipc.writes).toEqual([]);
 
     ipc.resolveSpawn();
     await startP;
@@ -184,7 +171,6 @@ describe("TerminalSession", () => {
   it("a failing startup resize neither aborts start nor loses queued input", async () => {
     const ipc = new MockPtyIpc();
     ipc.deferSpawn = true;
-    // Same IPC, but resize always rejects (e.g. the shell exited under it).
     const flaky = Object.create(ipc) as MockPtyIpc;
     flaky.resize = () => Promise.reject(new Error("resize failed"));
     const { sink } = recordingSink();
@@ -192,11 +178,11 @@ describe("TerminalSession", () => {
 
     const startP = s.start();
     await flushUntil(() => ipc.spawns.length === 1);
-    void s.resize(100, 30); // queued; will be replayed and fail
-    void s.input("claude\r"); // must still arrive
+    void s.resize(100, 30);
+    void s.input("claude\r");
 
     ipc.resolveSpawn();
-    await startP; // must not reject
+    await startP;
     expect(s.state).toBe("live");
     expect(ipc.writes).toEqual([{ id: "s1", data: toBase64("claude\r") }]);
   });
@@ -222,14 +208,12 @@ describe("TerminalSession", () => {
 
     const startP = s.start();
     await flushUntil(() => ipc.spawns.length === 1);
-    // Shell dies while spawn is still resolving (fast-exit race).
     ipc.emitExit({ id: "s1", code: 127 });
     ipc.resolveSpawn();
     await startP;
 
     expect(s.state).toBe("exited");
     expect(onExit).toHaveBeenCalledWith(127);
-    // An exited session must not talk to a dead PTY.
     await s.resize(100, 30);
     await s.input("x");
     expect(ipc.resizes).toEqual([]);
@@ -244,16 +228,14 @@ describe("TerminalSession", () => {
 
     const startP = s.start();
     await flushUntil(() => ipc.spawns.length === 1);
-    await s.dispose(); // unmount races the in-flight spawn
-    expect(ipc.kills).toEqual([]); // nothing to kill yet — spawn still pending
+    await s.dispose();
+    expect(ipc.kills).toEqual([]);
 
     ipc.resolveSpawn();
     await startP;
 
-    // start() noticed it was disposed and killed the PTY it just created.
     expect(ipc.kills).toEqual([{ id: "s1" }]);
     expect(s.state).toBe("disposed");
-    // No output may reach a disposed terminal.
     ipc.emitOutput({ id: "s1", data: toBase64("late") });
     expect(text()).toBe("");
   });
@@ -266,7 +248,6 @@ describe("TerminalSession", () => {
     await s.dispose();
 
     expect(ipc.kills).toEqual([{ id: "s1" }]);
-    // Listeners are removed on dispose, so late output must not reach the sink.
     ipc.emitOutput({ id: "s1", data: toBase64("late") });
     expect(text()).toBe("");
   });
@@ -277,11 +258,11 @@ describe("TerminalSession", () => {
     const s = makeSession(ipc, sink);
 
     const startP = s.start();
-    await s.dispose(); // dispose lands before start reaches spawn
+    await s.dispose();
     await startP;
 
-    expect(ipc.spawns).toEqual([]); // start bailed at a disposed checkpoint
-    expect(ipc.kills).toEqual([]); // no PTY ever existed — nothing to kill
+    expect(ipc.spawns).toEqual([]);
+    expect(ipc.kills).toEqual([]);
   });
 
   it("a failed spawn marks the session exited and fires onExit(null)", async () => {
@@ -293,13 +274,11 @@ describe("TerminalSession", () => {
 
     await expect(s.start()).rejects.toBe("no such directory");
     expect(s.state).toBe("exited");
-    expect(onExit).toHaveBeenCalledWith(null); // UIs treat it like a dead shell
-    // A dead-on-arrival session never talks to the PTY...
+    expect(onExit).toHaveBeenCalledWith(null);
     await s.input("x");
     await s.resize(100, 30);
     expect(ipc.writes).toEqual([]);
     expect(ipc.resizes).toEqual([]);
-    // ...and dispose stays safe: no PTY was created, so nothing to kill.
     await s.dispose();
     expect(ipc.kills).toEqual([]);
   });

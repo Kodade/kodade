@@ -8,7 +8,6 @@ import {
   type VoiceCommand,
 } from "./grammar";
 
-// Convenience: parse and require a command of a given kind.
 function parsedCommand(transcript: string): VoiceCommand {
   const result = parseVoiceCommand(transcript);
   if (result.type !== "command") {
@@ -62,9 +61,6 @@ describe("parseVoiceCommand — recognized commands", () => {
 });
 
 describe("parseVoiceCommand — near-misses fall through to dictation", () => {
-  // Extra words, embedded commands, and plausible dictation that must NOT be
-  // read as a command. The last few are adversarial: they contain a destructive
-  // verb or a command word but must dictate, never act.
   const dictation = [
     "",
     "   ",
@@ -75,14 +71,14 @@ describe("parseVoiceCommand — near-misses fall through to dictation", () => {
     "send this pull request when it is ready",
     "please submit the form for me",
     "run it through the linter first",
-    "terminal", // no index
-    "terminal to", // mis-heard "two" — not a number
-    "go to the terminal", // no index, has an article
-    "delete the project", // adversarial: destructive verb, no matching command
-    "delete terminal 2", // adversarial: "delete" is never a trigger
-    "remove that session", // adversarial
-    "cancel the deployment", // extra words — not the bare abort
-    "discard the changes in the editor", // extra words
+    "terminal",
+    "terminal to",
+    "go to the terminal",
+    "delete the project",
+    "delete terminal 2",
+    "remove that session",
+    "cancel the deployment",
+    "discard the changes in the editor",
     "add a new test for the parser",
   ];
 
@@ -120,7 +116,6 @@ describe("command classification helpers", () => {
   it("keeps a discoverable command reference", () => {
     expect(COMMAND_REFERENCE.length).toBeGreaterThan(0);
     for (const row of COMMAND_REFERENCE) {
-      // Every example must actually parse as a command (reference never drifts).
       expect(parseVoiceCommand(row.example).type).toBe("command");
     }
   });

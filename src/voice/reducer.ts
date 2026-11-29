@@ -1,15 +1,7 @@
-// The voice state machine is deliberately side-effect free. Capture commands,
-// timers, and DOM/PTY insertion live in the store that drives this reducer.
-
 import type { VoiceCommand } from "./commands/grammar";
 
 export const MIN_CAPTURE_MS = 300;
 
-// Which intent a capture carries (M9f). "dictation" is the default free/Pro
-// path (transcript → terminal). "command" is the Pro voice-command path where
-// the transcript is parsed against the closed grammar; it is only ever set when
-// vox.commands is entitled (the store downgrades to dictation otherwise), so the
-// mode itself is a visible, honest signal of what a release will do.
 export type VoiceMode = "dictation" | "command";
 
 export type VoiceTarget =
@@ -31,15 +23,10 @@ export type VoiceState =
   | {
       phase: "capturing";
       level: number;
-      // The local key press is not a recording acknowledgement. This remains
-      // null until the native channel says the microphone is capturing.
       startedAt: number | null;
       target: VoiceTarget;
       utteranceId?: string;
-      // Live streaming hypothesis (KödWhisper Pro). Present only when a capture
-      // ran with streaming enabled; the stabilized prefix shown in the indicator.
       partial?: string;
-      // Dictation vs command intent (M9f) — drives the mode indicator.
       mode: VoiceMode;
     }
   | {
@@ -50,8 +37,6 @@ export type VoiceState =
       mode: VoiceMode;
     }
   | {
-      // A recognized voice command awaiting the confirm guard (M9f). The store
-      // executes only on an explicit confirm; cancel returns to idle.
       phase: "command";
       level: number;
       command: VoiceCommand;
@@ -158,8 +143,6 @@ export function reduceVoice(state: VoiceState, event: VoiceEvent): VoiceState {
         : state;
 
     case "command-pending":
-      // Only a command-mode capture that finished transcribing can surface a
-      // pending command; dictation never reaches here.
       return state.phase === "transcribing"
         ? {
             phase: "command",
@@ -170,8 +153,6 @@ export function reduceVoice(state: VoiceState, event: VoiceEvent): VoiceState {
         : state;
 
     case "command-resolved":
-      // Executed, confirmed-and-run, or cancelled — either from the pending
-      // confirm state or straight from transcribing (auto-confirm / aborts).
       return state.phase === "command" || state.phase === "transcribing"
         ? idle(event.notice)
         : state;

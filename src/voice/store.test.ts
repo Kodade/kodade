@@ -534,7 +534,7 @@ describe("voice store", () => {
   it("ignores redundant storage-location changes and changes while busy", async () => {
     const { store, savePreferences } = setup();
 
-    store.getState().setModelsDir(null); // already the default
+    store.getState().setModelsDir(null);
     expect(savePreferences).not.toHaveBeenCalled();
 
     await store.getState().press();

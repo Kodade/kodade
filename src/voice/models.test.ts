@@ -26,7 +26,6 @@ describe("turbo model tier (M9e)", () => {
   });
 
   it("keeps the free models first so free UIs never surface turbo", () => {
-    // The free tiers lead the matrix; turbo is last and pro.
     expect(VOICE_MODELS[0].id).toBe("base.en");
     expect(VOICE_MODELS.filter((m) => m.pro).map((m) => m.id)).toEqual([
       "large-v3-turbo",

@@ -22,8 +22,8 @@ describe("tab encoding", () => {
 
   it("drops a malformed remote tab body instead of guessing", () => {
     expect(decodeTab("remote-files:no-separator")).toBeNull();
-    expect(decodeTab("remote-files:box\0")).toBeNull(); // empty path
-    expect(decodeTab("remote-files:\0/repo")).toBeNull(); // empty host
+    expect(decodeTab("remote-files:box\0")).toBeNull();
+    expect(decodeTab("remote-files:\0/repo")).toBeNull();
     expect(decodeTab("remote-preview:no-separator")).toBeNull();
   });
 
@@ -56,7 +56,6 @@ describe("tab encoding", () => {
   });
 
   it("drops a review encoding with an unexpected scope suffix instead of guessing", () => {
-    // The prefix is reserved; scope lives in the review store, not the tab.
     expect(decodeTab("review:worktree")).toBeNull();
   });
 
@@ -71,7 +70,6 @@ describe("tab encoding", () => {
 
   it("uses the reserved KödWork task encoding and drops a bare prefix", () => {
     expect(encodeTab({ kind: "kodwork", taskId: "task-1" })).toBe("kodwork:task-1");
-    // No task id is a corrupt/hand-edited encoding — drop it rather than guess.
     expect(decodeTab("kodwork:")).toBeNull();
   });
 

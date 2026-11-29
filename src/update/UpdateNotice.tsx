@@ -1,9 +1,3 @@
-// The non-blocking update banner (#98): appears only once an update is
-// actually found (or later, downloading/ready-to-restart). idle/checking/
-// up-to-date/error never render here — a launch check is fully silent, and
-// "up to date"/error feedback for a manual check surfaces inline in Settings
-// (see UpdateCheckAction) instead of interrupting the workspace.
-
 import { useStore } from "zustand";
 import { updateStore } from "./updater";
 

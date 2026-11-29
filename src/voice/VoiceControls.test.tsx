@@ -147,12 +147,6 @@ describe("VoiceControls", () => {
   });
 });
 
-// M9f hardening follow-up: the confirm/insert popovers used to arm on a
-// window-wide Enter listener with no focus check, so any Enter press anywhere
-// in the app (an unrelated input, a PTY pane) would silently run a
-// state-changing voice command or insert a transcript. These exercise the
-// fix — scoped Enter, click-outside dismissal, and (for commands) a stale-
-// confirm timeout — via a mounted DOM rather than static markup.
 function findButton(container: HTMLElement, label: string): HTMLButtonElement {
   const button = Array.from(container.querySelectorAll("button")).find(
     (candidate) => candidate.textContent === label,

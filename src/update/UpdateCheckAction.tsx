@@ -1,8 +1,3 @@
-// Manual "Check for updates…" action for Settings → General (#98). Unlike
-// the launch check, a manual click always reports something — up to date, an
-// error, or (same as launch) the non-blocking UpdateNotice banner once a
-// version is found.
-
 import { useStore } from "zustand";
 import { SettingsCard, SettingsRow } from "../components/settings/SettingsCard";
 import { updateStore } from "./updater";

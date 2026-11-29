@@ -1,9 +1,6 @@
 import { defineConfig } from "vitest/config";
 import packageJson from "./package.json";
 
-// A small second compile verifies the actual build-time constant. Ordinary
-// tests intentionally use the development profile so unfinished features keep
-// their own coverage while this suite pins their public absence.
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(packageJson.version),

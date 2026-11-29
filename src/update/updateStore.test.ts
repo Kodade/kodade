@@ -1,7 +1,3 @@
-// Update store logic against injected fakes (#98) — no Tauri runtime, no
-// network. Pins the silent-launch-check contract, the manual-check feedback
-// contract, download progress accumulation, and the restart gate.
-
 import { describe, expect, it, vi } from "vitest";
 import { createUpdateStore, type DownloadEvent, type PendingUpdate } from "./updateStore";
 
@@ -168,7 +164,6 @@ describe("dismiss", () => {
     await store.getState().checkForUpdate({ silent: true });
     store.getState().dismiss();
     expect(store.getState().status).toEqual({ phase: "idle" });
-    // install() should now be a no-op since the pending handle is gone.
     await store.getState().install();
     expect(store.getState().status).toEqual({ phase: "idle" });
   });

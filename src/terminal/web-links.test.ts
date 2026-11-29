@@ -2,9 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 
 type LinkHandler = (event: MouseEvent, uri: string) => void;
 
-// Capture the handler passed to `new WebLinksAddon(handler)` so the actual
-// click-gating logic in createTerminalWebLinksAddon can be exercised without
-// a real xterm terminal or DOM link provider.
 let capturedHandler: LinkHandler | null = null;
 vi.mock("@xterm/addon-web-links", () => ({
   WebLinksAddon: class {

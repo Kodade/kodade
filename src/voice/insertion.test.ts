@@ -27,11 +27,9 @@ describe("frameForInsertion", () => {
   });
 
   it("strips control characters so a transcript cannot escape the paste frame", () => {
-    // An embedded paste terminator must not survive to break out of the frame.
     expect(frameForInsertion("safe\x1b[201~rm -rf", true)).toBe(
       "\x1b[200~safe[201~rm -rf\x1b[201~",
     );
-    // Bare ESC and other C0 controls are removed in the non-bracketed path too.
     expect(frameForInsertion("a\x1b\x07b", false)).toBe("ab");
   });
 

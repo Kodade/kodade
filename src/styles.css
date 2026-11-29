@@ -1,19 +1,5 @@
 @import "tailwindcss";
 
-/* Semantic color tokens. Each maps a Tailwind color name to a CSS variable the
-   theme applier sets on :root (see src/themes/applier.ts CSS_VARS). Components
-   use `bg-bg`, `text-text`, `border-border`, etc. — never hardcoded zinc-*.
-   Mapping table (Tailwind token -> variable):
-     bg            -> --kd-bg
-     surface       -> --kd-surface
-     surface-hover -> --kd-surface-hover
-     border        -> --kd-border
-     text          -> --kd-text
-     text-dim      -> --kd-text-dim
-     accent        -> --kd-accent
-     accent-text   -> --kd-accent-text
-   Fallbacks keep the app legible before the first applyCssVars() (Ködade Dark,
-   neutral near-black palette — see src/themes/kodade-dark.ts, issue #96). */
 @theme {
   --color-bg: var(--kd-bg, #1e1e20);
   --color-surface: var(--kd-surface, #17171a);
@@ -24,40 +10,14 @@
   --color-accent: var(--kd-accent, #E7A33B);
   --color-accent-text: var(--kd-accent-text, #17171a);
 
-  /* Shape scale. Tailwind v4 derives `rounded-sm|md|lg|xl|full` from the
-     --radius-* namespace and bare `rounded` from --radius, so overriding these
-     re-skins every corner in the app from one place. Set by applier.ts's
-     CHROME_VARS (see src/themes/schema.ts ChromeTokens); the fallbacks are the
-     Ködade scale so pre-JS frames already look right.
-       --kd-radius-sm -> rounded / rounded-sm  (chips, dense controls)
-       --kd-radius-md -> rounded-md            (buttons, inputs, rows)
-       --kd-radius-lg -> rounded-lg            (cards, popovers)
-       --kd-radius-xl -> rounded-xl            (dialogs, large panels)
-     `rounded-full` stays Tailwind's static calc(infinity * 1px) — a pill has no
-     theme-tunable value, so there is deliberately no --radius-full here. */
   --radius: var(--kd-radius-sm, 6px);
   --radius-sm: var(--kd-radius-sm, 6px);
   --radius-md: var(--kd-radius-md, 8px);
   --radius-lg: var(--kd-radius-lg, 10px);
   --radius-xl: var(--kd-radius-xl, 12px);
 
-  /* One extra type step below Tailwind's `text-xs`, newly introduced here to
-     give the chrome's repeated 10px metadata labels a name. Adoption is
-     incremental: the existing `text-[10px]` call sites are unchanged and get
-     converted as their components are otherwise touched. Deliberately
-     font-size-only (no `--text-2xs--line-height`) so `text-2xs` is a drop-in
-     for `text-[10px]`, which inherits its line-height rather than setting one. */
-  --text-2xs: 11px; /* was 10px (issue #96: app-wide type ran 1-2px small) */
+  --text-2xs: 11px;
 
-  /* Issue #96: fonts across the app ran 1-2px smaller than reference desktop
-     apps (Claude/Codex), most visibly in the sidebar. Bumping the shared
-     Tailwind type scale here (font-size only, line-heights keep Tailwind's
-     defaults, which already have headroom above these new sizes) raises
-     every `text-xs|sm|base|lg|xl` call site at once instead of hunting down
-     each component — the sidebar rows already use `text-xs`, so this alone
-     covers the reported complaint. Old -> new:
-       xs   12px -> 13px    sm   14px -> 15px
-       base 16px -> 17px    lg   18px -> 19px    xl 20px -> 21px */
   --text-xs: 13px;
   --text-sm: 15px;
   --text-base: 17px;
@@ -65,12 +25,6 @@
   --text-xl: 21px;
 }
 
-/* Session status-dot pulse (DESIGN.md §4.6): a subtle breathing glow on the
-   status dot while an agent CLI is in the foreground of that session. Defined
-   once here; the sidebar toggles the `.kd-dot-pulse` class off session state.
-   Uses `currentColor` so the glow always matches the dot's own color — pair
-   this class with a `text-*` utility on the same element (e.g. `text-accent`,
-   `text-emerald-400`) so the box-shadow inherits the right color. */
 @keyframes kd-dot-pulse {
   0%,
   100% {
@@ -86,22 +40,15 @@
   animation: kd-dot-pulse 1.8s ease-in-out infinite;
 }
 
-/* The mic meter tracks native RMS capture level. Its short transition makes
-   speech legible without turning a functional indicator into decoration. */
 .kd-voice-level {
   transition: width 80ms linear;
 }
 
-/* Adaptive sidebar cards are allowed to grow from the projection, never from
-   a CSS size animation. Clip long metadata so the full sidebar's narrowest
-   allowed panel stays horizontal-overflow free. */
 .kd-workspace-card {
   min-width: 0;
   overflow: hidden;
 }
 
-/* Rendered Markdown stays inside this scope so document typography never leaks
-   into the editor chrome. Every color comes from the active semantic theme. */
 .markdown-view {
   @apply mx-auto w-full max-w-[70ch] px-6 py-8 text-sm leading-7 text-text;
 }
@@ -140,8 +87,6 @@
 .markdown-view th { @apply border border-border bg-surface px-3 py-2 font-semibold text-text; }
 .markdown-view td { @apply border border-border px-3 py-2 align-top; }
 
-/* KödMem uses the same low-contrast editor chrome, with a small repeated
-   vocabulary for actions and metadata labels. */
 .memory-action {
   @apply rounded-md border border-border bg-bg px-2 py-1 text-[11px] text-text-dim hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-50;
 }
@@ -151,12 +96,10 @@
 .memory-kicker {
   @apply text-[9px] font-semibold tracking-[0.14em] text-text-dim uppercase;
 }
-/* A metadata chip, so it reads as a pill rather than a mini card. */
 .memory-kind {
   @apply rounded-full border border-border px-1.5 py-0.5 text-[9px] tracking-wide text-text-dim uppercase;
 }
 
-/* Image transparency gets a quiet, theme-derived checkerboard — no hardcoded color. */
 .document-image-stage {
   background-color: var(--kd-surface);
   background-image: conic-gradient(
@@ -167,8 +110,6 @@
   );
   background-size: 16px 16px;
 }
-/* Respect reduced-motion: no animation, but keep the dot visible (it still
-   signals "running" via presence/color — motion is the only thing dropped). */
 @media (prefers-reduced-motion: reduce) {
   .kd-workspace-card {
     transition: none;
@@ -182,10 +123,6 @@
   }
 }
 
-/* Pre-JS first-frame fallback: a light-system machine gets Ködade Light vars
-   before the theme store's first applyCssVars(), so boot never flashes dark.
-   (An explicit saved dark theme may flash light for one frame instead — the
-   standard trade-off; the applier's inline :root vars override these.) */
 @media (prefers-color-scheme: light) {
   :root {
     --kd-bg: #faf9f5;
