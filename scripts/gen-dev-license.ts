@@ -1,43 +1,19 @@
-import * as ed from "@noble/ed25519";
-import { sha512 } from "@noble/hashes/sha2.js";
-
-ed.etc.sha512Sync = (...m) => sha512(ed.etc.concatBytes(...m));
-
-const DEV_PRIVATE_KEY = new TextEncoder().encode(
-  "kodade-dev-license-signing-key-0",
-);
-
-const FEATURES = [
-  "vox.cleanup",
-  "vox.vocabulary",
-  "vox.commands",
-  "vox.streaming",
-  "local.agent",
-  "local.tools",
-  "local.orchestrate",
-  "local.multibox",
-  "harness.pro",
-  "kodpr.branch",
-  "kodpr.pr",
-  "ssh.pro",
-];
-
-function bytesToBase64url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return Buffer.from(binary, "binary")
-    .toString("base64")
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-}
+import { DEV_PUBLIC_KEY_HEX, signLicense } from "../src/license/__fixtures__/dev-keypair.ts";
+import { FEATURES } from "../src/license/features.ts";
+import type { LicenseToken, Tier } from "../src/license/types.ts";
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-const tier = arg("tier") ?? "pro";
+function tierArg(value: string | undefined): Tier {
+  if (value === undefined || value === "pro") return "pro";
+  if (value === "free") return "free";
+  throw new Error(`--tier must be free or pro, not ${value}`);
+}
+
+const tier = tierArg(arg("tier"));
 const featuresOverride = arg("features")
   ?.split(",")
   .map((f) => f.trim())
@@ -46,24 +22,16 @@ const daysRaw = arg("days");
 const days = daysRaw ? Number(daysRaw) : null;
 const now = Date.now();
 
-const payload = {
+const payload: LicenseToken = {
   id: `dev-${now}`,
   tier,
   issuedAt: new Date(now).toISOString(),
   expiry:
     days === null ? null : new Date(now + days * 86_400_000).toISOString(),
-  features: tier === "free" ? [] : (featuresOverride ?? FEATURES),
+  features: tier === "free" ? [] : (featuresOverride ?? Object.values(FEATURES)),
 };
 
-const enc = new TextEncoder();
-const payloadSegment = bytesToBase64url(enc.encode(JSON.stringify(payload)));
-const signature = ed.sign(enc.encode(payloadSegment), DEV_PRIVATE_KEY);
-const token = `${payloadSegment}.${bytesToBase64url(signature)}`;
-
-console.log(
-  "dev public key:",
-  ed.etc.bytesToHex(ed.getPublicKey(DEV_PRIVATE_KEY)),
-);
+console.log("dev public key:", DEV_PUBLIC_KEY_HEX);
 console.log("token payload: ", JSON.stringify(payload));
 console.log("");
-console.log(token);
+console.log(signLicense(payload));

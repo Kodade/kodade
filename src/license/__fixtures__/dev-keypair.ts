@@ -1,7 +1,7 @@
 import * as ed from "@noble/ed25519";
 import { sha512 } from "@noble/hashes/sha2.js";
-import { bytesToBase64url, joinToken, utf8Encode } from "../codec";
-import type { LicenseToken } from "../types";
+import { bytesToBase64url, joinToken, utf8Encode } from "../codec.ts";
+import type { LicenseToken } from "../types.ts";
 
 ed.etc.sha512Sync = (...messages) => sha512(ed.etc.concatBytes(...messages));
 
