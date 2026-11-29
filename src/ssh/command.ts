@@ -102,12 +102,14 @@ export function buildRemoteListArgv(
   return quoteRemoteArgv(["sh", "-c", probe]);
 }
 
+const UTF8_MAX_CHAR_BYTES = 4;
+
 export function buildRemotePreviewArgv(
   path: string,
   byteCap: number,
 ): string[] {
   return [
-    ...quoteRemoteArgv(["head", "-c", String(byteCap + 1)]),
+    ...quoteRemoteArgv(["head", "-c", String(byteCap + UTF8_MAX_CHAR_BYTES)]),
     quoteRemotePath(path),
   ];
 }

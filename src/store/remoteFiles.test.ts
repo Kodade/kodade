@@ -148,14 +148,34 @@ describe("createRemoteFilesStore.fetchPreview", () => {
     if (preview.status === "ready") expect(preview.truncated).toBe(true);
   });
 
-  it("asks the remote for one byte past an injected cap", async () => {
+  it("asks the remote for a full UTF-8 character past an injected cap", async () => {
     const ssh = new MockSsh();
     ssh.execScript.set("head", ok("abc"));
     const store = createRemoteFilesStore({ ssh, previewByteCap: 8 });
 
     await store.getState().fetchPreview("box", "/repo/a.txt");
 
-    expect(ssh.execCalls[0].argv).toContain("'9'");
+    expect(ssh.execCalls[0].argv).toContain("'12'");
+  });
+
+  it("keeps the truncated flag when the remote read ends mid-character", async () => {
+    const ssh = new MockSsh();
+    const file = new TextEncoder().encode("abcde\u00e9\u2026\u2026");
+    ssh.exec = async (_host, argv) => {
+      const requested = Number(argv[2].replace(/'/g, ""));
+      const read = file.subarray(0, requested);
+      const decoded = new TextDecoder("utf-8", { fatal: false }).decode(read).replace(/\ufffd+$/, "");
+      return ok(decoded);
+    };
+    const store = createRemoteFilesStore({ ssh, previewByteCap: 5 });
+
+    await store.getState().fetchPreview("box", "/repo/long.txt");
+
+    expect(store.getState().previews["box\0/repo/long.txt"]).toEqual({
+      status: "ready",
+      content: "abcde",
+      truncated: true,
+    });
   });
 
   it("cuts a preview at the byte cap on a character boundary", async () => {

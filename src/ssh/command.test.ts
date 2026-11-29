@@ -414,11 +414,11 @@ describe("buildRemotePreviewArgv", () => {
     );
   });
 
-  it("requests cap+1 bytes via a POSIX head -c", () => {
+  it("requests a full UTF-8 character past the cap via a POSIX head -c", () => {
     expect(buildRemotePreviewArgv("/repo/a.ts", 262144)).toEqual([
       "'head'",
       "'-c'",
-      "'262145'",
+      "'262148'",
       "'/repo/a.ts'",
     ]);
   });
