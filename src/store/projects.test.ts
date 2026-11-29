@@ -1,5 +1,3 @@
-// Store logic tests against MOCK storage and a fake registry — no xterm, no
-// Tauri. This is where project/session lifecycle rules are pinned down.
 
 import { describe, expect, it, vi } from "vitest";
 import { MockStorage } from "../ipc/mock";
@@ -16,7 +14,6 @@ import {
 import { remoteProjectId } from "../ssh/model";
 import { defaultShellLayout } from "../components/shell/shell-layout";
 
-// Fake registry that records opens/closes (the store never sees xterm).
 function fakeRegistry() {
   const opens: { id: string; cwd: string }[] = [];
   const closes: string[] = [];
@@ -33,7 +30,6 @@ function fakeRegistry() {
   };
 }
 
-// Deterministic id generator per store.
 function idGen() {
   let n = 0;
   return () => `id-${++n}`;
@@ -53,8 +49,6 @@ function makeStore(
     canonicalize,
     ...extraDeps,
   });
-  // Production starts hydration before any normal mutation can be made; mirror
-  // that lifecycle here. Tests for the pre-start gate opt out explicitly.
   if (startHydration) void store.getState().hydrate();
   return { store, storage, opens, closes, writes };
 }
@@ -85,7 +79,6 @@ describe("projects store", () => {
       path: "/repos/alpha",
     });
     expect(s.activeProjectId).toBe(s.projects[0].id);
-    // Auto-opened session lives at the project root and is the active one.
     expect(opens).toHaveLength(1);
     expect(opens[0].cwd).toBe("/repos/alpha");
     expect(s.sessions[0].name).toBe("zsh 1");
@@ -100,11 +93,11 @@ describe("projects store", () => {
       store.getState().projects[1].id,
     );
 
-    await store.getState().addProject("/repos/alpha/"); // duplicate, slash variant
+    await store.getState().addProject("/repos/alpha/");
     const s = store.getState();
     expect(s.projects).toHaveLength(2);
-    expect(s.activeProjectId).toBe(s.projects[0].id); // selected the existing one
-    expect(opens).toHaveLength(2); // no third terminal spawned
+    expect(s.activeProjectId).toBe(s.projects[0].id);
+    expect(opens).toHaveLength(2);
   });
 
   it("preserves Windows paths and deduplicates drive paths case-insensitively", async () => {
@@ -128,7 +121,6 @@ describe("projects store", () => {
     await first.store.getState().addProject("/repos/alpha");
     await first.store.getState().addProject("/repos/beta");
 
-    // Persisted doc has the versioned schema.
     const doc = JSON.parse(storage.doc!) as PersistedDoc;
     expect(doc.version).toBe(STORAGE_VERSION);
     expect(doc.projects.map((p) => p.path)).toEqual([
@@ -137,7 +129,6 @@ describe("projects store", () => {
     ]);
     expect(doc.activeProjectId).toBe(first.store.getState().projects[1].id);
 
-    // "Restart": a fresh store hydrating from the same storage.
     const second = makeStore(storage);
     await second.store.getState().hydrate();
     const s = second.store.getState();
@@ -146,7 +137,6 @@ describe("projects store", () => {
       "/repos/beta",
     ]);
     expect(s.activeProjectId).toBe(doc.activeProjectId);
-    // Landing in the active project auto-opens a terminal at its root.
     expect(second.opens).toHaveLength(1);
     expect(second.opens[0].cwd).toBe("/repos/beta");
   });
@@ -225,8 +215,6 @@ describe("projects store", () => {
     });
   });
 
-  // Ködade's background prompt (#63). The default text lives in code, so a
-  // first-run document must carry neither an override nor a disable flag.
   it("defaults the background prompt to on with no override", async () => {
     const storage = new MockStorage();
     const first = makeStore(storage);
@@ -252,7 +240,7 @@ describe("projects store", () => {
     expect(JSON.parse(storage.doc!) as PersistedDoc).toMatchObject({
       version: STORAGE_VERSION,
       ambientPromptEnabled: false,
-      ambientPromptOverride: "Only speak in haiku.", // trimmed
+      ambientPromptOverride: "Only speak in haiku.",
     });
 
     const second = makeStore(storage);
@@ -320,8 +308,6 @@ describe("projects store", () => {
     } satisfies PersistedDoc);
     const { store } = makeStore(storage, undefined, false);
 
-    // The shortcut can run during startup before initApp() gets to hydrate().
-    // Its persist must wait instead of overwriting this saved document.
     store.getState().setSidebarMode("rail");
     await store.getState().hydrate();
     await store.getState().flushPersistence();
@@ -350,7 +336,6 @@ describe("projects store", () => {
     await second.store.getState().hydrate();
     expect(second.store.getState().filesCollapsed).toBe(true);
 
-    // Toggling back persists the expanded state too.
     second.store.getState().toggleFilesPanel();
     await second.store.getState().flushPersistence();
     expect(JSON.parse(storage.doc!) as PersistedDoc).toMatchObject({
@@ -404,8 +389,8 @@ describe("projects store", () => {
     await store.getState().setActiveProject(beta.id);
     await store.getState().setActiveProject(alpha.id);
 
-    expect(closes).toEqual([]); // nothing was killed by navigation
-    expect(store.getState().sessions).toHaveLength(2); // both shells still listed
+    expect(closes).toEqual([]);
+    expect(store.getState().sessions).toHaveLength(2);
   });
 
   it("session names count up per project (max suffix + 1)", async () => {
@@ -418,7 +403,6 @@ describe("projects store", () => {
     const names = store.getState().sessions.map((s) => s.name);
     expect(names).toEqual(["zsh 1", "zsh 2", "zsh 3"]);
 
-    // Closing "zsh 1" must not recycle a live name: next is 4, not 1.
     await store.getState().closeSession(store.getState().sessions[0].id);
     store.getState().addSession(alpha.id);
     expect(store.getState().sessions.map((s) => s.name)).toEqual([
@@ -473,7 +457,7 @@ describe("projects store", () => {
     const sessionId = store.getState().sessions[0].id;
 
     await store.getState().closeSession(sessionId);
-    await store.getState().closeSession(sessionId); // stale double-click
+    await store.getState().closeSession(sessionId);
     expect(closes).toEqual([sessionId]);
     expect(store.getState().sessions).toEqual([]);
   });
@@ -482,7 +466,7 @@ describe("projects store", () => {
     const { store } = makeStore();
     await store.getState().addProject("/repos/alpha");
     const alpha = store.getState().projects[0];
-    store.getState().addSession(alpha.id); // "zsh 2", now active
+    store.getState().addSession(alpha.id);
 
     const [first, second] = store.getState().sessions;
     expect(store.getState().activeSessionByProject[alpha.id]).toBe(second.id);
@@ -496,7 +480,7 @@ describe("projects store", () => {
     await store.getState().addProject("/repos/alpha");
     await store.getState().addProject("/repos/beta");
     const [alpha, beta] = store.getState().projects;
-    store.getState().addSession(beta.id); // beta has two sessions
+    store.getState().addSession(beta.id);
 
     const betaSessions = store
       .getState()
@@ -506,24 +490,20 @@ describe("projects store", () => {
     await store.getState().removeProject(beta.id);
     const s = store.getState();
     expect(s.projects.map((p) => p.id)).toEqual([alpha.id]);
-    expect(closes.sort()).toEqual(betaSessions.sort()); // beta's shells killed
-    expect(s.sessions.every((x) => x.projectId === alpha.id)).toBe(true); // alpha untouched
-    expect(s.activeProjectId).toBe(alpha.id); // fell back to remaining project
+    expect(closes.sort()).toEqual(betaSessions.sort());
+    expect(s.sessions.every((x) => x.projectId === alpha.id)).toBe(true);
+    expect(s.activeProjectId).toBe(alpha.id);
 
-    // Removal is persisted; the doc never mentions beta again.
     const doc = JSON.parse(storage.doc!) as PersistedDoc;
     expect(doc.projects.map((p) => p.path)).toEqual(["/repos/alpha"]);
   });
 
   it("a project added while hydrate awaits storage survives hydration", async () => {
-    // Storage whose read resolves only when released — models a slow disk
-    // losing the race against a fast user click on "+ Add project".
     let release!: (raw: string) => void;
     const writes: string[] = [];
     const slowStorage = {
       read: () => new Promise<string>((r) => (release = r)),
       write: async (contents: string) => void writes.push(contents),
-      // Named side documents (KödChat transcripts) are irrelevant here.
       readDoc: async () => null,
       writeDoc: async () => undefined,
       deleteDoc: async () => undefined,
@@ -536,9 +516,6 @@ describe("projects store", () => {
     });
 
     const hydrating = store.getState().hydrate();
-    // User beats the disk: the click lands while hydration is pending. The
-    // mutation gate makes the add wait for hydration, then merge in — so we
-    // must not await it before releasing the slow read (that would deadlock).
     const adding = store.getState().addProject("/repos/fresh");
     release(
       JSON.stringify({
@@ -551,16 +528,13 @@ describe("projects store", () => {
     await adding;
 
     const s = store.getState();
-    // Both projects present; the user's fresh add was not clobbered...
     expect(s.projects.map((p) => p.path).sort()).toEqual([
       "/repos/fresh",
       "/repos/old",
     ]);
-    // ...it stays active (outranks the stale doc)...
     expect(s.activeProjectId).toBe(
       s.projects.find((p) => p.path === "/repos/fresh")!.id,
     );
-    // ...and the merged list was folded back onto disk.
     const lastWrite = JSON.parse(writes.at(-1)!) as PersistedDoc;
     expect(lastWrite.projects.map((p) => p.path).sort()).toEqual([
       "/repos/fresh",
@@ -580,7 +554,7 @@ describe("projects store", () => {
       activeProjectId: "p1",
     });
     const { store } = makeStore(storage);
-    await store.getState().hydrate(); // must not throw
+    await store.getState().hydrate();
     const s = store.getState();
     expect(s.projects.map((p) => p.path)).toEqual(["/repos/alpha"]);
     expect(s.activeProjectId).toBe("p1");
@@ -603,10 +577,10 @@ describe("projects store", () => {
     storage.deferRead = true;
     const { store } = makeStore(storage);
 
-    const hydrateP = store.getState().hydrate(); // disk read pending
-    const addP = store.getState().addProject("/repos/fresh"); // user acts NOW
+    const hydrateP = store.getState().hydrate();
+    const addP = store.getState().addProject("/repos/fresh");
 
-    storage.resolveRead(); // hydration lands after the user's click
+    storage.resolveRead();
     await hydrateP;
     await addP;
 
@@ -614,11 +588,11 @@ describe("projects store", () => {
     expect(s.projects.map((p) => p.path).sort()).toEqual([
       "/repos/alpha",
       "/repos/fresh",
-    ]); // neither the persisted nor the fresh project was lost
+    ]);
     expect(s.projects.find((p) => p.path === "/repos/fresh")).toBeTruthy();
     expect(s.activeProjectId).toBe(
       s.projects.find((p) => p.path === "/repos/fresh")!.id,
-    ); // the user's selection wins over the persisted one
+    );
   });
 
   it("hydrate skips invalid project entries instead of aborting", async () => {
@@ -637,7 +611,7 @@ describe("projects store", () => {
     await store.getState().hydrate();
 
     const s = store.getState();
-    expect(s.projects.map((p) => p.id)).toEqual(["ok"]); // valid subset only
+    expect(s.projects.map((p) => p.id)).toEqual(["ok"]);
     expect(s.activeProjectId).toBe("ok");
   });
 
@@ -711,12 +685,12 @@ describe("projects store", () => {
     const { store, opens } = makeStore(new MockStorage(), canon);
 
     await store.getState().addProject("/tmp/proj");
-    await store.getState().addProject("/private/tmp/proj"); // same real folder
+    await store.getState().addProject("/private/tmp/proj");
 
     const s = store.getState();
     expect(s.projects).toHaveLength(1);
-    expect(s.projects[0].path).toBe("/private/tmp/proj"); // canonical form stored
-    expect(opens).toHaveLength(1); // second add selected, didn't spawn
+    expect(s.projects[0].path).toBe("/private/tmp/proj");
+    expect(opens).toHaveLength(1);
   });
 
   it("markSessionExited flags the session and leaves the rest alone", async () => {
@@ -731,8 +705,6 @@ describe("projects store", () => {
     expect(s.sessions.find((x) => x.id === first.id)?.exited).toBe(true);
     expect(s.sessions.find((x) => x.id === second.id)?.exited).toBeUndefined();
   });
-
-  // --- App-level layout persistence ---
 
   it("keeps the user's pane sizes when moving between projects", async () => {
     const { store } = makeStore();
@@ -755,7 +727,6 @@ describe("projects store", () => {
       store.getState().setLayout([10, 50, 15, 25]);
       expect(store.getState().layout).toEqual([10, 50, 15, 25]);
 
-      // Nothing written to disk until the debounce elapses.
       const writesBefore = storage.writes;
       await vi.advanceTimersByTimeAsync(499);
       expect(storage.writes).toBe(writesBefore);
@@ -774,7 +745,6 @@ describe("projects store", () => {
       await store.getState().addProject("/repos/alpha");
       const writesBefore = storage.writes;
 
-      // Many changes within the window (a drag) -> one write on pause.
       store.getState().setLayout([10, 50, 15, 25]);
       await vi.advanceTimersByTimeAsync(100);
       store.getState().setLayout([12, 48, 15, 25]);
@@ -803,12 +773,11 @@ describe("projects store", () => {
       const first = makeStore(storage);
       await first.store.getState().addProject("/repos/alpha");
       first.store.getState().setLayout([10, 50, 15, 25]);
-      await vi.advanceTimersByTimeAsync(500); // flush the debounced write
+      await vi.advanceTimersByTimeAsync(500);
     } finally {
       vi.useRealTimers();
     }
 
-    // "Restart": a fresh store hydrates the saved layout.
     const second = makeStore(storage);
     await second.store.getState().hydrate();
     expect(second.store.getState().layout).toEqual([10, 50, 15, 25]);
@@ -817,7 +786,7 @@ describe("projects store", () => {
   it("hydrates without a layout when the user has never resized panes", async () => {
     const storage = new MockStorage();
     const first = makeStore(storage);
-    await first.store.getState().addProject("/repos/alpha"); // never resized
+    await first.store.getState().addProject("/repos/alpha");
 
     const second = makeStore(storage);
     await second.store.getState().hydrate();
@@ -834,13 +803,13 @@ describe("projects store", () => {
       ],
       activeProjectId: "p1",
       layouts: {
-        p1: [10, 50, 15, 25], // valid
-        p2: "not an array", // malformed -> dropped
-        p3: [1, 2, 3], // orphan (no such project) -> ignored
+        p1: [10, 50, 15, 25],
+        p2: "not an array",
+        p3: [1, 2, 3],
       },
     });
     const { store } = makeStore(storage);
-    await store.getState().hydrate(); // must not throw
+    await store.getState().hydrate();
     expect(store.getState().layout).toEqual([10, 50, 15, 25]);
   });
 
@@ -850,16 +819,14 @@ describe("projects store", () => {
       version: STORAGE_VERSION,
       projects: [{ id: "p1", name: "alpha", path: "/repos/alpha" }],
       activeProjectId: "p1",
-      layouts: { p1: [0, 0, 0, 0] }, // sums to 0 -> every pane crushed
+      layouts: { p1: [0, 0, 0, 0] },
     });
     const { store } = makeStore(storage);
     await store.getState().hydrate();
-    expect(store.getState().layout).toBeUndefined(); // dropped, defaults apply
+    expect(store.getState().layout).toBeUndefined();
   });
 
   it("overlapping persists land in call order (no stale write wins)", async () => {
-    // Storage whose first write stalls until released — models the slow write
-    // that would otherwise land after (and clobber) a newer one.
     const finished: string[] = [];
     let releaseFirst!: () => void;
     let call = 0;
@@ -887,12 +854,10 @@ describe("projects store", () => {
     });
     void store.getState().hydrate();
 
-    const first = store.getState().addProject("/repos/alpha"); // write 1 (stalls)
-    const second = store.getState().addProject("/repos/beta"); // write 2 (chained)
-    // This deliberate scheduler window proves the second write cannot overtake
-    // the blocked first write; ordinary persistence tests use flushPersistence.
+    const first = store.getState().addProject("/repos/alpha");
+    const second = store.getState().addProject("/repos/beta");
     await new Promise((r) => setTimeout(r, 10));
-    expect(finished).toEqual([]); // second waits on first — never overtakes
+    expect(finished).toEqual([]);
     releaseFirst();
     await Promise.all([first, second]);
     expect(finished).toEqual(["first", "second"]);
@@ -922,8 +887,6 @@ describe("projects store", () => {
     await store.getState().addProject("/repos/alpha");
     const alpha = store.getState().projects[0];
 
-    // Provider-named sessions number per-base: "claude 1", "claude 2" — the
-    // shell-named "zsh 1" doesn't bump the claude counter.
     store.getState().addSession(alpha.id, "claude");
     store.getState().addSession(alpha.id, "claude");
     const names = store.getState().sessions.map((s) => s.name);
@@ -938,11 +901,9 @@ describe("projects store", () => {
     await store.getState().launchInSession("claude", "claude");
 
     const s = store.getState();
-    // A fresh session named after the provider is now active.
     const launched = s.sessions.at(-1)!;
     expect(launched.name).toBe("claude 1");
     expect(s.activeSessionByProject[alpha.id]).toBe(launched.id);
-    // It opened at the project root and the command was typed with a return.
     expect(opens.at(-1)).toMatchObject({
       id: launched.id,
       cwd: "/repos/alpha",
@@ -977,7 +938,6 @@ describe("projects store", () => {
       expect.objectContaining({ path: "/repos/alpha" }),
       expect.objectContaining({ id: providerSession.id }),
     );
-    // The callback contract never includes the launched command or PTY data.
     expect(JSON.stringify(started.mock.calls)).not.toContain("--resume");
   });
 
@@ -1010,8 +970,6 @@ describe("projects store", () => {
     expect(store.getState().sessions).toEqual([]);
   });
 
-  // --- App-level theme persistence (M5) ---
-
   it("defaults theme to 'system' and persists a changed selection", async () => {
     const { store, storage } = makeStore();
     expect(store.getState().theme).toBe("system");
@@ -1025,10 +983,10 @@ describe("projects store", () => {
 
   it("setTheme is a no-op for an unchanged or empty value", async () => {
     const { store, storage } = makeStore();
-    store.getState().setTheme("system"); // same as default
-    store.getState().setTheme(""); // empty ignored
+    store.getState().setTheme("system");
+    store.getState().setTheme("");
     expect(store.getState().theme).toBe("system");
-    expect(storage.doc).toBeNull(); // nothing persisted
+    expect(storage.doc).toBeNull();
   });
 
   it("theme survives a restart (round-trip through the persisted doc)", async () => {
@@ -1048,10 +1006,10 @@ describe("projects store", () => {
       version: STORAGE_VERSION,
       projects: [{ id: "p1", name: "alpha", path: "/repos/alpha" }],
       activeProjectId: "p1",
-      theme: 42, // not a string -> ignored
+      theme: 42,
     });
     const { store } = makeStore(storage);
-    await store.getState().hydrate(); // must not throw
+    await store.getState().hydrate();
     expect(store.getState().theme).toBe("system");
   });
 
@@ -1094,10 +1052,6 @@ describe("projects store", () => {
     });
   });
 
-  // Regression (M9f): sameVoicePreferences() must compare commandAutoConfirm,
-  // or a change to ONLY that field (every other field left at its default)
-  // is indistinguishable from a no-op and setVoicePreferences() bails out
-  // before ever persisting it.
   it("persists a commandAutoConfirm-only change across a restart", async () => {
     const storage = new MockStorage();
     const first = makeStore(storage);
@@ -1122,23 +1076,17 @@ describe("projects store", () => {
     );
   });
 
-  // --- Keyboard cycling (M6a) ---
-
   it("cycleSession moves through the active project's sessions and wraps", async () => {
     const { store } = makeStore();
     await store.getState().addProject("/repos/alpha");
     const alpha = store.getState().projects[0];
-    // addProject auto-opened session 1; add two more (each becomes active).
     store.getState().addSession(alpha.id);
     store.getState().addSession(alpha.id);
-    const ids = store.getState().sessions.map((s) => s.id); // [s1, s2, s3]
-    // Active is s3 (the last added). Next wraps to s1.
+    const ids = store.getState().sessions.map((s) => s.id);
     store.getState().cycleSession(1);
     expect(store.getState().activeSessionByProject[alpha.id]).toBe(ids[0]);
-    // Prev from s1 wraps back to s3.
     store.getState().cycleSession(-1);
     expect(store.getState().activeSessionByProject[alpha.id]).toBe(ids[2]);
-    // Next steps s3 → s1 → s2.
     store.getState().cycleSession(1);
     store.getState().cycleSession(1);
     expect(store.getState().activeSessionByProject[alpha.id]).toBe(ids[1]);
@@ -1220,10 +1168,8 @@ describe("projects store", () => {
 
   it("cycleSession is a no-op with fewer than two sessions or no active project", async () => {
     const { store } = makeStore();
-    // No active project.
     store.getState().cycleSession(1);
     expect(store.getState().activeProjectId).toBe(null);
-    // One session only.
     await store.getState().addProject("/repos/alpha");
     const before =
       store.getState().activeSessionByProject[store.getState().projects[0].id];
@@ -1238,15 +1184,12 @@ describe("projects store", () => {
     await store.getState().addProject("/repos/alpha");
     await store.getState().addProject("/repos/beta");
     await store.getState().addProject("/repos/gamma");
-    const [a, b, g] = store.getState().projects; // active is gamma (last added)
+    const [a, b, g] = store.getState().projects;
     expect(store.getState().activeProjectId).toBe(g.id);
-    // Next wraps gamma → alpha.
     await store.getState().cycleProject(1);
     expect(store.getState().activeProjectId).toBe(a.id);
-    // Prev wraps alpha → gamma.
     await store.getState().cycleProject(-1);
     expect(store.getState().activeProjectId).toBe(g.id);
-    // Next twice: gamma → alpha → beta.
     await store.getState().cycleProject(1);
     await store.getState().cycleProject(1);
     expect(store.getState().activeProjectId).toBe(b.id);
@@ -1254,11 +1197,11 @@ describe("projects store", () => {
 
   it("cycleProject is a no-op with fewer than two projects", async () => {
     const { store } = makeStore();
-    await store.getState().cycleProject(1); // none
+    await store.getState().cycleProject(1);
     expect(store.getState().activeProjectId).toBe(null);
     await store.getState().addProject("/repos/alpha");
     const before = store.getState().activeProjectId;
-    await store.getState().cycleProject(1); // only one
+    await store.getState().cycleProject(1);
     expect(store.getState().activeProjectId).toBe(before);
   });
 
@@ -1277,7 +1220,6 @@ describe("projects store", () => {
   });
 });
 
-// --- Per-project open-tab persistence (v1.1) ---
 describe("open-tab persistence", () => {
   it("setOpenTabs stores tabs per project and persists them (debounced)", async () => {
     vi.useFakeTimers();
@@ -1296,7 +1238,7 @@ describe("open-tab persistence", () => {
 
       const writesBefore = storage.writes;
       await vi.advanceTimersByTimeAsync(499);
-      expect(storage.writes).toBe(writesBefore); // debounced, not yet written
+      expect(storage.writes).toBe(writesBefore);
       await vi.advanceTimersByTimeAsync(1);
       const doc = JSON.parse(storage.doc!) as PersistedDoc;
       expect(doc.openTabs?.[alpha.id]).toEqual([
@@ -1310,7 +1252,7 @@ describe("open-tab persistence", () => {
 
   it("setOpenTabs ignores unknown projects and malformed paths", () => {
     const { store } = makeStore();
-    store.getState().setOpenTabs("nope", ["/x"]); // no such project
+    store.getState().setOpenTabs("nope", ["/x"]);
     expect(store.getState().openTabs).toEqual({});
   });
 
@@ -1322,7 +1264,7 @@ describe("open-tab persistence", () => {
       await first.store.getState().addProject("/repos/alpha");
       const alpha = first.store.getState().projects[0];
       first.store.getState().setOpenTabs(alpha.id, ["/repos/alpha/a.ts"]);
-      await vi.advanceTimersByTimeAsync(500); // flush debounced write
+      await vi.advanceTimersByTimeAsync(500);
     } finally {
       vi.useRealTimers();
     }
@@ -1344,14 +1286,14 @@ describe("open-tab persistence", () => {
       ],
       activeProjectId: "p1",
       openTabs: {
-        p1: ["/repos/alpha/a.ts"], // valid
-        p2: "not an array", // malformed -> dropped
-        p3: ["/orphan"], // no such project -> ignored
-        p4: [123, "/x"], // non-string member -> whole entry dropped
+        p1: ["/repos/alpha/a.ts"],
+        p2: "not an array",
+        p3: ["/orphan"],
+        p4: [123, "/x"],
       },
     });
     const { store } = makeStore(storage);
-    await store.getState().hydrate(); // must not throw
+    await store.getState().hydrate();
     expect(store.getState().openTabs).toEqual({ p1: ["/repos/alpha/a.ts"] });
   });
 
@@ -1393,15 +1335,13 @@ describe("open-tab persistence", () => {
     const [, beta] = store.getState().projects;
 
     await store.getState().removeProject(beta.id);
-    expect(removed).toEqual(["/repos/beta"]); // the files store prunes this root's tabs
+    expect(removed).toEqual(["/repos/beta"]);
 
-    // Removing an unknown id is a no-op — no spurious notification.
     await store.getState().removeProject("nope");
     expect(removed).toEqual(["/repos/beta"]);
   });
 });
 
-// --- KödPR reviewed-checkmarks persistence (M12d) ---
 describe("review-checkmarks persistence", () => {
   it("setReviewChecks stores paths per project path + scope key and persists them (debounced)", async () => {
     vi.useFakeTimers();
@@ -1418,7 +1358,7 @@ describe("review-checkmarks persistence", () => {
 
       const writesBefore = storage.writes;
       await vi.advanceTimersByTimeAsync(499);
-      expect(storage.writes).toBe(writesBefore); // debounced, not yet written
+      expect(storage.writes).toBe(writesBefore);
       await vi.advanceTimersByTimeAsync(1);
       const doc = JSON.parse(storage.doc!) as PersistedDoc;
       expect(doc.reviewChecks?.["/repos/alpha"]?.worktree.paths).toEqual([
@@ -1432,7 +1372,7 @@ describe("review-checkmarks persistence", () => {
 
   it("setReviewChecks ignores unknown project paths and malformed paths", () => {
     const { store } = makeStore();
-    store.getState().setReviewChecks("/nope", "worktree", ["/x"]); // no such project
+    store.getState().setReviewChecks("/nope", "worktree", ["/x"]);
     expect(store.getState().reviewChecks).toEqual({});
   });
 
@@ -1454,7 +1394,6 @@ describe("review-checkmarks persistence", () => {
     const { store } = makeStore();
     await store.getState().addProject("/repos/alpha");
 
-    // 21 distinct branch scopes; the cap is 20 — the first write should be evicted.
     for (let i = 0; i < 21; i++) {
       store
         .getState()
@@ -1462,8 +1401,8 @@ describe("review-checkmarks persistence", () => {
     }
     const scopes = store.getState().reviewChecks["/repos/alpha"];
     expect(Object.keys(scopes)).toHaveLength(20);
-    expect(scopes["branch:b0:main"]).toBeUndefined(); // oldest, evicted
-    expect(scopes["branch:b20:main"]).toBeDefined(); // newest, survives
+    expect(scopes["branch:b0:main"]).toBeUndefined();
+    expect(scopes["branch:b20:main"]).toBeDefined();
   });
 
   it("reviewChecks survive a restart and restore only for surviving projects (keyed by path)", async () => {
@@ -1475,7 +1414,7 @@ describe("review-checkmarks persistence", () => {
       first.store
         .getState()
         .setReviewChecks("/repos/alpha", "worktree", ["a.ts"]);
-      await vi.advanceTimersByTimeAsync(500); // flush debounced write
+      await vi.advanceTimersByTimeAsync(500);
     } finally {
       vi.useRealTimers();
     }
@@ -1497,15 +1436,15 @@ describe("review-checkmarks persistence", () => {
       activeProjectId: "p1",
       reviewChecks: {
         "/repos/alpha": {
-          worktree: { paths: ["a.ts"], updatedAt: 1 }, // valid
-          bad1: { paths: "not an array", updatedAt: 1 }, // malformed paths -> dropped
-          bad2: { paths: ["a.ts"], updatedAt: "not a number" }, // malformed timestamp -> dropped
+          worktree: { paths: ["a.ts"], updatedAt: 1 },
+          bad1: { paths: "not an array", updatedAt: 1 },
+          bad2: { paths: ["a.ts"], updatedAt: "not a number" },
         },
-        "/orphan/path": { worktree: { paths: ["x.ts"], updatedAt: 1 } }, // no such project -> ignored
+        "/orphan/path": { worktree: { paths: ["x.ts"], updatedAt: 1 } },
       },
     });
     const { store } = makeStore(storage);
-    await store.getState().hydrate(); // must not throw
+    await store.getState().hydrate();
     expect(store.getState().reviewChecks).toEqual({
       "/repos/alpha": { worktree: { paths: ["a.ts"], updatedAt: 1 } },
     });
@@ -1536,13 +1475,9 @@ describe("review-checkmarks persistence", () => {
   });
 });
 
-// --- v1.1 session QoL: inline rename, foreground auto-naming, collapse ---
-
 import { MockForeground } from "../ipc/mock";
 import { sessionDisplayName } from "./projects";
 
-// Store wired with a foreground mock (and identity timers/visibility unless a
-// test overrides them). shellBase defaults to "zsh" as in the app.
 function makeQolStore(
   over?: Partial<Parameters<typeof createProjectsStore>[0]>,
 ) {
@@ -1559,7 +1494,6 @@ function makeQolStore(
   return { store, foreground, opens, closes, writes };
 }
 
-// The session in the given project (first by default).
 function sessionOf(store: ReturnType<typeof makeQolStore>["store"], i = 0) {
   return store.getState().sessions[i];
 }
@@ -1571,18 +1505,17 @@ describe("session inline rename", () => {
     const s = sessionOf(store);
     expect(s.name).toBe("zsh 1");
 
-    store.getState().renameSession(s.id, "  build  "); // trims
+    store.getState().renameSession(s.id, "  build  ");
     const renamed = sessionOf(store);
     expect(renamed.name).toBe("build");
     expect(renamed.nameLocked).toBe(true);
     expect(sessionDisplayName(renamed)).toBe("build");
 
-    // Auto-naming must NEVER touch a locked session, even with a live foreground.
     foreground.names.set(s.id, "claude");
     await store.getState().pollForeground();
     const after = sessionOf(store);
     expect(after.autoName).toBeUndefined();
-    expect(sessionDisplayName(after)).toBe("build"); // manual name wins, forever
+    expect(sessionDisplayName(after)).toBe("build");
   });
 
   it("empty/whitespace rename reverts (no-op, no lock)", async () => {
@@ -1616,19 +1549,16 @@ describe("foreground auto-naming", () => {
     await store.getState().addProject("/repos/alpha");
     const s = sessionOf(store);
 
-    // Idle shell → no auto-name (base name shows).
     foreground.names.set(s.id, "zsh");
     await store.getState().pollForeground();
     expect(sessionOf(store).autoName).toBeUndefined();
     expect(sessionDisplayName(sessionOf(store))).toBe("zsh 1");
 
-    // Command runs → auto-name appears.
     foreground.names.set(s.id, "claude");
     await store.getState().pollForeground();
     expect(sessionOf(store).autoName).toBe("claude");
     expect(sessionDisplayName(sessionOf(store))).toBe("claude");
 
-    // Command exits back to the shell → auto-name clears (revert cycle).
     foreground.names.set(s.id, "zsh");
     await store.getState().pollForeground();
     expect(sessionOf(store).autoName).toBeUndefined();
@@ -1643,7 +1573,7 @@ describe("foreground auto-naming", () => {
     await store.getState().pollForeground();
     expect(sessionOf(store).autoName).toBe("vitest");
 
-    foreground.names.set(s.id, null); // lookup failed / process gone
+    foreground.names.set(s.id, null);
     await store.getState().pollForeground();
     expect(sessionOf(store).autoName).toBeUndefined();
   });
@@ -1653,18 +1583,15 @@ describe("foreground auto-naming", () => {
     await store.getState().addProject("/repos/alpha");
     const alphaSession = sessionOf(store);
     const alpha = store.getState().projects[0];
-    await store.getState().addProject("/repos/beta"); // beta is now active
+    await store.getState().addProject("/repos/beta");
     const betaSession = store
       .getState()
       .sessions.find((x) => x.id !== alphaSession.id)!;
 
-    // Alpha stayed expanded from when it was active (multi-expand) — its
-    // sessions are on screen, so they poll too.
     await store.getState().pollForeground();
     expect(foreground.queries).toContain(betaSession.id);
     expect(foreground.queries).toContain(alphaSession.id);
 
-    // Collapse alpha: its sessions leave the screen and leave the poll set.
     foreground.queries.length = 0;
     store.getState().toggleProjectExpanded(alpha.id);
     await store.getState().pollForeground();
@@ -1673,8 +1600,6 @@ describe("foreground auto-naming", () => {
   });
 
   it("a late lookup never restores an auto-name on a session exited mid-flight", async () => {
-    // Gated foreground: the lookup hangs until released, so we can flip the
-    // session to exited AFTER the poll starts but BEFORE its result applies.
     let release!: (name: string | null) => void;
     const queries: string[] = [];
     const gatedForeground = {
@@ -1687,12 +1612,10 @@ describe("foreground auto-naming", () => {
     await store.getState().addProject("/repos/alpha");
     const s = sessionOf(store);
 
-    const polling = store.getState().pollForeground(); // lookup in flight (gated)
+    const polling = store.getState().pollForeground();
     expect(queries).toContain(s.id);
-    // Shell dies while the lookup is outstanding.
     store.getState().markSessionExited(s.id);
     expect(sessionOf(store).exited).toBe(true);
-    // The late result lands "claude" — it must NOT resurrect an auto-name.
     release("claude");
     await polling;
 
@@ -1703,8 +1626,6 @@ describe("foreground auto-naming", () => {
   });
 
   it("an older delayed poll cycle can't overwrite a newer cycle's result", async () => {
-    // Two gated lookups queued in order; we resolve the NEWER cycle first, then
-    // the OLDER one. The stale older batch must be dropped (ordering token).
     const releasers: ((name: string | null) => void)[] = [];
     const gatedForeground = {
       foreground: () => new Promise<string | null>((r) => releasers.push(r)),
@@ -1712,19 +1633,17 @@ describe("foreground auto-naming", () => {
     const { store } = makeQolStore({ foreground: gatedForeground });
     await store.getState().addProject("/repos/alpha");
 
-    const older = store.getState().pollForeground(); // cycle 1 (gated)
-    const newer = store.getState().pollForeground(); // cycle 2 (gated)
+    const older = store.getState().pollForeground();
+    const newer = store.getState().pollForeground();
     expect(releasers).toHaveLength(2);
 
-    // Newer cycle lands first with the real answer, then the older cycle lands
-    // late with a stale answer that must be ignored.
-    releasers[1]("claude"); // cycle 2 → claude
+    releasers[1]("claude");
     await newer;
     expect(sessionOf(store).autoName).toBe("claude");
 
-    releasers[0]("vitest"); // cycle 1 (older) lands late → dropped
+    releasers[0]("vitest");
     await older;
-    expect(sessionOf(store).autoName).toBe("claude"); // newer result stands
+    expect(sessionOf(store).autoName).toBe("claude");
   });
 
   it("skips exited sessions and does not poll them", async () => {
@@ -1743,11 +1662,11 @@ describe("foreground auto-naming", () => {
     const s = sessionOf(store);
     foreground.names.set(s.id, "claude");
 
-    await store.getState().pollForeground(); // hidden → skipped
+    await store.getState().pollForeground();
     expect(foreground.queries).toHaveLength(0);
 
     hidden = false;
-    await store.getState().pollForeground(); // visible → polls
+    await store.getState().pollForeground();
     expect(foreground.queries).toContain(s.id);
   });
 
@@ -1771,10 +1690,9 @@ describe("foreground auto-naming", () => {
     foreground.names.set(s.id, "claude");
 
     store.getState().startForegroundPolling();
-    store.getState().startForegroundPolling(); // idempotent — no second schedule
+    store.getState().startForegroundPolling();
     expect(scheduled).not.toBeNull();
 
-    // Firing the scheduled tick runs a poll.
     scheduled!();
     await Promise.resolve();
     await Promise.resolve();
@@ -1792,15 +1710,14 @@ describe("per-project expansion", () => {
     await store.getState().addProject("/repos/beta");
     const [alpha, beta] = store.getState().projects;
 
-    // Activating beta did not collapse the previously expanded alpha row.
     expect(store.getState().expandedProjects[alpha.id]).toBe(true);
     expect(store.getState().expandedProjects[beta.id]).toBe(true);
 
     store.getState().toggleProjectExpanded(alpha.id);
     expect(store.getState().expandedProjects[alpha.id]).toBe(false);
-    expect(store.getState().expandedProjects[beta.id]).toBe(true); // independent
+    expect(store.getState().expandedProjects[beta.id]).toBe(true);
 
-    store.getState().toggleProjectExpanded(alpha.id); // back
+    store.getState().toggleProjectExpanded(alpha.id);
     expect(store.getState().expandedProjects[alpha.id]).toBe(true);
   });
 
@@ -1810,28 +1727,24 @@ describe("per-project expansion", () => {
     await store.getState().addProject("/repos/beta");
     const [alpha, beta] = store.getState().projects;
 
-    // Collapse and reopen alpha (background) so it has a live entry to prune.
     store.getState().toggleProjectExpanded(alpha.id);
     store.getState().toggleProjectExpanded(alpha.id);
     expect(store.getState().expandedProjects[alpha.id]).toBe(true);
 
     await store.getState().removeProject(alpha.id);
     expect(store.getState().expandedProjects[alpha.id]).toBeUndefined();
-    // beta untouched.
     expect(store.getState().expandedProjects[beta.id]).toBe(true);
   });
 
   it("activating a project auto-expands it without collapsing others", async () => {
     const { store } = makeQolStore();
     await store.getState().addProject("/repos/alpha");
-    await store.getState().addProject("/repos/beta"); // beta active
+    await store.getState().addProject("/repos/beta");
     const [alpha, beta] = store.getState().projects;
 
-    // Collapse alpha while it is in the background.
     store.getState().toggleProjectExpanded(alpha.id);
     expect(store.getState().expandedProjects[alpha.id]).toBe(false);
 
-    // Switching to alpha keeps beta expanded too.
     await store.getState().setActiveProject(alpha.id);
     expect(store.getState().activeProjectId).toBe(alpha.id);
     expect(store.getState().expandedProjects[alpha.id]).toBe(true);
@@ -2134,8 +2047,6 @@ describe("projects store activity facts", () => {
 });
 
 describe("pinned remote targets (M11c)", () => {
-  // The pin/unpin persist path awaits hydrationSettled + a chained storage
-  // write; flush enough microtasks for both to land.
   async function settle() {
     for (let i = 0; i < 10; i++) await Promise.resolve();
   }
@@ -2154,7 +2065,6 @@ describe("pinned remote targets (M11c)", () => {
       { host: "box", path: "/home/keith/app" },
     ]);
 
-    // A fresh store over the same storage rehydrates the pin.
     const { store: reloaded } = makeStore(storage);
     await reloaded.getState().hydrate();
     expect(reloaded.getState().remoteTargets).toEqual([
@@ -2341,9 +2251,9 @@ describe("pinned remote targets (M11c)", () => {
       activeProjectId: null,
       remoteTargets: [
         { host: "good", path: "/ok" },
-        { host: "", path: "/bad" } as never, // empty host — dropped
-        { path: "/no-host" } as never, // missing host — dropped
-        { host: "evil", path: "/a\n&& touch pwn" }, // control char — dropped
+        { host: "", path: "/bad" } as never,
+        { path: "/no-host" } as never,
+        { host: "evil", path: "/a\n&& touch pwn" },
         "garbage" as never,
       ],
     };
@@ -2358,8 +2268,6 @@ describe("pinned remote targets (M11c)", () => {
   });
 });
 
-// Session identity (id/name/lock) persists so an app restart recreates local
-// sessions with stable ids.
 describe("session identity persistence", () => {
   it("persists session ids and revives them (not fresh ids) after a restart", async () => {
     vi.useFakeTimers();
@@ -2368,8 +2276,8 @@ describe("session identity persistence", () => {
       const first = makeStore(storage);
       await first.store.getState().addProject("/repos/alpha");
       const alpha = first.store.getState().projects[0];
-      first.store.getState().addSession(alpha.id); // second terminal
-      await vi.advanceTimersByTimeAsync(500); // flush debounced persist
+      first.store.getState().addSession(alpha.id);
+      await vi.advanceTimersByTimeAsync(500);
 
       const saved = first.store.getState().sessions;
       expect(saved).toHaveLength(2);
@@ -2379,7 +2287,6 @@ describe("session identity persistence", () => {
         { id: saved[1].id, name: "zsh 2" },
       ]);
 
-      // "Reload": a fresh store hydrating from the same storage.
       const second = makeStore(storage);
       await second.store.getState().hydrate();
       const s = second.store.getState();
@@ -2387,7 +2294,6 @@ describe("session identity persistence", () => {
         { id: saved[0].id, name: "zsh 1" },
         { id: saved[1].id, name: "zsh 2" },
       ]);
-      // The shells were (re)spawned under the PERSISTED ids at the project root.
       expect(second.opens).toEqual([
         { id: saved[0].id, cwd: "/repos/alpha" },
         { id: saved[1].id, cwd: "/repos/alpha" },
@@ -2459,12 +2365,10 @@ describe("session identity persistence", () => {
       store.getState().markSessionExited(dead.id);
       await vi.advanceTimersByTimeAsync(500);
 
-      // The row remains visible (dimmed) for the user to read and close…
       expect(store.getState().sessions[0]).toMatchObject({
         id: dead.id,
         exited: true,
       });
-      // …but a reload must not try to reattach a dead shell.
       const doc = JSON.parse(storage.doc!) as PersistedDoc;
       expect(doc.sessions?.[alpha.id]).toBeUndefined();
     } finally {
@@ -2478,7 +2382,6 @@ describe("session identity persistence", () => {
       version: STORAGE_VERSION,
       projects: [{ id: "p1", name: "alpha", path: "/repos/alpha" }],
       activeProjectId: "p1",
-      // no sessions field at all (a pre-M13 document)
     } satisfies PersistedDoc);
     const { store, opens } = makeStore(storage);
     await store.getState().hydrate();
@@ -2506,8 +2409,6 @@ describe("session identity persistence", () => {
     const { store, opens } = makeStore(storage);
     await store.getState().hydrate();
 
-    // Boot revived only the active project's session; a persist in between
-    // (e.g. a theme change) must NOT drop beta's still-unrevived sessions.
     expect(opens).toEqual([{ id: "sess-a", cwd: "/repos/alpha" }]);
     store.getState().setTheme("dark");
     await store.getState().flushPersistence();
@@ -2516,7 +2417,6 @@ describe("session identity persistence", () => {
       { id: "sess-b", name: "claude 1", nameLocked: true },
     ]);
 
-    // Activating beta revives its saved session (id, name, and lock intact).
     await store.getState().setActiveProject("pb");
     expect(opens).toEqual([
       { id: "sess-a", cwd: "/repos/alpha" },
@@ -2564,9 +2464,8 @@ describe("session identity persistence", () => {
       },
     });
     const { store, opens } = makeStore(storage);
-    await store.getState().hydrate(); // must not throw
+    await store.getState().hydrate();
 
-    // Every entry was garbage → boots a fresh session, exactly as before.
     expect(store.getState().sessions).toMatchObject([
       { id: "id-1", name: "zsh 1" },
     ]);
@@ -2587,14 +2486,12 @@ describe("session identity persistence", () => {
     const { store, opens } = makeStore(storage);
     await store.getState().hydrate();
 
-    // Remove beta before it was ever activated, then re-add the same path.
     const beta = store
       .getState()
       .projects.find((p) => p.path === "/repos/beta")!;
     await store.getState().removeProject(beta.id);
     await store.getState().addProject("/repos/beta");
 
-    // The re-added project gets a fresh session, not the stale identity.
     const revived = opens.find((o) => o.id === "sess-stale");
     expect(revived).toBeUndefined();
     const doc = JSON.parse(storage.doc!) as PersistedDoc;
@@ -2606,9 +2503,6 @@ describe("session identity persistence", () => {
   });
 });
 
-// Remote SSH sessions persist like any other, but are not revived after an app
-// restart: the process has exited, and reviving the identity would boot a local
-// shell mislabeled `ssh <host>`.
 describe("remote SSH session revive (#121)", () => {
   it("a remote launch stamps the durable marker and persists it", async () => {
     vi.useFakeTimers();
@@ -2616,9 +2510,8 @@ describe("remote SSH session revive (#121)", () => {
     try {
       const { store, writes } = makeStore(storage);
       await store.getState().addProject("/repos/alpha");
-      // The M11b convention: every remote path launches with an `ssh ` base.
       await store.getState().launchInSession("ssh -t box", "ssh box");
-      await vi.advanceTimersByTimeAsync(500); // flush debounced persist
+      await vi.advanceTimersByTimeAsync(500);
 
       const remote = store
         .getState()
@@ -2645,7 +2538,6 @@ describe("remote SSH session revive (#121)", () => {
       sessions: {
         p1: [
           { id: "sess-local", name: "zsh 1" },
-          // Renamed remote tab: no `ssh ` prefix left — only the marker knows.
           { id: "sess-ssh", name: "prod box", nameLocked: true, remote: true },
         ],
       },
@@ -2666,7 +2558,7 @@ describe("remote SSH session revive (#121)", () => {
       sessions: {
         p1: [
           { id: "sess-local", name: "zsh 1" },
-          { id: "sess-ssh", name: "ssh box 1" }, // pre-#121 doc, prefix only
+          { id: "sess-ssh", name: "ssh box 1" },
         ],
       },
     } satisfies PersistedDoc);
@@ -2688,7 +2580,6 @@ describe("remote SSH session revive (#121)", () => {
     const { store, opens } = makeStore(storage);
     await store.getState().hydrate();
 
-    // Never a local shell wearing the `ssh box 1` label — a fresh default tab.
     expect(store.getState().sessions).toMatchObject([
       { id: "id-1", name: "zsh 1" },
     ]);
@@ -2708,9 +2599,8 @@ describe("remote SSH session revive (#121)", () => {
           " voxStart ",
           "appStore",
         ]);
-      await vi.advanceTimersByTimeAsync(500); // flush the debounced write
+      await vi.advanceTimersByTimeAsync(500);
       const doc = JSON.parse(storage.doc!) as PersistedDoc;
-      // Trimmed + deduped, keyed by path.
       expect(doc.voiceVocabulary?.["/repos/alpha"]).toEqual([
         "appStore",
         "voxStart",
@@ -2743,9 +2633,6 @@ describe("remote SSH session revive (#121)", () => {
   });
 
   it("caps voice vocabulary term count so the doc can't grow unbounded", async () => {
-    // The add-a-term UI has no client-side limit on how many terms a user can
-    // add (or how long a single pasted "term" can be), so the store itself
-    // must bound the persisted doc's growth.
     const { store } = makeStore();
     await store.getState().addProject("/repos/alpha");
     const manyTerms = Array.from({ length: 250 }, (_, i) => `term${i}`);
@@ -2772,9 +2659,8 @@ describe("remote SSH session revive (#121)", () => {
       first.store
         .getState()
         .setVoiceVocabularyTerms("/repos/alpha", ["appStore"]);
-      await vi.advanceTimersByTimeAsync(500); // flush the debounced write
+      await vi.advanceTimersByTimeAsync(500);
       const doc = JSON.parse(storage.doc!) as PersistedDoc;
-      // Simulate a hand-edited/corrupt doc that exceeds the cap.
       doc.voiceVocabulary = {
         "/repos/alpha": Array.from({ length: 500 }, (_, i) => `term${i}`),
       };
@@ -2835,9 +2721,7 @@ describe("chat threads are sessions without a PTY (KödChat, #163)", () => {
     const thread = store.getState().sessions.find((s) => s.id === threadId)!;
     expect(thread.kind).toBe("chat");
     expect(thread.name).toBe("claude 1");
-    // The load-bearing assertion: no registry host was opened for the thread.
     expect(opens).toHaveLength(0);
-    // It still becomes the project's selected session, like any other.
     expect(store.getState().activeSessionByProject[projectId]).toBe(threadId);
   });
 
@@ -2891,17 +2775,13 @@ describe("chat threads are sessions without a PTY (KödChat, #163)", () => {
     await first.store.getState().addProject("/repos/alpha");
     const projectId = first.store.getState().projects[0].id;
     first.store.getState().addChatThread(projectId, "codex");
-    await first.store.getState().addProject("/repos/beta"); // forces a persist
+    await first.store.getState().addProject("/repos/beta");
 
     const doc = JSON.parse(storage.doc!) as PersistedDoc;
     const saved = doc.sessions![projectId];
     expect(saved.some((s) => s.kind === "chat")).toBe(true);
-    // A terminal session carries no `kind`, so a pre-KödChat document and a new
-    // one are identical for terminals — that is what makes the field a
-    // no-migration addition.
     expect(saved.some((s) => s.kind === undefined)).toBe(true);
 
-    // Revive: the chat thread comes back as one, and opens no host.
     const second = makeStore(storage);
     await second.store.getState().hydrate();
     await second.store.getState().setActiveProject(projectId);
@@ -2915,7 +2795,6 @@ describe("chat threads are sessions without a PTY (KödChat, #163)", () => {
   });
 
   it("the foreground poller skips chat threads entirely", async () => {
-    // Typed with its real parameter so the recorded session ids are readable.
     const foreground = {
       foreground: vi.fn(async (_id: string) => "claude" as string | null),
     };
@@ -2949,7 +2828,6 @@ describe("KödWork tasks are sessions without a PTY (#43)", () => {
     const task = store.getState().sessions.find((s) => s.id === taskId)!;
     expect(task.kind).toBe("work");
     expect(task.name).toBe("work 1");
-    // No registry host, and the chat keeps the pane — the task is background.
     expect(opens).toHaveLength(0);
     expect(store.getState().activeSessionByProject[projectId]).toBe(threadId);
   });
@@ -3020,7 +2898,6 @@ describe("KödWork tasks are sessions without a PTY (#43)", () => {
     await store.getState().hydrate();
     const kinds = store.getState().sessions.map((s) => s.kind);
     expect(kinds).toEqual([undefined, undefined]);
-    // Both revive as real terminals, exactly as before the field existed.
     expect(opens.map((entry) => entry.id)).toEqual(["legacy", "odd"]);
   });
 
@@ -3028,7 +2905,6 @@ describe("KödWork tasks are sessions without a PTY (#43)", () => {
     const removed: string[] = [];
     const { store, closes } = makeStore(new MockStorage(), undefined, true, {
       autoStartTerminal: false,
-      // onSessionRemoved is how the app drops the task's kodwork document.
       onSessionRemoved: (session) => void removed.push(session.id),
     });
     await store.getState().addProject("/repos/alpha");
@@ -3114,7 +2990,6 @@ describe("v2 shell state (#62)", () => {
     await store.getState().hydrate();
 
     expect(store.getState().shellLayout.sidebarPct).toBe(22);
-    // Absent fields mean the v2.0 default: the v2 shell is on.
     expect(store.getState().shellV2Enabled).toBe(true);
   });
 
@@ -3130,7 +3005,6 @@ describe("v2 shell state (#62)", () => {
     await store.getState().hydrate();
 
     expect(store.getState().shellLayout.activeTab).toBe("code");
-    // Invalid legacy flag, no fallback field: still the v2.0 default.
     expect(store.getState().shellV2Enabled).toBe(true);
   });
 
@@ -3166,11 +3040,8 @@ describe("v2 shell state (#62)", () => {
     store.getState().setLayout([18, 36, 16, 30]);
     await store.getState().flushPersistence();
 
-    // No `shell` field yet: a v1-only session must not freeze a derived shell
-    // document, or later sidebar resizes would never reach the first v2 boot.
     expect(JSON.parse(storage.doc!)).not.toHaveProperty("shell");
 
-    // Actually using the v2 shell (off and back on) freezes the layout doc.
     store.getState().setShellV2Enabled(false);
     store.getState().setShellV2Enabled(true);
     await store.getState().flushPersistence();
@@ -3178,7 +3049,6 @@ describe("v2 shell state (#62)", () => {
       version: 2,
     });
 
-    // Sticky: switching back to the v1 shell keeps the remembered v2 layout.
     store.getState().setShellV2Enabled(false);
     await store.getState().flushPersistence();
     const doc = JSON.parse(storage.doc!) as PersistedDoc;
@@ -3222,8 +3092,6 @@ describe("v2 shell state (#62)", () => {
     expect(doc.shellV2).toBe(true);
   });
 
-  // v2.0 default flip (#65). The legacy `shellV2` field was written on EVERY
-  // persist while the default was off, so a `false` there is not an opt-out.
   it("gives an upgrading user the v2 shell despite a legacy shellV2: false", async () => {
     const storage = new MockStorage();
     storage.doc = JSON.stringify({
@@ -3278,18 +3146,14 @@ describe("v2 shell state (#62)", () => {
     storage.deferRead = true;
     const { store } = makeStore(storage);
 
-    const hydrateP = store.getState().hydrate(); // disk read pending
-    store.getState().setShellV2Enabled(false); // user acts NOW
+    const hydrateP = store.getState().hydrate();
+    store.getState().setShellV2Enabled(false);
     storage.resolveRead();
     await hydrateP;
 
     expect(store.getState().shellV2Enabled).toBe(false);
   });
 
-  // The mirror of the disable race, and the reason session intent is recorded
-  // even when the click doesn't change the value: the default is already true,
-  // so this click is a no-op against state and only the intent flag keeps
-  // hydration from re-applying the saved opt-out.
   it("keeps a pre-hydration switch back to the tabbed shell", async () => {
     const storage = new MockStorage();
     storage.doc = JSON.stringify({
@@ -3302,13 +3166,12 @@ describe("v2 shell state (#62)", () => {
     storage.deferRead = true;
     const { store } = makeStore(storage);
 
-    const hydrateP = store.getState().hydrate(); // disk read pending
-    store.getState().setShellV2Enabled(true); // user acts NOW
+    const hydrateP = store.getState().hydrate();
+    store.getState().setShellV2Enabled(true);
     storage.resolveRead();
     await hydrateP;
 
     expect(store.getState().shellV2Enabled).toBe(true);
-    // And the choice reaches disk, so it survives the next restart.
     await store.getState().flushPersistence();
     expect(
       (JSON.parse(storage.doc!) as PersistedDoc).shellV1Fallback,

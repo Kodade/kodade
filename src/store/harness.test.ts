@@ -1,5 +1,3 @@
-// Headless store tests: MockConfig fixtures replayed through the real claude
-// adapter and scanInventory, exactly the seam the app uses. No Tauri, no React.
 
 import { describe, expect, it, vi } from "vitest";
 import { MockConfig } from "../ipc/mock";
@@ -14,8 +12,6 @@ import type {
 import type { HarnessArtifact, ScanContext } from "../harness/model";
 import { buildScanContext, createHarnessStore } from "./harness";
 
-// A tiny deferred promise, for controlling exactly when one adapter call
-// resolves (MockConfig has no built-in deferral — this is store-level races).
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((r) => {
@@ -24,9 +20,6 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-// A hand-built ScanContext for tests exercising rescan() directly — no IPC
-// involved, so this stays a plain literal rather than going through
-// buildScanContext (that async path has its own tests below).
 const CTX: ScanContext = {
   home: "/Users/keith",
   platform: "mac",
@@ -114,8 +107,6 @@ describe("buildScanContext", () => {
   });
 
   it("carries the real %APPDATA%/%LOCALAPPDATA% roots through (M10g)", async () => {
-    // A non-ASCII Windows username, exercising the same path M10g's Rust
-    // config_env test covers — the value just needs to pass through intact.
     const config = new MockConfig();
     config.envResult = {
       home: "C:\\Users\\Keïth",
@@ -163,7 +154,7 @@ describe("createHarnessStore", () => {
     await store.getState().rescan("project", CTX);
     const state = store.getState();
 
-    expect(state.scanError).toBeNull(); // the rescan action itself didn't throw
+    expect(state.scanError).toBeNull();
     expect(state.inventory?.errors).toEqual([
       expect.objectContaining({ path: "/Users/keith/proj/.claude/skills", message: "permission denied" }),
     ]);
@@ -194,9 +185,6 @@ describe("createHarnessStore", () => {
     const config = new MockConfig();
     const slowDetect = deferred<ArtifactLocation[]>();
     let detectCalls = 0;
-    // detect() controls exactly when each rescan's inventory is ready; scan()
-    // just echoes the location's path into an error message so the resulting
-    // inventory identifies which round (slow/fast) produced it.
     const adapter: HarnessAdapter = {
       cli: "claude",
       detect: () => {
@@ -218,12 +206,10 @@ describe("createHarnessStore", () => {
     };
     const store = createHarnessStore({ config, adapters: [adapter] });
 
-    // Round 1 (stale) blocks on slowDetect; round 2 (fresh) resolves first.
     const first = store.getState().rescan("project", CTX);
     await store.getState().rescan("project", CTX);
     expect(store.getState().inventory?.errors[0].message).toBe("fast");
 
-    // Release the stale round; its late resolution must be dropped.
     slowDetect.resolve([
       { cli: "claude", scope: "project", kind: "instruction", container: "file", path: "slow" },
     ]);
@@ -286,9 +272,6 @@ describe("createHarnessStore", () => {
   });
 });
 
-// --- M10d: enable/disable mutation orchestration ---
-
-// A skill artifact fixture for the mutation actions.
 function skillFixture(overrides: Partial<HarnessArtifact> = {}): HarnessArtifact {
   return {
     id: "claude:project:skill:code-review",
@@ -356,7 +339,6 @@ describe("harness store mutation (M10d)", () => {
       artifact,
       owner: { surface: "harness", scopeId: "/root" },
     });
-    // plan makes no IPC write call.
     expect(config.renameCalls).toEqual([]);
   });
 
@@ -390,7 +372,6 @@ describe("harness store mutation (M10d)", () => {
     expect(store.getState().applying).toBe(false);
     expect(store.getState().pendingChange).toBeNull();
     expect(store.getState().mutationError).toBeNull();
-    // The trailing rescan reflects the flipped state.
     expect(store.getState().inventory?.artifacts[0].enabled).toBe(false);
   });
 
@@ -529,8 +510,6 @@ describe("harness store mutation (M10d)", () => {
     const artifact = skillFixture();
     const change = changeFor(artifact);
     const slow = deferred<void>();
-    // `slowNext` makes the very next scan park on `slow` (the confirm's trailing
-    // rescan); a later external rescan runs fast and must win the generation race.
     let slowNext = false;
     let current: HarnessArtifact = artifact;
     const adapter: HarnessAdapter = {
@@ -553,17 +532,14 @@ describe("harness store mutation (M10d)", () => {
     await store.getState().rescanScope("project", "/root");
     await store.getState().prepareToggle(artifact.id, "/root");
 
-    // confirm applies, verifies, then its trailing rescan parks on `slow`.
     slowNext = true;
     const confirming = store.getState().confirmPendingChange();
     for (let i = 0; i < 10; i++) await Promise.resolve();
 
-    // A newer rescan lands fresh data while the confirm rescan is still parked.
     current = skillFixture({ name: "fresh" });
     await store.getState().rescanScope("project", "/root");
     expect(store.getState().inventory?.artifacts[0].name).toBe("fresh");
 
-    // Release the stale confirm rescan — it must NOT overwrite the newer result.
     slow.resolve();
     await confirming;
     expect(store.getState().inventory?.artifacts[0].name).toBe("fresh");
@@ -822,8 +798,6 @@ describe("harness store project skill import", () => {
   });
 });
 
-// --- M10e: instruction editing + MCP safe merge through the store ---
-
 describe("prepareAddMcpServer + listMcpTargets (M10e)", () => {
   const ROOT = "/Users/keith/proj";
 
@@ -850,7 +824,7 @@ describe("prepareAddMcpServer + listMcpTargets (M10e)", () => {
     const pending = store.getState().pendingChange;
     expect(pending?.cli).toBe("claude");
     expect(pending?.change.touchedKeys).toEqual(["mcpServers.bridgememory"]);
-    expect(config.writeCalls).toEqual([]); // plan never writes
+    expect(config.writeCalls).toEqual([]);
     expect(store.getState().mutationError).toBeNull();
   });
 
@@ -876,7 +850,6 @@ describe("prepareAddMcpServer + listMcpTargets (M10e)", () => {
     const store = createHarnessStore({ config, adapters: [createHarnessAdapter("claude", config)] });
     const target = { cli: "claude" as const, path: `${ROOT}/.mcp.json`, format: "json" as const, keyPath: "mcpServers" };
 
-    // Prime lastScan so the post-apply rescan has a scope/root to reuse.
     await store.getState().rescanScope("project", ROOT);
     await store.getState().prepareAddMcpServer(target, { name: "svc", config: { command: "svc-mcp" } }, ROOT);
     await store.getState().confirmPendingChange();
@@ -884,7 +857,6 @@ describe("prepareAddMcpServer + listMcpTargets (M10e)", () => {
     expect(store.getState().pendingChange).toBeNull();
     expect(store.getState().mutationError).toBeNull();
     expect(config.writeCalls.map((call) => call.path)).toContain(`${ROOT}/.mcp.json`);
-    // The merged server now shows up in the rescanned inventory.
     const server = store.getState().inventory?.artifacts.find((a) => a.kind === "mcp-server" && a.name === "svc");
     expect(server).toBeTruthy();
   });

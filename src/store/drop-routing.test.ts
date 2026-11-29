@@ -87,7 +87,7 @@ describe("file drop routing", () => {
 
   it("pastes escaped paths into the active terminal for a physical position inside its CSS rect", async () => {
     const platform = new MockPlatform();
-    platform.dirs.add("/tmp/a file"); // directories still paste when dropped on a terminal
+    platform.dirs.add("/tmp/a file");
     const { store, registry, writes } = makeStore();
     await store.getState().addProject("/repos/project");
     const sessionId = store.getState().sessions[0].id;
@@ -221,8 +221,6 @@ describe("file drop routing", () => {
     await store.getState().addProject("/repos/project");
     const sessionId = store.getState().sessions[0].id;
     const attached: string[][] = [];
-    // The terminal split renders INSIDE the chat pane, so both rects contain
-    // the drop point; the more specific terminal target must win.
     installTarget({ left: 100, top: 200, right: 500, bottom: 600 });
     installChatTarget({ left: 0, top: 0, right: 800, bottom: 900 }, (paths) =>
       attached.push(paths),
@@ -248,7 +246,7 @@ describe("file drop routing", () => {
       { platform, projects: store, registry },
     );
 
-    expect(writes).toEqual([]); // nothing to paste into
+    expect(writes).toEqual([]);
     expect(store.getState().projects.map((p) => p.path)).toEqual([
       "/repos/dropped",
     ]);
