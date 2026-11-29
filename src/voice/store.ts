@@ -7,6 +7,7 @@ import {
   STREAMING_MIN_CORES,
   type VoiceModelId,
   type VoicePreferences,
+  VOICE_MODELS,
   VoiceModelManager,
 } from "./models";
 import { cleanTranscript, type CleanupProvider } from "./cleanup/pipeline";
@@ -75,6 +76,7 @@ export type VoiceStoreState = {
   voice: VoiceState;
   preferences: VoicePreferences;
   inputDevices: string[];
+  relocatingModels: boolean;
   start(): void;
   press(mode?: VoiceMode): Promise<void>;
   pressCommand(): Promise<void>;
@@ -93,7 +95,7 @@ export type VoiceStoreState = {
   setPushToTalkCommandCombo(combo: string | null): void;
   refreshInputDevices(): Promise<void>;
   setInputDevice(deviceId: string | null): void;
-  setModelsDir(modelsDir: string | null): void;
+  setModelsDir(modelsDir: string | null): Promise<void>;
   openPrivacySettings(): Promise<void>;
   insertReview(): Promise<void>;
   discardReview(): void;
@@ -397,6 +399,7 @@ export function createVoiceStore(
       voice: initialVoiceState,
       preferences: initialPreferences,
       inputDevices: [],
+      relocatingModels: false,
 
       start() {
       },
@@ -689,18 +692,48 @@ export function createVoiceStore(
         savePreferences({ ...preferences, inputDeviceId: deviceId });
       },
 
-      setModelsDir(modelsDir: string | null) {
+      async setModelsDir(modelsDir: string | null) {
         const preferences = get().preferences;
         const phase = get().voice.phase;
         if (
           phase === "capturing" ||
           phase === "transcribing" ||
           phase === "inserting" ||
-          phase === "downloading"
+          phase === "downloading" ||
+          get().relocatingModels
         )
           return;
         if (preferences.modelsDir === modelsDir) return;
-        savePreferences({ ...preferences, modelsDir, installedModelIds: [] });
+        set({ relocatingModels: true });
+        try {
+          try {
+            await deps.vox.teardown();
+          } catch (error) {
+            reportError(error);
+            return;
+          }
+          const installedModelIds: VoiceModelId[] = [];
+          const failures: string[] = [];
+          for (const model of VOICE_MODELS) {
+            try {
+              if (await deps.models.relocate(model.id, preferences.modelsDir, modelsDir)) {
+                installedModelIds.push(model.id);
+              }
+            } catch (error) {
+              failures.push(`${model.fileName}: ${messageFrom(error)}`);
+            }
+          }
+          savePreferences({ ...get().preferences, modelsDir, installedModelIds });
+          if (failures.length > 0) {
+            reportError(
+              new Error(
+                `Couldn't move voice models to the new location. ${failures.join("; ")}`,
+              ),
+            );
+          }
+        } finally {
+          set({ relocatingModels: false });
+        }
       },
 
       async openPrivacySettings() {

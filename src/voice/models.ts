@@ -208,7 +208,7 @@ export class ModelChecksumError extends Error {
 
 export class VoiceModelManager {
   constructor(
-    private vox: Pick<VoxIpc, "downloadModel" | "deleteModel" | "modelPath">,
+    private vox: Pick<VoxIpc, "downloadModel" | "deleteModel" | "modelPath" | "relocateModel">,
   ) {}
 
   async pathFor(modelId: VoiceModelId, modelsDir?: string | null): Promise<string> {
@@ -240,5 +240,19 @@ export class VoiceModelManager {
 
   async delete(modelId: VoiceModelId, modelsDir?: string | null): Promise<void> {
     await this.vox.deleteModel(await this.pathFor(modelId, modelsDir), modelsDir);
+  }
+
+  async relocate(
+    modelId: VoiceModelId,
+    fromModelsDir: string | null,
+    toModelsDir: string | null,
+  ): Promise<boolean> {
+    const model = MODEL_BY_ID[modelId];
+    return this.vox.relocateModel({
+      fileName: model.fileName,
+      expectedSha256: model.sha256,
+      fromModelsDir,
+      toModelsDir,
+    });
   }
 }

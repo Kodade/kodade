@@ -63,8 +63,15 @@ output, and a lapsed license must not keep paid behavior alive.
 - The models directory override is an absolute path used for download and load;
   null keeps the default `appDataDir()/models`. It is passed to every
   path, download, and delete call instead of cached, because the store is the
-  source of truth and the value can change between calls. Changing it does not
-  move files, so `installedModelIds` is cleared. The input device override
+  source of truth and the value can change between calls. Changing it releases
+  the engine, then moves each catalog model's file from the old root to the new
+  one (`vox_relocate_model`: rename, or copy then delete across volumes) and
+  rescans: a model is installed at the new location only if its file there
+  passes the catalog SHA-256, which also picks up models already present. A
+  model that fails to move stays at the old path, is not marked installed, and
+  the failure is reported. Moving is automatic rather than offered, because
+  keeping multi-gigabyte copies at a location the app no longer reads is never
+  what the user wants. The input device override
   falls back silently in Rust if the device has disappeared.
 - A missing file is exactly when model metadata must be forgotten.
 - If the user's shortcut override for dictation collides with command mode, the

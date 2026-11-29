@@ -51,6 +51,7 @@ export const CMD = {
   voxCancel: "vox_cancel",
   voxTeardown: "vox_teardown",
   voxDownloadModel: "vox_download_model",
+  voxRelocateModel: "vox_relocate_model",
   voxListInputDevices: "vox_list_input_devices",
   localModeldStatus: "local_modeld_status",
   localModeldStart: "local_modeld_start",
@@ -226,6 +227,12 @@ export type VoxDownloadArgs = {
 };
 export type VoxDownloadProgress = { downloaded: number; total: number | null };
 export type VoxDownloadResult = { sha256: string; bytes: number };
+export type VoxRelocateArgs = {
+  fileName: string;
+  expectedSha256: string;
+  fromModelsDir: string | null;
+  toModelsDir: string | null;
+};
 export type VoxErrorEvent = { message: string };
 
 export type DirEntry = {
@@ -354,6 +361,7 @@ export interface VoxIpc {
   onError(handler: (event: VoxErrorEvent) => void): Promise<Unlisten>;
   modelPath(fileName: string, modelsDir?: string | null): Promise<string>;
   deleteModel(path: string, modelsDir?: string | null): Promise<void>;
+  relocateModel(args: VoxRelocateArgs): Promise<boolean>;
   listInputDevices(): Promise<string[]>;
 }
 
