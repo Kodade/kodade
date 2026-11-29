@@ -1,11 +1,5 @@
 {
   "src-tauri/Cargo.toml": 66,
-  "src/store/projects.ts": 587,
-  "src/store/remoteFiles.test.ts": 4,
-  "src/store/remoteFiles.ts": 47,
-  "src/store/review-gh.ts": 25,
-  "src/store/review.test.ts": 61,
-  "src/store/review.ts": 181,
   "src/store/settingsView.ts": 4,
   "src/store/ssh.test.ts": 13,
   "src/store/ssh.ts": 68,
