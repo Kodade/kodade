@@ -740,6 +740,18 @@ fn stdio_advertises_write_tools_only_when_writable() {
                 "checkpoint",
             ]
         );
+        let forget_schema = tools["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|tool| tool["name"] == "forget_memory")
+            .unwrap();
+        let forget_properties = &forget_schema["inputSchema"]["properties"];
+        assert!(forget_properties["expectedVersion"].is_object());
+        assert!(
+            forget_properties.get("reason").is_none(),
+            "forget_memory must not advertise a reason it cannot store"
+        );
         assert!(tool_names(&tools).iter().all(|name| {
             !name.contains("legacy_migration")
                 && !name.contains("migration_preview")

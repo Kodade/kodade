@@ -68,9 +68,9 @@ detector's own marker strings are split so source-secret scanners do not flag
 the detector as a key.
 
 MCP limits (`mcp.rs`, `mcp/provider_context.rs`): one tool call is one
-persistence boundary, so the secret scan covers all its text fields (secrets
-split across calls are not caught; issue 138). `forget_memory` accepts but
-drops the optional reason (issue 137). `CallToolResult` carries text and
+persistence boundary, so the secret scan covers all its text fields; secrets
+split across calls are out of scope (ADR 0145). `forget_memory` takes no
+reason, because tombstones have nowhere to store one (ADR 0145). `CallToolResult` carries text and
 structured JSON, so the provider context budget leaves room for the JSON-RPC
 envelope to keep the whole stdio response under 64 KiB. If pathological
 metadata and escaping still overflow, the projection keeps the
