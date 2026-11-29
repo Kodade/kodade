@@ -23,11 +23,13 @@ editing a CLI's own config or skills folder, which belongs to the user.
   `confirmPendingChange`.
 - **One place turns a connection into a server spec.**
   `mapConnectionToTarget` in `src/agents/connection-install.ts` produces an
-  `McpServerSpec` or an honest reason a target cannot express the transport. It
-  never writes. Dialects (`claude-json`, `opencode-json`, `toml`) are derived
-  from a target's format and server-map key, not the CLI id, so a new CLI that
-  reuses a shape needs no change. An unknown combination is refused, not
-  guessed.
+  `McpServerSpec`, or a refusal when the target's format and server-map key
+  match no known dialect. It never writes. Dialects (`claude-json`,
+  `opencode-json`, `toml`) are derived from a target's format and server-map
+  key, not the CLI id, so a new CLI that reuses a shape needs no change. Every
+  dialect expresses both stdio and http, so there is no per-transport refusal;
+  a dialect that cannot express a transport adds that refusal and its test when
+  it ships. An unknown combination is refused, not guessed.
 - **Remote servers for Codex and Grok write only `url`.** Both read a bare `url`
   key under `[mcp_servers.<name>]` for streamable HTTP. No `http_headers`,
   `headers`, or `bearer_token_env_var` is ever written; credentials stay in the

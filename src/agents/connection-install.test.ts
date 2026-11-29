@@ -107,6 +107,16 @@ describe("mapConnectionToTarget", () => {
     expect(Object.keys(mapping.spec.config)).toEqual(["url"]);
   });
 
+  it("maps every known dialect for both transports", () => {
+    for (const target of [claudeTarget, opencodeTarget, codexTarget]) {
+      for (const connection of [stdio(), http()]) {
+        const mapping = mapConnectionToTarget(connection, target);
+        expect(mapping.ok).toBe(true);
+        if (mapping.ok) expect(Object.keys(mapping.spec.config).length).toBeGreaterThan(0);
+      }
+    }
+  });
+
   it("omits an empty args array in the command shapes", () => {
     const bare = createConnection("b", 1, {
       source: "custom",
