@@ -80,3 +80,5 @@ Decisions that the code cannot show on its own. Code carries no comments
 | [0140](0140-modeld-launch-token.md) | modeld launch token |
 | [0141](0141-chat-template-fix-registry.md) | Chat-template fix registry |
 | [0142](0142-mlx-sidecar-supervisor-and-advisory-context.md) | MLX sidecar supervisor and advisory context |
+| [0145](0145-kodmcp-forget-reason-and-per-call-secret-scan.md) | KödMCP forget reason and per-call secret scan |
+| [0146](0146-file-tree-hidden-directories-follow-git.md) | File tree hidden directories follow git |

@@ -11,8 +11,8 @@
     "package.json": "4eade9b1917f714dce33aa4db2685946ea0b2aab9f795d47bfba51e0cbb15240",
     "pnpm-lock.yaml": "06bea0cd8b36f4fb4bee0ec2ac705b4e6934686f327c0d90d66cee5f4161f2ad",
     "pnpm-workspace.yaml": "8f54b693f6c41fffbb4a4ad5612d36ff45f834ba75d82dc323ec268dbcd6d523",
-    "src-tauri/Cargo.toml": "d78e5cbe020a8f1959f9f4976b3059f2540942f6b9a0a5e97a316d1721fdabb6",
-    "src-tauri/Cargo.lock": "bb25758be56c8d952cb2830547d09c35c06951b14f9de75a54b7034fecf0083f",
+    "src-tauri/Cargo.toml": "5f26cb723eaf130198de32414441598ee4fc3229d6bef9a3856fe7676e85d0e3",
+    "src-tauri/Cargo.lock": "6d87e3eeee5b0304b46ad7c2d89222afe22e7e495c9feb8d89ceae68a40305ee",
     "licenses/dependencies/about.toml": "d56f30f1f89a1aba49dbf1b24d7868d40812a00d8ee92ca0d5c7c8e5ced969ff",
     "licenses/dependencies/javascript-overrides.json": "7be480d97680a94cefc52731b9b3ef522c1d17e9fa733eae081b2561d6f00605",
     "scripts/generate-dependency-licenses.mjs": "ac96b351dd5ce8052d177f95b9f67f6767a54b8efb64c3927c4dea2ca597984b"
@@ -20,11 +20,11 @@
   "overrideFilesSha256": "bb68d280252e1b7b9858479bf123307754e58453a7e0196d121414431c19954f",
   "counts": {
     "javascriptPackages": 82,
-    "rustCrates": 369,
+    "rustCrates": 374,
     "rustLicenseDocuments": 110
   },
   "outputs": {
     "JAVASCRIPT_LICENSES.html": "52ae6e2f6057b555a65cd66e1b024c9d8bd75ee8698f2e14969619aeca14f126",
-    "RUST_LICENSES.html": "5ac2a26b776124c7075a29949ab7112708ca49db19c0f9989739167a5b2822f9"
+    "RUST_LICENSES.html": "ac2fb6a36bf1b83349e0a480ce6b80abad949afcb27f01111ecb6548e3bf9a66"
   }
 }

@@ -1,4 +1,5 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::fs::File;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -7,12 +8,13 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
 
 use crate::document;
 
-pub const IGNORED_DIRS: &[&str] = &[".git", "node_modules", "target", "dist", "build"];
+const UNVERSIONED_IGNORED_DIRS: &[&str] = &[".git", "node_modules", "target", "dist", "build"];
 
 pub const MAX_FILE_BYTES: u64 = 1_048_576;
 
@@ -36,8 +38,83 @@ pub enum FileRead {
 
 pub type ChangeSink = Arc<dyn Fn(Vec<String>) + Send + Sync>;
 
-fn is_ignored_name(name: &str) -> bool {
-    IGNORED_DIRS.contains(&name)
+struct IgnoreRules {
+    repo_root: Option<PathBuf>,
+    global: Gitignore,
+    info_exclude: Gitignore,
+    per_dir: HashMap<PathBuf, Gitignore>,
+}
+
+impl IgnoreRules {
+    fn for_path(path: &Path) -> Self {
+        let repo_root = path
+            .ancestors()
+            .find(|dir| dir.join(".git").exists())
+            .map(Path::to_path_buf);
+        let (global, info_exclude) = match &repo_root {
+            Some(root) => (
+                Gitignore::global().0,
+                gitignore_from(root, &root.join(".git").join("info").join("exclude")),
+            ),
+            None => (Gitignore::empty(), Gitignore::empty()),
+        };
+        Self {
+            repo_root,
+            global,
+            info_exclude,
+            per_dir: HashMap::new(),
+        }
+    }
+
+    fn forget_cached(&mut self) {
+        self.per_dir.clear();
+        if let Some(root) = &self.repo_root {
+            self.info_exclude =
+                gitignore_from(root, &root.join(".git").join("info").join("exclude"));
+        }
+    }
+
+    fn hides_dir(&mut self, dir: &Path) -> bool {
+        let Some(name) = dir.file_name().and_then(|name| name.to_str()) else {
+            return false;
+        };
+        if name == ".git" {
+            return true;
+        }
+        let Some(root) = self.repo_root.clone() else {
+            return UNVERSIONED_IGNORED_DIRS.contains(&name);
+        };
+        if !dir.starts_with(&root) {
+            return UNVERSIONED_IGNORED_DIRS.contains(&name);
+        }
+        let Some(parent) = dir.parent() else {
+            return false;
+        };
+        for ancestor in parent.ancestors().take_while(|a| a.starts_with(&root)) {
+            let matcher = self
+                .per_dir
+                .entry(ancestor.to_path_buf())
+                .or_insert_with(|| gitignore_from(ancestor, &ancestor.join(".gitignore")));
+            let matched = matcher.matched(dir, true);
+            if !matched.is_none() {
+                return matched.is_ignore();
+            }
+        }
+        let matched = self.info_exclude.matched(dir, true);
+        if !matched.is_none() {
+            return matched.is_ignore();
+        }
+        self.global.matched(dir, true).is_ignore()
+    }
+}
+
+fn gitignore_from(dir: &Path, file: &Path) -> Gitignore {
+    if !file.is_file() {
+        return Gitignore::empty();
+    }
+    let mut builder = GitignoreBuilder::new(dir);
+    let _ = builder.add(file);
+    builder.build().unwrap_or_else(|_| Gitignore::empty())
 }
 
 pub fn list_dir(path: &str) -> Result<Vec<DirEntry>, String> {
@@ -56,6 +133,7 @@ fn list_dir_inner(path: &str, limits: Option<(usize, usize)>) -> Result<Vec<DirE
     let dir = Path::new(path);
     let read = std::fs::read_dir(dir).map_err(|e| format!("read_dir {path}: {e}"))?;
 
+    let mut rules = IgnoreRules::for_path(dir);
     let mut entries: Vec<DirEntry> = Vec::new();
     let mut serialized_bytes = 2_usize;
     for item in read {
@@ -65,7 +143,7 @@ fn list_dir_inner(path: &str, limits: Option<(usize, usize)>) -> Result<Vec<DirE
         };
         let name = item.file_name().to_string_lossy().to_string();
         let is_dir = item.file_type().map(|t| t.is_dir()).unwrap_or(false) || item.path().is_dir();
-        if is_dir && is_ignored_name(&name) {
+        if is_dir && rules.hides_dir(&item.path()) {
             continue;
         }
         let entry = DirEntry {
@@ -150,38 +228,44 @@ pub fn write_file(path: &str, contents: &str) -> Result<(), String> {
         Err(_) => PathBuf::from(path),
     };
     let target = target.as_path();
+    assert_writable(target)?;
+    let security_source = target.exists().then_some(target);
+    atomic_write_bytes(target, contents.as_bytes(), security_source)
+}
 
+pub(crate) fn assert_writable(path: &Path) -> Result<(), String> {
+    if let Ok(meta) = std::fs::metadata(path) {
+        if meta.permissions().readonly() {
+            return Err(format!("file is read-only: {}", path.display()));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn atomic_write_bytes(
+    target: &Path,
+    bytes: &[u8],
+    security_source: Option<&Path>,
+) -> Result<(), String> {
     let parent = target
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
-        .ok_or_else(|| format!("no parent directory for {path}"))?;
+        .ok_or_else(|| format!("no parent directory for {}", target.display()))?;
     if !parent.is_dir() {
         return Err(format!("directory does not exist: {}", parent.display()));
     }
-    let orig_meta = std::fs::metadata(target).ok();
-    if let Some(meta) = &orig_meta {
-        if meta.permissions().readonly() {
-            return Err(format!("file is read-only: {path}"));
-        }
-    }
-
     let (mut file, tmp) = create_temp_excl(parent, ".kodade.tmp")?;
-
     let result = (|| {
-        #[cfg(unix)]
-        if let Some(meta) = &orig_meta {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = meta.permissions().mode();
-            let _ = file.set_permissions(std::fs::Permissions::from_mode(mode));
+        if let Some(source) = security_source {
+            preserve_file_security(source, &tmp, &file)?;
         }
-        file.write_all(contents.as_bytes())
+        file.write_all(bytes)
             .map_err(|e| format!("write {}: {e}", tmp.display()))?;
         file.sync_all()
             .map_err(|e| format!("sync {}: {e}", tmp.display()))?;
         drop(file);
-        atomic_replace(&tmp, target).map_err(|e| format!("rename to {path}: {e}"))
+        atomic_replace(&tmp, target).map_err(|e| format!("rename to {}: {e}", target.display()))
     })();
-
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
     } else if let Ok(d) = std::fs::File::open(parent) {
@@ -193,6 +277,207 @@ pub fn write_file(path: &str, contents: &str) -> Result<(), String> {
         }
     }
     result
+}
+
+fn preserve_file_security(
+    source: &Path,
+    _destination_path: &Path,
+    destination: &File,
+) -> Result<(), String> {
+    let source_file = File::open(source)
+        .map_err(|error| format!("open file security source {}: {error}", source.display()))?;
+    #[cfg(target_os = "macos")]
+    copy_macos_acl_and_xattrs(&source_file, destination)?;
+    #[cfg(target_os = "linux")]
+    copy_linux_xattrs(&source_file, destination)?;
+    #[cfg(windows)]
+    copy_windows_dacl(source, _destination_path)?;
+    let permissions = source_file
+        .metadata()
+        .map_err(|error| format!("read file permissions {}: {error}", source.display()))?
+        .permissions();
+    destination
+        .set_permissions(permissions)
+        .map_err(|error| format!("preserve file permissions {}: {error}", source.display()))
+}
+
+#[cfg(windows)]
+fn copy_windows_dacl(source: &Path, destination: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Security::{
+        GetFileSecurityW, SetFileSecurityW, DACL_SECURITY_INFORMATION,
+    };
+
+    fn wide(path: &Path) -> Vec<u16> {
+        path.as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    }
+
+    let source = wide(source);
+    let destination = wide(destination);
+    let mut needed = 0u32;
+    unsafe {
+        GetFileSecurityW(
+            source.as_ptr(),
+            DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            0,
+            &mut needed,
+        );
+    }
+    if needed == 0 {
+        return Err(format!(
+            "read file access controls: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    let words = (needed as usize).div_ceil(std::mem::size_of::<usize>());
+    let mut descriptor = vec![0usize; words];
+    let read = unsafe {
+        GetFileSecurityW(
+            source.as_ptr(),
+            DACL_SECURITY_INFORMATION,
+            descriptor.as_mut_ptr().cast(),
+            needed,
+            &mut needed,
+        )
+    };
+    if read == 0 {
+        return Err(format!(
+            "read file access controls: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    let applied = unsafe {
+        SetFileSecurityW(
+            destination.as_ptr(),
+            DACL_SECURITY_INFORMATION,
+            descriptor.as_mut_ptr().cast(),
+        )
+    };
+    if applied == 0 {
+        return Err(format!(
+            "preserve file access controls: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn copy_macos_acl_and_xattrs(source: &File, destination: &File) -> Result<(), String> {
+    fcopyfile_flags(source, destination, libc::COPYFILE_ACL)
+        .map_err(|error| format!("preserve file access controls: {error}"))?;
+    if let Err(error) = fcopyfile_flags(source, destination, libc::COPYFILE_XATTR) {
+        eprintln!("kodade: extended attributes not preserved: {error}");
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn fcopyfile_flags(
+    source: &File,
+    destination: &File,
+    flags: libc::copyfile_flags_t,
+) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+
+    let state = unsafe { libc::copyfile_state_alloc() };
+    if state.is_null() {
+        return Err(std::io::Error::other("allocate copyfile state failed"));
+    }
+    let result =
+        unsafe { libc::fcopyfile(source.as_raw_fd(), destination.as_raw_fd(), state, flags) };
+    let error = std::io::Error::last_os_error();
+    unsafe {
+        libc::copyfile_state_free(state);
+    }
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(error)
+    }
+}
+
+#[cfg(target_os = "linux")]
+const LINUX_ACL_XATTR: &[u8] = b"system.posix_acl_access";
+
+#[cfg(target_os = "linux")]
+fn copy_linux_xattrs(source: &File, destination: &File) -> Result<(), String> {
+    use std::os::fd::AsRawFd;
+
+    let names = match linux_xattr_buffer(|buf, len| unsafe {
+        libc::flistxattr(source.as_raw_fd(), buf.cast(), len)
+    }) {
+        Ok(names) => names,
+        Err(error) if error.raw_os_error() == Some(libc::ENOTSUP) => return Ok(()),
+        Err(error) => return Err(format!("list extended attributes: {error}")),
+    };
+    for name in names
+        .split(|byte| *byte == 0)
+        .filter(|name| !name.is_empty())
+    {
+        let Ok(c_name) = std::ffi::CString::new(name) else {
+            continue;
+        };
+        let copied = linux_xattr_buffer(|buf, len| unsafe {
+            libc::fgetxattr(source.as_raw_fd(), c_name.as_ptr(), buf.cast(), len)
+        })
+        .and_then(|value| {
+            let rc = unsafe {
+                libc::fsetxattr(
+                    destination.as_raw_fd(),
+                    c_name.as_ptr(),
+                    value.as_ptr().cast(),
+                    value.len(),
+                    0,
+                )
+            };
+            if rc == 0 {
+                Ok(())
+            } else {
+                Err(std::io::Error::last_os_error())
+            }
+        });
+        match copied {
+            Ok(()) => {}
+            Err(error) if name == LINUX_ACL_XATTR => {
+                return Err(format!("preserve file access controls: {error}"));
+            }
+            Err(error) => eprintln!(
+                "kodade: extended attribute {} not preserved: {error}",
+                String::from_utf8_lossy(name)
+            ),
+        }
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn linux_xattr_buffer(
+    mut read: impl FnMut(*mut u8, usize) -> libc::ssize_t,
+) -> std::io::Result<Vec<u8>> {
+    for _ in 0..8 {
+        let needed = read(std::ptr::null_mut(), 0);
+        if needed < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let mut buf = vec![0u8; needed as usize];
+        let got = read(buf.as_mut_ptr(), buf.len());
+        if got >= 0 {
+            buf.truncate(got as usize);
+            return Ok(buf);
+        }
+        let error = std::io::Error::last_os_error();
+        if error.raw_os_error() != Some(libc::ERANGE) {
+            return Err(error);
+        }
+    }
+    Err(std::io::Error::other(
+        "extended attributes kept changing size",
+    ))
 }
 
 #[cfg(not(windows))]
@@ -571,7 +856,7 @@ impl Drop for WatchHandle {
     }
 }
 
-fn path_is_ignored(path: &Path, root: &Path) -> bool {
+fn path_is_ignored(path: &Path, root: &Path, rules: &mut IgnoreRules) -> bool {
     let comparable = canonical_watch_path(path);
     let comparable_root = canonical_watch_path(root);
     let Ok(rel) = comparable.strip_prefix(&comparable_root) else {
@@ -580,8 +865,16 @@ fn path_is_ignored(path: &Path, root: &Path) -> bool {
     if is_git_checkpoint_path(rel) {
         return false;
     }
-    rel.components()
-        .any(|c| c.as_os_str().to_str().map(is_ignored_name).unwrap_or(false))
+    let mut dir = comparable_root.clone();
+    let mut components = rel.components().peekable();
+    while let Some(component) = components.next() {
+        dir.push(component);
+        let is_last = components.peek().is_none();
+        if (!is_last || dir.is_dir()) && rules.hides_dir(&dir) {
+            return true;
+        }
+    }
+    false
 }
 
 fn is_git_checkpoint_path(relative: &Path) -> bool {
@@ -633,6 +926,7 @@ fn watch_inner(root: &str, sink: ChangeSink, filter_ignored: bool) -> Result<Wat
     let root_path = std::fs::canonicalize(root).unwrap_or_else(|_| PathBuf::from(root));
 
     let join = thread::spawn(move || {
+        let mut rules = IgnoreRules::for_path(&root_path);
         let mut pending: HashSet<String> = HashSet::new();
         loop {
             if *stop_thread.lock().unwrap() {
@@ -640,8 +934,10 @@ fn watch_inner(root: &str, sink: ChangeSink, filter_ignored: bool) -> Result<Wat
             }
             match rx.recv_timeout(Duration::from_millis(DEBOUNCE_MS)) {
                 Ok(res) => {
-                    collect_paths(res, &mut pending, &root_path, filter_ignored);
-                    drain_ready(&rx, &mut pending, &root_path, filter_ignored);
+                    let filter = filter_ignored.then_some(&mut rules);
+                    collect_paths(res, &mut pending, &root_path, filter);
+                    let filter = filter_ignored.then_some(&mut rules);
+                    drain_ready(&rx, &mut pending, &root_path, filter);
                     if !pending.is_empty() {
                         let paths: Vec<String> = pending.drain().collect();
                         sink(paths);
@@ -666,10 +962,10 @@ fn drain_ready(
     rx: &std::sync::mpsc::Receiver<notify::Result<notify::Event>>,
     pending: &mut HashSet<String>,
     root: &Path,
-    filter_ignored: bool,
+    mut filter: Option<&mut IgnoreRules>,
 ) {
     while let Ok(res) = rx.try_recv() {
-        collect_paths(res, pending, root, filter_ignored);
+        collect_paths(res, pending, root, filter.as_deref_mut());
     }
 }
 
@@ -677,24 +973,36 @@ fn collect_paths(
     res: notify::Result<notify::Event>,
     pending: &mut HashSet<String>,
     root: &Path,
-    filter_ignored: bool,
+    mut filter: Option<&mut IgnoreRules>,
 ) {
     let event = match res {
         Ok(e) => e,
         Err(_) => return,
     };
     for path in event.paths {
-        if filter_ignored && path_is_ignored(&path, root) {
-            continue;
+        if let Some(rules) = filter.as_deref_mut() {
+            if changes_ignore_rules(&path) {
+                rules.forget_cached();
+            }
+            if path_is_ignored(&path, root, rules) {
+                continue;
+            }
         }
         pending.insert(path.to_string_lossy().to_string());
         if let Some(parent) = path.parent() {
-            let p: PathBuf = parent.to_path_buf();
-            if !filter_ignored || !path_is_ignored(&p, root) {
-                pending.insert(p.to_string_lossy().to_string());
+            let hidden = match filter.as_deref_mut() {
+                Some(rules) => path_is_ignored(parent, root, rules),
+                None => false,
+            };
+            if !hidden {
+                pending.insert(parent.to_string_lossy().to_string());
             }
         }
     }
+}
+
+fn changes_ignore_rules(path: &Path) -> bool {
+    path.file_name().is_some_and(|name| name == ".gitignore") || path.ends_with(".git/info/exclude")
 }
 
 #[cfg(test)]
@@ -712,13 +1020,56 @@ mod tests {
             }
             std::fs::write(&path, b"commit").unwrap();
             assert!(
-                !path_is_ignored(&path, &root),
+                !path_is_ignored(&path, &root, &mut IgnoreRules::for_path(&root)),
                 "{relative} should be observed"
             );
         }
         let config = root.join(".git/config");
         std::fs::write(&config, b"config").unwrap();
-        assert!(path_is_ignored(&config, &root));
+        assert!(path_is_ignored(
+            &config,
+            &root,
+            &mut IgnoreRules::for_path(&root)
+        ));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn watcher_follows_the_repository_gitignore_for_directories() {
+        let root = std::fs::canonicalize(temp_dir("gitignore-watch-filter")).unwrap();
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        std::fs::write(root.join(".gitignore"), "build/\n*.log\n").unwrap();
+        for dir in ["build/out", "target/src", "pkg/build"] {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        std::fs::write(root.join("debug.log"), b"log").unwrap();
+        let mut rules = IgnoreRules::for_path(&root);
+
+        assert!(path_is_ignored(
+            &root.join("build/out/a.o"),
+            &root,
+            &mut rules
+        ));
+        assert!(path_is_ignored(&root.join("pkg/build"), &root, &mut rules));
+        assert!(!path_is_ignored(
+            &root.join("target/src/main.rs"),
+            &root,
+            &mut rules
+        ));
+        assert!(!path_is_ignored(&root.join("debug.log"), &root, &mut rules));
+
+        std::fs::write(root.join(".gitignore"), "target/\n").unwrap();
+        rules.forget_cached();
+        assert!(path_is_ignored(
+            &root.join("target/src/main.rs"),
+            &root,
+            &mut rules
+        ));
+        assert!(!path_is_ignored(
+            &root.join("build/out/a.o"),
+            &root,
+            &mut rules
+        ));
         let _ = std::fs::remove_dir_all(root);
     }
 
