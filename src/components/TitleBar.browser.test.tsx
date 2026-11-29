@@ -1,6 +1,3 @@
-// Archived embedded browser (#62): the title bar's "open browser" action is
-// compiled out with the feature, independently of platform capabilities.
-
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { createStore } from "zustand/vanilla";
@@ -67,7 +64,6 @@ describe("title-bar browser gating", () => {
   it("hides the browser button in a build without the feature", () => {
     act(() => root.render(createElement(TitleBar)));
     expect(container.querySelector('[aria-label="open browser"]')).toBeNull();
-    // The rest of the title bar is untouched.
     expect(container.querySelector('[aria-label="open github"]')).not.toBeNull();
     expect(container.querySelector('[aria-label="open review"]')).not.toBeNull();
   });

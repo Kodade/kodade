@@ -1,18 +1,3 @@
-// The v2 shell's dedicated KödWork task surface (#95, #97).
-//
-// A running or finished task is its own top-level destination — like Claude
-// Cowork or ChatGPT's task views — completely independent of whatever project
-// is active or whatever KödChat workspace is open on the Code tab. Selecting a
-// task (from the sidebar, from a native KödWork notification, or from an
-// Agents-tab launch) only ever writes `agentsStore.selectedRunTaskId` and
-// `shellLayout.activeTab`; it never touches the active project or a
-// files-store tab, so switching away and back never bleeds state either way.
-//
-// Reuses `agentsStore.selectedRunTaskId` rather than a new store: the Agents
-// tab already tracked "which run is being looked at" for its own (now
-// removed) embedded run pane, and that selection is exactly what this tab
-// needs to mirror.
-
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
 import { agentsStore as defaultAgentsStore, kodworkStore } from "../../store/appStore";

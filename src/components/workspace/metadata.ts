@@ -1,7 +1,5 @@
 import type { WorkspaceSession } from "../../activity/activity";
 
-// All sidebar copy is derived from the projection's low-sensitivity metadata.
-// Deliberately never add terminal output or an inferred approval request here.
 export function reliableStatusText(session: WorkspaceSession): string {
   if (session.attention === "needs-user") return "Needs your attention";
   if (session.attention === "unread") return "Unread activity";

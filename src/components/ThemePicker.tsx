@@ -1,9 +1,6 @@
 import { useStore } from "zustand";
 import { themeStore } from "../store/appStore";
 
-// Unobtrusive theme picker for the sidebar footer: System / Light / Dark.
-// "System" follows the OS with zero config. Thin view over the theme store —
-// selecting persists and re-skins the whole app live.
 export function ThemePicker() {
   const selection = useStore(themeStore, (s) => s.selection);
   const themes = useStore(themeStore, (s) => s.themes);

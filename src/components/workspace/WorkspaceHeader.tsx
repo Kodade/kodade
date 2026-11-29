@@ -10,8 +10,6 @@ export function WorkspaceHeader({
   query: string;
   onQueryChange(query: string): void;
   actions: WorkspaceActions;
-  // Optional agent quick-launch control (store-connected, injected so this
-  // header stays a pure component for the sidebar seam tests).
   launcher?: ReactNode;
 }) {
   const addTriggerRef = useRef<HTMLButtonElement>(null);

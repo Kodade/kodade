@@ -1,9 +1,3 @@
-// M10g: unit coverage for resolveTemplate's platform-conditional `windows`
-// override, isolated from any specific CLI adapter. The adapter-level tests
-// (adapters.test.ts) prove the real catalog wiring; this proves the
-// resolution primitive itself for every base kind and the fallback when a
-// Windows-only ScanContext field is unexpectedly absent.
-
 import { describe, expect, it } from "vitest";
 import { resolveTemplate } from "./locations";
 import type { ScanContext } from "./model";
@@ -59,17 +53,12 @@ describe("resolveTemplate", () => {
   });
 
   it("a template with no `windows` override stays home-relative on windows too", () => {
-    // The common case (Claude Code, Codex, Grok): no override means the
-    // default base/segments resolve on every platform, unchanged.
     expect(
       resolveTemplate({ base: "home", segments: [".codex", "config.toml"] }, WINDOWS),
     ).toBe("C:\\Users\\Keith\\.codex\\config.toml");
   });
 
   it("falls back to `home` if an appData field is unexpectedly unset on windows", () => {
-    // Defensive fallback: config_env should always populate these on real
-    // Windows, but a missing value must degrade to something sane, never
-    // produce a broken/undefined path segment.
     const windowsNoAppData: ScanContext = {
       home: "C:\\Users\\Keith",
       platform: "windows",

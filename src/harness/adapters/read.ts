@@ -1,7 +1,3 @@
-// Dependency-light KödHarness read engine. It is shared by the desktop's full
-// adapters and KödLocal's bundled Node CLI without pulling mutation parsers into
-// the headless bundle.
-
 import { PROVIDERS } from "../../providers/catalog";
 import type { ConfigIpc, FileRead } from "../../ipc/contract";
 import type { ArtifactLocation, HarnessAdapter, LocationScan } from "../contract";

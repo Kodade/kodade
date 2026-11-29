@@ -1,18 +1,3 @@
-// The v2 shell's sidebar (issue #62, slice b): ONE list of workspaces.
-//
-// A workspace in v2 is a project, and everything running in it — chats,
-// terminals, and tasks — lists inside its expanded row. There are no branded
-// section headings here: the v1 sidebar's separate KödChat and KödWork
-// sections collapse into a single "Workspaces" list.
-//
-// This component is mounted only by ShellV2. The v1 sidebar (ProjectsSidebar)
-// is untouched, and both share the same chrome, rows, and rail.
-//
-// The workspace row's single `+` is deliberately chat-only for now: creating a
-// terminal from the sidebar lands with the Code tab slice, and task creation
-// moves to the Agents tab in a later phase. Until then the button keeps its
-// accurate "New chat" labels rather than growing a menu that would be rebuilt.
-
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
 import {
@@ -65,8 +50,6 @@ export function WorkspacesSidebar() {
   );
 }
 
-// The one v2 list. Stores are injectable so the section can be tested without
-// the app's singletons, matching the v1 sections' seam.
 export function WorkspacesSection({
   projectsStore = appStore,
   chatThreadsStore = chatStore,
@@ -78,7 +61,6 @@ export function WorkspacesSection({
   chatThreadsStore?: StoreApi<ChatState>;
   workStore?: StoreApi<KodworkState>;
   activity?: ActivityModule;
-  // Injectable so the KödWork-disabled build can be tested directly.
   manifest?: ReleaseManifest;
 } = {}) {
   const projects = useStore(projectsStore, (s) => s.projects);
@@ -95,12 +77,8 @@ export function WorkspacesSection({
 
   if (projects.length === 0) return null;
 
-  // Same compile-time boundary the v1 sidebar honors: a build without KödWork
-  // shows no task rows and does not count work sessions.
   const workEnabled = manifest.features.work;
 
-  // Attention/status projection for task grouping, same source the v1 task
-  // inbox uses.
   const view = activity.workspaceView(Date.now());
   const projectedGroup = new Map<string, WorkspaceGroupKind>(
     view.groups.flatMap((group) =>
@@ -109,8 +87,6 @@ export function WorkspacesSection({
   );
 
   return (
-    // No visible heading: the sidebar's chrome title already says
-    // "workspaces", and repeating it directly underneath read as clutter.
     <section className="mb-4" aria-label="Workspaces" data-testid="workspaces">
       <div className="mt-1 space-y-0.5">
         {projects.map((project) => {
@@ -127,10 +103,6 @@ export function WorkspacesSection({
             0,
           );
           const open = expanded[project.id] ?? project.id === activeProjectId;
-          // Every project remembers its own last selection, but only the
-          // ACTIVE project's session is actually on screen — highlighting the
-          // remembered row in every expanded project read as four open
-          // windows at once.
           const activeSessionId =
             project.id === activeProjectId
               ? activeSessionByProject[project.id]
@@ -187,8 +159,6 @@ export function WorkspacesSection({
                                 .activateSession(project.id, session.id);
                             }}
                             onClose={() => {
-                              // Closing a root closes its whole split group; a
-                              // split child closes on its own.
                               const store = projectsStore.getState();
                               if (session.id === group.root.id) {
                                 void store.closeWorkspace(session.id);
@@ -206,11 +176,6 @@ export function WorkspacesSection({
                       sessions={workSessions}
                       tasks={tasks}
                       projectedGroup={projectedGroup}
-                      // A task opens on its OWN dedicated tab (#95, #97), never
-                      // inside the Agents tab or the Code tab's workspace: point
-                      // the Task tab at it first, then switch — the active
-                      // project and whatever KödChat workspace is open elsewhere
-                      // stay exactly as they were.
                       onOpen={(taskId) => {
                         void openAgentRun(
                           workStore,
@@ -226,8 +191,6 @@ export function WorkspacesSection({
                         });
                       }}
                       onClose={(taskId) => {
-                        // Drop the run's selection if it was showing, then close
-                        // the session (which removes its task document).
                         if (agentsStore.getState().selectedRunTaskId === taskId) {
                           agentsStore.getState().selectRun(null);
                         }

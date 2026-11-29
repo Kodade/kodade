@@ -1,14 +1,7 @@
-// The MCP safe-merge engine, tested headless. The invariant that matters:
-// adding one server changes exactly one key and leaves every other byte of the
-// file untouched — comments, ordering, and hand-tuned formatting survive — and a
-// config we can't fully parse aborts the merge before any write.
-
 import { describe, expect, it } from "vitest";
 import { mergeMcpServer, parseByFormat, removeMcpServer } from "./merge";
 
 describe("mergeMcpServer — codex config.toml (append-only, format-preserving)", () => {
-  // A config.toml "full of third-party servers" with comments and blank lines —
-  // exactly the hand-tuned file the plan's Done scenario protects.
   const TOML = `# my codex config
 model = "gpt-5.6-terra"
 
@@ -28,25 +21,20 @@ command = "notion-mcp"
     });
 
     expect(merge.touchedKey).toBe("mcp_servers.bridgememory");
-    // The append-only strategy guarantees the strongest possible claim: the new
-    // file literally STARTS WITH the old one (every prior byte is preserved).
     expect(merge.after.startsWith(TOML.replace(/\s*$/, ""))).toBe(true);
-    // Every original line is still present, in order, byte-for-byte.
     for (const line of TOML.split("\n")) {
       expect(merge.after).toContain(line);
     }
-    // The new table is present with its command.
     expect(merge.after).toContain("[mcp_servers.bridgememory]");
     expect(merge.after).toContain('command = "kodade-mcp"');
 
-    // Re-parsing proves exactly one server was added and the neighbors survived.
     const parsed = parseByFormat(merge.after, "toml") as {
       mcp_servers: Record<string, unknown>;
       model: string;
     };
     expect(Object.keys(parsed.mcp_servers).sort()).toEqual(["bridgememory", "github", "notion"]);
     expect(parsed.mcp_servers.github).toEqual({ command: "gh-mcp", args: ["serve"] });
-    expect(parsed.model).toBe("gpt-5.6-terra"); // config outside the map untouched
+    expect(parsed.model).toBe("gpt-5.6-terra");
   });
 
   it("the diff is additions only (no removed lines)", () => {
@@ -55,7 +43,7 @@ command = "notion-mcp"
       config: { command: "kodade-mcp" },
     });
     expect(merge.diff).toHaveLength(1);
-    expect(merge.diff[0].before).toBe(""); // nothing removed
+    expect(merge.diff[0].before).toBe("");
     expect(merge.diff[0].after).toContain("[mcp_servers.bridgememory]");
   });
 
@@ -73,7 +61,7 @@ command = "notion-mcp"
   });
 
   it("has no trailing newline in the source: still glues a clean blank-line-separated hunk", () => {
-    const before = '[mcp_servers.github]\ncommand = "gh-mcp"'; // no trailing "\n"
+    const before = '[mcp_servers.github]\ncommand = "gh-mcp"';
     const merge = mergeMcpServer(before, "toml", "mcp_servers", {
       name: "svc",
       config: { command: "svc-mcp" },
@@ -87,10 +75,8 @@ command = "notion-mcp"
       name: "svc",
       config: { command: "svc-mcp" },
     });
-    // Every prior byte survives AND the appended hunk uses the same "\r\n" —
-    // no bare "\n" introduced into an otherwise all-CRLF file.
     expect(merge.after.startsWith(before)).toBe(true);
-    expect(merge.after).not.toMatch(/[^\r]\n/); // every \n is preceded by \r
+    expect(merge.after).not.toMatch(/[^\r]\n/);
   });
 
   it("updates a same-name Ködade-owned server when its scoped args change", () => {
@@ -159,7 +145,7 @@ command = "gh-mcp"
       config: { command: "svc-mcp" },
     });
     expect(merge.after.startsWith(before.replace(/\s*$/, ""))).toBe(true);
-    expect(merge.after.charCodeAt(0)).toBe(0xfeff); // BOM byte preserved verbatim
+    expect(merge.after.charCodeAt(0)).toBe(0xfeff);
   });
 });
 
@@ -178,8 +164,8 @@ describe("mergeMcpServer — .mcp.json / jsonc (localized edit, comments survive
       config: { command: "kodade-mcp" },
     });
     expect(merge.touchedKey).toBe("mcpServers.bridgememory");
-    expect(merge.after).toContain("// servers my project uses"); // comment survives
-    expect(merge.after).toContain('"github": { "command": "gh-mcp" }'); // neighbor byte-identical
+    expect(merge.after).toContain("// servers my project uses");
+    expect(merge.after).toContain('"github": { "command": "gh-mcp" }');
 
     const parsed = parseByFormat(merge.after, "jsonc") as {
       mcpServers: Record<string, unknown>;
@@ -444,7 +430,6 @@ ${comment}  "mcpServers": {
       name: "bridgememory",
       config: { command: "kodade-mcp" },
     });
-    // The BOM byte survives verbatim; the rest of the merge behaves identically.
     expect(merge.after.charCodeAt(0)).toBe(0xfeff);
     const parsed = parseByFormat(merge.after, "jsonc") as { mcpServers: Record<string, unknown> };
     expect(Object.keys(parsed.mcpServers).sort()).toEqual(["bridgememory", "github"]);
@@ -497,7 +482,7 @@ describe("mergeMcpServer — brand-new file", () => {
 
 describe("mergeMcpServer — refusals (the safety gate)", () => {
   it("aborts on a corrupt TOML source before producing any output", () => {
-    const corrupt = "[mcp_servers.github]\ncommand = \n"; // missing value
+    const corrupt = "[mcp_servers.github]\ncommand = \n";
     expect(() =>
       mergeMcpServer(corrupt, "toml", "mcp_servers", { name: "x", config: { command: "x" } }),
     ).toThrow(/not valid TOML/);
@@ -548,20 +533,13 @@ describe("mergeMcpServer — refusals (the safety gate)", () => {
   });
 
   it("aborts when mcp_servers is already defined as a non-table TOML value", () => {
-    // M10g: this now aborts BEFORE attempting the merge at all, with a
-    // friendlier message naming the real cause (previously it built an
-    // invalid TOML document and only failed on re-parse with a raw error).
     const before = 'mcp_servers = "oops"\n';
     expect(() =>
       mergeMcpServer(before, "toml", "mcp_servers", { name: "x", config: { command: "x" } }),
     ).toThrow(/is not an object in this TOML config/);
   });
 
-  // --- M10g regressions: defects found by the fuzz corpus (merge.fuzz.test.ts) ---
-
   it("aborts cleanly when mcp_servers is an array (JSONC) instead of crashing jsonc-parser", () => {
-    // Before this fix, jsonc-parser's `modify` threw a raw, unwrapped internal
-    // error ("Can not add index to parent of type array") for this input.
     const before = '{ "mcpServers": [1, 2, 3] }';
     expect(() =>
       mergeMcpServer(before, "jsonc", "mcpServers", { name: "x", config: { command: "x" } }),
@@ -576,11 +554,6 @@ describe("mergeMcpServer — refusals (the safety gate)", () => {
   });
 
   it("gives a clear, actionable message when mcp_servers is an inline TOML table", () => {
-    // An inline table is frozen by the TOML spec: appending a
-    // `[mcp_servers.name]` header to "extend" it is invalid TOML. Before this
-    // fix the merge produced that invalid document and only failed on
-    // re-parse with a confusing raw parser error; no bytes are ever written
-    // either way (the throw happens before mergeMcpServer returns).
     const before = 'mcp_servers = { github = { command = "gh-mcp" } }\n';
     expect(() =>
       mergeMcpServer(before, "toml", "mcp_servers", { name: "svc", config: { command: "x" } }),

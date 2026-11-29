@@ -1,8 +1,3 @@
-// The v2 Editor tab's auto-switch rule, driven against the REAL files store
-// (issue #62). A mirror mock would only prove the rule agrees with itself; the
-// point here is that every tab action the app actually calls lands on the
-// right side of the line.
-
 import { beforeEach, describe, expect, it } from "vitest";
 import { MockFiles } from "../../ipc/mock";
 import { createFilesStore } from "../../store/files";
@@ -12,8 +7,6 @@ import type { Tab } from "../../store/tabs";
 const github: Tab = { kind: "github" };
 const review: Tab = { kind: "review" };
 
-// A store plus the shell's subscription: `switches` counts the times the v2
-// shell would have pulled itself onto the Editor tab.
 function harness() {
   const files = new MockFiles();
   files.tree.set("/repo", [
@@ -53,9 +46,6 @@ describe("Editor auto-switch against the files store", () => {
     ctx.act().openReviewTab();
     expect(ctx.switched()).toBe(2);
 
-    // Pressing github again while its tab already exists — and while the files
-    // store's active tab does not even change on the second press — is still a
-    // request to look at it.
     ctx.act().openGithubTab();
     expect(ctx.switched()).toBe(3);
     ctx.act().openGithubTab();
@@ -69,8 +59,6 @@ describe("Editor auto-switch against the files store", () => {
     ctx.act().openBrowserTab();
     expect(ctx.switched()).toBe(1);
 
-    // Native navigation and redirects re-write the tab in place. Yanking the
-    // user off the Code tab every time a page redirects is the bug.
     ctx.act().setBrowserUrl("https://kodade.com");
     ctx.act().setBrowserUrl("https://kodade.com/docs");
     expect(ctx.switched()).toBe(1);
@@ -87,8 +75,6 @@ describe("Editor auto-switch against the files store", () => {
     expect(ctx.switched()).toBe(1);
     await ctx.act().selectFile("/repo/b.ts");
     expect(ctx.switched()).toBe(2);
-    // Re-clicking the file that is already open still counts: the user asked
-    // for the editor.
     await ctx.act().selectFile("/repo/b.ts");
     expect(ctx.switched()).toBe(3);
   });
@@ -100,22 +86,17 @@ describe("Editor auto-switch against the files store", () => {
     ctx.act().openGithubTab();
     const before = ctx.switched();
 
-    // Closing the active tab activates a neighbor — Cmd+W must not teleport
-    // the user to the Editor tab.
     ctx.act().closeTab(github);
     expect(ctx.act().activeTab).toEqual({ kind: "file", path: "/repo/b.ts" });
     ctx.act().closeTab({ kind: "file", path: "/repo/b.ts" });
     expect(ctx.act().activeTab).toEqual({ kind: "file", path: "/repo/a.ts" });
 
-    // Cycling is a shortcut within whatever tab the user is already on.
     ctx.act().openGithubTab();
     const cycled = ctx.switched();
     ctx.act().cycleTab(1);
     ctx.act().cycleTab(-1);
     expect(cycled).toBe(before + 1);
 
-    // The tab strip lives inside the Editor tab; clicking it can't be a
-    // request to go there.
     ctx.act().activateTab({ kind: "file", path: "/repo/a.ts" });
     expect(ctx.switched()).toBe(cycled);
   });
@@ -125,7 +106,6 @@ describe("Editor auto-switch against the files store", () => {
       { name: "c.ts", path: "/other/c.ts", isDir: false },
     ]);
 
-    // Session one: work in /repo, then leave it.
     await ctx.act().setRoot("/repo");
     await ctx.act().selectFile("/repo/a.ts");
     ctx.act().openGithubTab();
@@ -136,7 +116,6 @@ describe("Editor auto-switch against the files store", () => {
     await ctx.act().setRoot("/repo");
     const before = ctx.switched();
 
-    // A restart-style restore onto a fresh store: housekeeping, not a gesture.
     const second = harness();
     await second.act().setRoot("/repo");
     await second.act().restoreTabs("/repo", saved);
@@ -147,11 +126,9 @@ describe("Editor auto-switch against the files store", () => {
     expect(second.act().activeTab).toEqual(github);
     expect(second.switched()).toBe(0);
 
-    // Returning to the project and clicking an already-open file IS a gesture.
     await second.act().selectFile("/repo/a.ts");
     expect(second.switched()).toBe(1);
 
-    // The re-root in this store changed nothing either.
     expect(ctx.switched()).toBe(before);
   });
 });

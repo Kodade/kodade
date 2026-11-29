@@ -1,15 +1,3 @@
-// The v2 tabbed shell frame (issue #62).
-//
-// Sidebar on the left, a keep-alive tab host on the right. Code holds the
-// chat/terminal split (CodeTab); Editor holds the editor beside the workspace
-// files; Agents holds the personas and their runs. Tab content mounts once and
-// is only ever hidden, so switching tabs never unmounts a live terminal or
-// editor.
-//
-// This whole component is gated twice: the `shell` release feature must be
-// compiled in AND the user must not have taken the v2.0 escape hatch back to
-// the classic v1 shell (#65).
-
 import { useEffect, useRef } from "react";
 import {
   Group,
@@ -38,7 +26,6 @@ import {
 } from "./shell-layout";
 import { isEditorOpenIntent, panelFlagsFor } from "./editor-activation";
 
-// Same separator styling as the v1 shell.
 const SEP =
   "w-px cursor-col-resize bg-border transition-colors data-[active]:bg-accent hover:bg-accent";
 
@@ -63,9 +50,6 @@ export function ShellV2() {
     tabs: round2(100 - sidebarPct),
   };
 
-  // Same rail hazard as the files pane: the sidebar's old fixed 44px constraint
-  // is reconciled AFTER this parent effect, so leaving rail mode needs the
-  // next-frame reassert or the sidebar stays stranded at its rail width.
   useEffect(() => {
     shellGroupRef.current?.setLayout(shellLayoutSizes);
     if (sidebarMode === "rail") return;
@@ -74,13 +58,8 @@ export function ShellV2() {
       sidebarRef.current?.resize(`${sidebarPct}%`);
     });
     return () => cancelAnimationFrame(frame);
-    // shellLayoutSizes is derived from sidebarPct alone.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sidebarPct, sidebarMode]);
 
-  // The sidebar's own drag, with the same rules as the editor split: only a
-  // user interaction writes, and a width measured while the sidebar is a fixed
-  // 44px rail is not a width the user chose.
   const onShellLayoutChanged = (next: Layout, meta: LayoutChangedMeta) => {
     if (!meta.isUserInteraction || sidebarMode === "rail") return;
     const pct = next.sidebar;
@@ -91,14 +70,6 @@ export function ShellV2() {
     state.setShellLayout({ ...state.shellLayout, sidebarPct: clamped });
   };
 
-  // Reapply the editor split when the files pane leaves its 44px rail — the
-  // same hazard and the same next-frame reassert the v1 shell documents: the
-  // rail's old fixed constraint is reconciled AFTER this parent effect, so the
-  // first call is clamped and the pane can stay stranded at 44px.
-  //
-  // activeTab is a dependency because the Editor tab mounts LAZILY: booting on
-  // another tab leaves editorGroupRef null, and without this the effect would
-  // never run again to size the Group once Editor is first shown.
   useEffect(() => {
     editorGroupRef.current?.setLayout(editorLayout);
     if (filesCollapsed) return;
@@ -107,13 +78,8 @@ export function ShellV2() {
       filesRef.current?.resize(`${filesPct}%`);
     });
     return () => cancelAnimationFrame(frame);
-    // editorLayout is derived from filesPct alone.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filesPct, filesCollapsed, shellLayout.activeTab]);
 
-  // Only a drag writes geometry: the imperative setLayout calls above report
-  // isUserInteraction=false, and a split measured while the files rail is
-  // collapsed to its fixed 44px is not a width the user chose.
   const onEditorLayoutChanged = (next: Layout, meta: LayoutChangedMeta) => {
     if (!meta.isUserInteraction || filesCollapsed) return;
     const pct = next.files;
@@ -127,16 +93,6 @@ export function ShellV2() {
     });
   };
 
-  // Auto-switch: surfaces that open a files-store tab (the title bar's GitHub /
-  // review / browser actions, KödChat's review + link handoffs, the file tree)
-  // are otherwise invisible while the user sits on the Code tab.
-  //
-  // ONE subscription is the choke point rather than wrappers around each call
-  // site: every one of those paths ends in the same files-store write, and the
-  // store states its intent there (openIntentCount) instead of making this
-  // guess from the shape of the write. Because this component only ever mounts
-  // under the tabbed shell, a user on the classic v1 shell never installs the
-  // subscription.
   useEffect(() => {
     return filesStore.subscribe((next, prev) => {
       if (!isEditorOpenIntent(next, prev)) return;
@@ -146,13 +102,6 @@ export function ShellV2() {
     });
   }, []);
 
-  // `editor.panels` is a write-only mirror of the GitHub/review tabs that are
-  // open right now, kept for a later Phase 3 surface to read.
-  //
-  // It deliberately does NOT restore anything: the files store persists tabs
-  // PER ROOT and reopens the GitHub/review tabs itself, while this flag is
-  // shell-global — restoring from it would inject panels into every project
-  // the user visits.
   useEffect(() => {
     const state = appStore.getState();
     const { panels } = state.shellLayout.editor;
@@ -164,8 +113,6 @@ export function ShellV2() {
     });
   }, [openTabs, shellLayout.editor.panels]);
 
-  // Tab SELECTION lives in the title bar (the pill group); this component only
-  // renders whatever `shellLayout.activeTab` currently says.
   const tabs: KeepAliveTab[] = [
     {
       id: "agents",
@@ -196,8 +143,6 @@ export function ShellV2() {
             disabled={filesCollapsed}
             disableDoubleClick={filesCollapsed}
           />
-          {/* Files keeps its rail treatment (issue #8): collapsed is a fixed
-              44px rail holding the re-open affordance, never 0. */}
           <Panel
             panelRef={filesRef}
             id="files"
@@ -214,11 +159,6 @@ export function ShellV2() {
   ];
 
   return (
-    // The sidebar sits outside the tab host so its state and scroll position
-    // survive every tab switch — it is a sibling PANEL of the host, not a child
-    // of it, so the shared separator can resize it without ever remounting a
-    // tab. Rail mode keeps the same fixed 44px width the v1 shell gives it, and
-    // the same rail the v1 sidebar renders.
     <Group
       groupRef={shellGroupRef}
       className="flex min-h-0 min-w-0 max-w-full flex-1 overflow-hidden"

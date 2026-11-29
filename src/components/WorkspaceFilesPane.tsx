@@ -17,9 +17,6 @@ import { FilesPaneToggle } from "./FilesPaneToggle";
 import { RemoteFilesPane } from "./RemoteFilesPane";
 import { RELEASE_MANIFEST } from "../release/manifest";
 
-// The far-right pane always owns file navigation. Local projects use the
-// native file manager; pinned remote projects swap in their read-only SSH
-// tree. Opening a remote file still previews it in the editor pane.
 export function WorkspaceFilesPane({
   projectsStore = appStore,
   remoteFilesStore = defaultRemoteFilesStore,
@@ -48,8 +45,6 @@ export function WorkspaceFilesPane({
     ? remoteTargetForProjectId(remoteTargets, activeProjectId)
     : null;
 
-  // Collapsed (issue #8): the pane is a fixed 44px rail — just the re-open
-  // affordance at the top, mirroring the projects sidebar's rail mode.
   if (filesCollapsed) {
     return (
       <section

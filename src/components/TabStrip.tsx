@@ -9,21 +9,14 @@ import { encodeTab, tabsEqual, type Tab as TabModel } from "../store/tabs";
 import { remoteTargetKey } from "../ssh/model";
 import { remoteTargetLabels } from "../ssh/labels";
 
-// The editor tab strip (v1.1). A thin view over the files store: renders one
-// tab per open file, marks the active one, dots dirty files, and dispatches
-// open/close. All ordering/dedup/neighbor logic lives in the store. Overflowing
-// tabs scroll horizontally (no dropdown) so the density stays flat.
 export function TabStrip() {
   const openTabs = useStore(filesStore, (s) => s.openTabs);
   const activeTab = useStore(filesStore, (s) => s.activeTab);
   const dirtyPaths = useStore(filesStore, (s) => s.dirtyPaths);
   const editorStatus = useStore(filesStore, (s) => s.editorStatus);
   const tabModes = useStore(filesStore, (s) => s.tabModes);
-  // KödWork tab labels come from the task's distilled title (never the outcome
-  // text itself), falling back to the fixed label until the task loads.
   const kodworkTasks = useStore(kodworkStore, (s) => s.tasks);
 
-  // Disambiguating labels: two files with the same basename get a parent suffix.
   const filePaths = useMemo(
     () => openTabs.filter((tab) => tab.kind === "file").map((tab) => tab.path),
     [openTabs],
@@ -50,7 +43,6 @@ export function TabStrip() {
         {openTabs.map((tab) => {
           const isActive = tabsEqual(tab, activeTab);
           const path = tab.kind === "file" ? tab.path : null;
-          // Dirty when stashed-dirty, or the active file with unsaved edits.
           const isDirty =
             tab.kind === "file" &&
             !viewerKind(tab.path) &&
@@ -100,7 +92,6 @@ export function TabStrip() {
   );
 }
 
-// A checklist glyph: KödWork's plan-driven progress surface.
 export function KodworkIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" className="h-4 w-4">
@@ -110,7 +101,6 @@ export function KodworkIcon() {
   );
 }
 
-// A split-diff glyph: two stacked change bars, matching KödPR's read surface.
 export function ReviewIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" className="h-4 w-4">
@@ -120,8 +110,6 @@ export function ReviewIcon() {
   );
 }
 
-// Bare filename for a remote preview tab label — POSIX split, not the local
-// platform's native-path splitter (a remote path always uses '/').
 function remoteFileLabel(path: string): string {
   const idx = path.lastIndexOf("/");
   return idx === -1 ? path : path.slice(idx + 1);
@@ -181,21 +169,15 @@ function Tab({
                     : "github issues and pull requests"
       }
       onClick={() => filesStore.getState().activateTab(tab)}
-      // Middle-click closes the tab (matches editors/browsers).
       onAuxClick={(e) => {
         if (e.button === 1) close(e);
       }}
-      // Same flush, full-height box as before — only the fill is softened. The
-      // top corners round so the active tab reads as a card lifting off the
-      // strip instead of a hard rectangle; the bottom stays square where it
-      // meets the editor.
       className={`group flex h-full cursor-pointer items-center gap-1.5 rounded-t-md border-r border-border px-3 text-xs whitespace-nowrap ${
         active
           ? "bg-bg text-text"
           : "text-text-dim hover:bg-surface-hover/50 hover:text-text"
       }`}
     >
-      {/* Dirty dot (the app's unsaved-changes language) shown before the name. */}
       {dirty && (
         <span
           className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
@@ -214,10 +196,6 @@ function Tab({
         />
       )}
       <span className="truncate">{label}</span>
-      {/* Close affordance: an x that appears on hover (or always for the active
-          tab so it's always closable without hunting). While invisible it's also
-          pointer-events-none so a click on the hidden × activates the tab instead
-          of closing it (it re-enables on hover / when active). */}
       <button
         type="button"
         aria-label={`close ${label}`}
@@ -252,8 +230,6 @@ export function BrowserIcon() {
   );
 }
 
-// A dashed-outline document — the "remote, read-only" visual language shared
-// by both the file-tree tab and the individual preview tab.
 export function RemoteFileIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" className="h-4 w-4">

@@ -55,8 +55,6 @@ describe("TitleBar", () => {
     ).toBeNull();
   });
 
-  // The v2 shell shipped in v2.0.0 (#65); the escape hatch back to the classic
-  // layout stays in the title bar for one release.
   it("keeps the shell tabs out of the title bar while the classic layout is in use", () => {
     act(() => root.render(<TitleBar />));
 
@@ -85,8 +83,6 @@ describe("TitleBar", () => {
       "false",
       "false",
     ]);
-    // Only elements carrying the attribute start a window drag, so the pills
-    // stay clickable.
     for (const tab of tabs) {
       expect(tab.hasAttribute("data-tauri-drag-region")).toBe(false);
     }
@@ -114,7 +110,6 @@ describe("TitleBar", () => {
       "shell-panel-task",
       "shell-panel-editor",
     ]);
-    // Only the selected pill is in the tab order (roving focus).
     expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, 0, -1, -1]);
 
     const tablist = container.querySelector<HTMLElement>(
@@ -134,7 +129,6 @@ describe("TitleBar", () => {
     );
     expect(appStore.getState().shellLayout.activeTab).toBe("editor");
 
-    // Wraps around, and focus follows selection.
     act(() =>
       tablist.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
@@ -155,11 +149,6 @@ describe("TitleBar", () => {
     expect(appStore.getState().shellV2Enabled).toBe(false);
   });
 
-  // Regression for #95: a KödWork task starting (or already running) must
-  // never remove the top-of-window Agent/Code/Task/Editor switcher. Nothing
-  // in this component reads task/run state — `showShellTabs` only ever
-  // depends on the static shell feature flag and `shellV2Enabled` — so this
-  // pins that invariant against a future coupling that could reintroduce it.
   it("keeps every pill rendered and clickable while the Task tab is active", () => {
     act(() =>
       appStore.setState({
@@ -185,7 +174,6 @@ describe("TitleBar", () => {
       "false",
     ]);
 
-    // The switcher stays functional too, not just present.
     act(() => tabs[1].click());
     expect(appStore.getState().shellLayout.activeTab).toBe("code");
   });

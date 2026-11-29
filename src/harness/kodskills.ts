@@ -111,9 +111,6 @@ function requiredString(value: unknown, label: string): string {
   return value;
 }
 
-// Parse and independently verify the bundle before any target is inspected or
-// any mutation can be planned. The manifest is the declaration; bundled bytes
-// must match it exactly with no missing or undeclared skill files.
 export function parseKodSkillsBundle(bundle: KodSkillsPackBundle): KodSkillsPack {
   let raw: RawManifest;
   try {
@@ -182,9 +179,6 @@ export function parseKodSkillsBundle(bundle: KodSkillsPackBundle): KodSkillsPack
   };
 }
 
-// KödSkills is global CLI setup. Discovery may include legacy and compatibility
-// roots, but app-managed installs use each provider's preferred catalog target.
-// Physical targets are deduplicated before any plans are built.
 export function resolveKodSkillsTargets(ctx: ScanContext, pro: boolean): KodSkillsTarget[] {
   const ownerIds = pro
     ? [
@@ -218,9 +212,6 @@ function parseMarker(text: string, pack: KodSkillsPack, skill: KodSkill): Proven
       typeof marker.packVersion !== "string" ||
       !Array.isArray(marker.files)
     ) return null;
-    // A marker is only provenance when its hashes match a version actually
-    // present in the vendored manifest. Today pack.json carries one known
-    // version, so compare against that version's declared skill hashes.
     if (!equalFiles(marker.files, skill.files)) {
       return null;
     }
@@ -311,8 +302,6 @@ async function inspectExisting(
   return { ...base, snapshot: snapshot.files, status: "installed", eligible: true, reason: "already installed" };
 }
 
-// Inspect every skill/physical target pair. Reads only: this is the model the
-// picker renders and the immutable input later batch planning revalidates.
 export async function inspectKodSkills(
   config: ConfigIpc,
   ctx: ScanContext,
@@ -393,9 +382,6 @@ function eligibleFor(action: KodSkillsAction, status: KodSkillsCellStatus): bool
   return status === "installed" || status === "update";
 }
 
-// Turn picker selections into adapter requests. Ineligible cells are skipped,
-// which is the last product-logic gate before each adapter independently
-// validates and plans its filesystem change.
 export function buildKodSkillsRequests(
   model: KodSkillsModel,
   action: KodSkillsAction,

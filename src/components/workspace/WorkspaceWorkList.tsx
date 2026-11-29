@@ -10,9 +10,6 @@ const GROUP_LABELS = {
   settled: "Settled",
 } as const;
 
-// Terminal workspace cards, grouped by status. Projects themselves are no
-// longer listed here — the KödChat section (`lead`) is the one project list,
-// so a zero-session project appears exactly once in the sidebar.
 export function WorkspaceWorkList({
   view,
   projects,
@@ -27,7 +24,6 @@ export function WorkspaceWorkList({
   appearance: "dark" | "light";
   actions: WorkspaceActions;
   query: string;
-  // Rendered above the workspace groups (the KödChat project/thread tree).
   lead?: ReactNode;
   supplemental?: ReactNode;
 }) {
