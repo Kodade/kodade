@@ -67,6 +67,7 @@ export class MockLocalIpc implements LocalIpc {
     port: 4470,
     binaryPath: "/tmp/kodade-modeld",
     cliPath: "/tmp/kodade-local.mjs",
+    token: null,
     message: null,
   };
   downloads: LocalDownloadArgs[] = [];

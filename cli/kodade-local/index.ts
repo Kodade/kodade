@@ -27,6 +27,7 @@ import {
 } from "./delegate";
 import { readHeadlessLicense, resolveAppDataDir } from "./license";
 import { connectMemoryMcp } from "./memoryMcp";
+import { modeldFetch } from "./modeldAuth";
 import { createNodeHarnessFs } from "./nodeFs";
 import { resolveToolHostBinary, StdioToolHost } from "./toolHost";
 import { BrowserToolHost } from "./browserBridge";
@@ -495,7 +496,10 @@ async function main(): Promise<void> {
     return;
   }
   const options = parseArgs(args);
-  const backend = new OpenAIHttpBackend({ baseURL: options.baseUrl });
+  const backend = new OpenAIHttpBackend({
+    baseURL: options.baseUrl,
+    fetch: modeldFetch(options.baseUrl),
+  });
   const models = await backend.listModels();
   const model = options.model ?? models[0]?.id;
   if (!model)

@@ -26,6 +26,8 @@ all start, probe, or stop it.
   service can occupy a port. A stopped manager never issues a shutdown merely
   because something listens on its remembered port, and the stop path refuses
   an unverified process on the KödLocal port.
+  The shutdown request carries the daemon's launch token (ADR 0140); with no
+  readable token the desktop does not send it.
 - The child handle stays in the state machine through every failed step: a
   failed kill or wait, or a transient HTTP failure on the shutdown request,
   restores the handle (`restore_running_child`, `restore_running`) so a live

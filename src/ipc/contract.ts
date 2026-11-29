@@ -363,6 +363,7 @@ export type LocalDaemonStatus = {
   port: number;
   binaryPath: string | null;
   cliPath: string | null;
+  token: string | null;
   message: string | null;
 };
 export type LocalDownloadArgs = {

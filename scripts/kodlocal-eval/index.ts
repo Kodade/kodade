@@ -5,6 +5,7 @@ import { cpus, hostname, platform, release, tmpdir, totalmem } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
+import { modeldFetch } from "../../cli/kodade-local/modeldAuth.ts";
 import { OpenAIHttpBackend, type ChatMessage, type ChatResponse } from "../../src/local/backend.ts";
 import {
   compileToolGrammar,
@@ -361,7 +362,7 @@ async function loadCheckpoint(): Promise<ModelRun[]> {
 }
 
 async function main(): Promise<void> {
-  const backend = new OpenAIHttpBackend({ baseURL: BASE_URL });
+  const backend = new OpenAIHttpBackend({ baseURL: BASE_URL, fetch: modeldFetch(BASE_URL) });
   const modelRuns = await loadCheckpoint();
 
   for (const model of MODELS) {

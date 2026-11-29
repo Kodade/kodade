@@ -23,6 +23,7 @@ import { MCP_PROTOCOL_VERSION } from "./memoryMcp";
 import { connectMemoryMcp } from "./memoryMcp";
 import { createNodeHarnessFs } from "./nodeFs";
 import { resolveToolHostBinary, StdioToolHost } from "./toolHost";
+import { modeldFetch } from "./modeldAuth";
 
 export { MCP_PROTOCOL_VERSION } from "./memoryMcp";
 
@@ -452,7 +453,10 @@ function withMemoryWarning(
 export function createDelegateRunner(
   runtime: DelegateServerRuntime,
 ): DelegateRunner {
-  const backend = new OpenAIHttpBackend({ baseURL: runtime.baseUrl });
+  const backend = new OpenAIHttpBackend({
+    baseURL: runtime.baseUrl,
+    fetch: modeldFetch(runtime.baseUrl),
+  });
   return async (input) => {
     const models = await backend.listModels();
     const model = runtime.model ?? models[0]?.id;
