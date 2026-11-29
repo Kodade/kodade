@@ -44,11 +44,6 @@
   transition: width 80ms linear;
 }
 
-.kd-workspace-card {
-  min-width: 0;
-  overflow: hidden;
-}
-
 .markdown-view {
   @apply mx-auto w-full max-w-[70ch] px-6 py-8 text-sm leading-7 text-text;
 }
@@ -111,10 +106,6 @@
   background-size: 16px 16px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .kd-workspace-card {
-    transition: none;
-  }
-
   .kd-dot-pulse {
     animation: none;
   }

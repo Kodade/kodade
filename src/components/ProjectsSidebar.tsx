@@ -3,19 +3,14 @@ import { ChatThreadsSection } from "./chat/ChatThreadsSection";
 import { KodworkSection } from "./kodwork/KodworkSection";
 import { RELEASE_MANIFEST } from "../release/manifest";
 import { SidebarChrome, SidebarRemoteSection } from "./sidebar/chrome";
-import { FullWorkspaceSidebar } from "./workspace/projection";
+import { FullWorkspaceSidebar } from "./workspace/FullWorkspaceSidebar";
 
 export function ProjectsSidebar() {
   return (
     <SidebarChrome
-      renderFull={({ projects, appearance, activeProjectId, actions }) => (
+      renderFull={({ actions }) => (
         <FullWorkspaceSidebar
-          view={{ reducedMotion: false, groups: [] }}
-          projects={projects}
-          appearance={appearance}
-          activeProjectId={activeProjectId}
           actions={actions}
-          showTerminalShelf={false}
           lead={<ChatThreadsSection />}
           supplemental={
             <>

@@ -36,7 +36,7 @@ Decisions that the code cannot show on its own. Code carries no comments
 | [0046](0046-component-test-conventions.md) | Component test conventions |
 | [0050](0050-v2-shell-tab-host.md) | v2 shell tab host and Editor-tab activation |
 | [0051](0051-v2-shell-layout-persistence.md) | v2 shell layout persistence |
-| [0052](0052-sidebar-and-terminal-pane-rules.md) | Sidebar projections and terminal pane rules |
+| [0052](0052-sidebar-and-terminal-pane-rules.md) | Sidebar and terminal pane rules |
 | [0053](0053-harness-config-mutation.md) | KödHarness config mutation and safe merge |
 | [0054](0054-background-prompt.md) | Ködade background prompt (ambient) |
 | [0060](0060-harness-scan-model.md) | KödHarness scan model |

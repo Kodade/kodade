@@ -3,14 +3,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MockAgentIpc, MockStorage } from "../../ipc/mock";
 import { createChatStore, providerModelKey } from "../../chat/store";
-import { createActivityModule } from "../../activity/activity";
 import { createProjectsStore, isChatSession } from "../../store/projects";
 import { createProvidersStore } from "../../providers/store";
 import { filesStore } from "../../store/appStore";
 import { createReviewStore } from "../../store/review";
 import { MockGit } from "../../ipc/mock";
 import { createWorkingTreeSummaryStore } from "../../chat/working-tree";
-import { projectWorkspaceView } from "../workspace/projection";
 import { ChatPane } from "./ChatPane";
 import { remoteProjectId, remoteTargetForProjectId } from "../../ssh/model";
 
@@ -930,28 +928,6 @@ describe("ChatPane", () => {
     expect(document.activeElement).toBe(terminalInput);
     expect(terminalInput.value).toBe("pwd");
     expect(terminalRegistry.write).toHaveBeenCalledWith(terminal!.id, "pwd");
-
-    const activity = createActivityModule({ now: () => 0 });
-    activity.observe({
-      type: "project-added",
-      at: 0,
-      projectId,
-      projectName: "alpha",
-    });
-    for (const session of state.sessions) {
-      activity.observe({
-        type: "session-created",
-        at: 0,
-        projectId,
-        sessionId: session.id,
-        name: session.name,
-      });
-    }
-    expect(
-      projectWorkspaceView(activity, state.sessions, 0).groups.flatMap(
-        (group) => group.sessions,
-      ),
-    ).toHaveLength(0);
 
     const hide = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Hide terminal"]',
