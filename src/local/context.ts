@@ -10,8 +10,30 @@ export class ContextBudgetError extends Error {
   }
 }
 
+const QUARTERS_PER_TOKEN = 4;
+const WORD_QUARTERS = 1;
+const SYMBOL_QUARTERS = 2;
+const WIDE_QUARTERS = 4;
+const ASTRAL_QUARTERS = 8;
+
+function codePointQuarters(codePoint: number): number {
+  if (codePoint > 0xffff) return ASTRAL_QUARTERS;
+  if (codePoint > 0x7f) return WIDE_QUARTERS;
+  const isWordOrSpace =
+    (codePoint >= 0x30 && codePoint <= 0x39) ||
+    (codePoint >= 0x41 && codePoint <= 0x5a) ||
+    (codePoint >= 0x61 && codePoint <= 0x7a) ||
+    codePoint === 0x20 ||
+    codePoint === 0x0a ||
+    codePoint === 0x0d ||
+    codePoint === 0x09;
+  return isWordOrSpace ? WORD_QUARTERS : SYMBOL_QUARTERS;
+}
+
 export function estimateTokens(text: string): number {
-  return Math.ceil(text.length / 4);
+  let quarters = 0;
+  for (const char of text) quarters += codePointQuarters(char.codePointAt(0)!);
+  return Math.ceil(quarters / QUARTERS_PER_TOKEN);
 }
 
 function messageTokens(message: ChatMessage): number {
@@ -59,14 +81,20 @@ function truncateToTokens(
   value: string,
   availableTokens: number,
 ): string | null {
-  const availableCharacters = Math.max(
-    0,
-    (availableTokens - MESSAGE_OVERHEAD_TOKENS) * 4,
-  );
-  if (availableCharacters <= 0) return null;
-  if (value.length <= availableCharacters) return value;
-  if (availableCharacters === 1) return "…";
-  return `${value.slice(0, availableCharacters - 1).trimEnd()}…`;
+  const availableQuarters =
+    (availableTokens - MESSAGE_OVERHEAD_TOKENS) * QUARTERS_PER_TOKEN;
+  if (availableQuarters <= 0) return null;
+  if (estimateTokens(value) * QUARTERS_PER_TOKEN <= availableQuarters) return value;
+  const ellipsisQuarters = WIDE_QUARTERS;
+  if (availableQuarters <= ellipsisQuarters) return "…";
+  let kept = "";
+  let quarters = ellipsisQuarters;
+  for (const char of value) {
+    quarters += codePointQuarters(char.codePointAt(0)!);
+    if (quarters > availableQuarters) break;
+    kept += char;
+  }
+  return `${kept.trimEnd()}…`;
 }
 
 export function assembleContext(options: ContextOptions): ContextAssembly {

@@ -68,9 +68,34 @@ describe("KödLocal context manager", () => {
     ).toThrow(ContextBudgetError);
   });
 
-  it("documents the conservative four-characters-per-token estimate", () => {
+  it("counts plain ASCII at four characters per token", () => {
     expect(estimateTokens("12345678")).toBe(2);
     expect(estimateTokens("123456789")).toBe(3);
+  });
+
+  it("counts CJK and emoji at least one token per character", () => {
+    expect(estimateTokens("日本語のテキスト")).toBe(8);
+    expect(estimateTokens("😀😀")).toBe(4);
+  });
+
+  it("counts punctuation-heavy code above the four-character estimate", () => {
+    const code = "if(a[0]){b={c:[1,2]};}";
+    expect(estimateTokens(code)).toBeGreaterThan(Math.ceil(code.length / 4));
+  });
+
+  it("truncates memory text to the same estimate it budgets with", () => {
+    const result = assembleContext({
+      systemPrompt: "S",
+      memoryContext: "日本語のテキスト".repeat(50),
+      pinnedGoal: null,
+      turns: [],
+      modelContextTokens: 200,
+      maxTokens: 20,
+      marginTokens: 10,
+    });
+
+    expect(result.estimatedTokens).toBeLessThanOrEqual(result.budgetTokens);
+    expect(result.messages[1].content.endsWith("…")).toBe(true);
   });
 
   it("truncates KödMem context before the harness or pinned goal under pressure", () => {
