@@ -126,6 +126,11 @@ export APPLE_SIGNING_IDENTITY="Developer ID Application: Your Name (TEAMID)"
 export TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/kodade-updater.key)"
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""   # set if the key has a password
 
+# License verification (ADR 0135) — the PUBLIC half of the license issuer's
+# Ed25519 signing key, 64 hex characters. The build refuses to start without
+# it and refuses the committed dev key.
+export KODADE_LICENSE_PUBLIC_KEY="<64 hex chars from the license issuer>"
+
 pnpm tauri:build:public
 ```
 

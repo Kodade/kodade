@@ -52,13 +52,18 @@ broken license must never break the app.
 - The store exposes entitlements only, never a raw tier flag to Rust, so the
   free-tier path stays byte-identical.
 - `src/license/__fixtures__/dev-keypair.ts` signs dev and test tokens with a
-  deterministic seed (ASCII `kodade-dev-license-signing-key-0`) so fixtures and
-  the embedded key never drift. The production private key lives only in the
-  issuer's secrets. Nothing in the shipping app imports that file; tests and
-  `scripts/gen-dev-license.ts` do, and a test fails if the fixture key and
-  `LICENSE_PUBLIC_KEY` diverge.
+  deterministic seed (ASCII `kodade-dev-license-signing-key-0`). The production
+  private key lives only in the issuer's secrets. Nothing in the shipping app
+  imports that file; tests and `scripts/gen-dev-license.ts` do, and a test fails
+  if the fixture key and `DEV_LICENSE_PUBLIC_KEY` diverge.
+- `scripts/gen-dev-license.ts` imports the fixture signer, the codec, and the
+  feature catalog with explicit `.ts` paths, so it runs under plain Node type
+  stripping without its own copy of any of them. A test mints tokens with the
+  script and checks them with `verifyLicense`.
+- Release builds embed the production public key from the build environment
+  and refuse the dev key (ADR 0135).
 
 ## Consequences
 
-- Rotating the public key is a one-constant change in
-  `src/license/public-key.ts`; tests point at the dev key explicitly.
+- Rotating the production public key is a release-environment change; tests
+  point at the dev key explicitly.

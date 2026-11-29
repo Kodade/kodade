@@ -77,6 +77,7 @@ Decisions that the code cannot show on its own. Code carries no comments
 | [0116](0116-one-terminal-pane-per-workspace.md) | A workspace opens in one terminal pane |
 | [0130](0130-kodlocal-token-estimate.md) | KödLocal token budget is a conservative class-weighted estimate |
 | [0131](0131-saved-endpoints-have-no-api-key.md) | Saved KödLocal endpoints stay key-free |
+| [0135](0135-release-license-public-key.md) | Release builds embed the production license public key |
 | [0140](0140-modeld-launch-token.md) | modeld launch token |
 | [0141](0141-chat-template-fix-registry.md) | Chat-template fix registry |
 | [0142](0142-mlx-sidecar-supervisor-and-advisory-context.md) | MLX sidecar supervisor and advisory context |

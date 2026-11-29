@@ -5,6 +5,7 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(packageJson.version),
     __KODADE_RELEASE_PROFILE__: JSON.stringify("development"),
+    __KODADE_LICENSE_PUBLIC_KEY__: JSON.stringify(""),
   },
   test: {
     environment: "happy-dom",

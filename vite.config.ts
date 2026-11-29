@@ -12,6 +12,9 @@ export default defineConfig(({ command, mode }) => ({
         ? "development"
         : "public",
     ),
+    __KODADE_LICENSE_PUBLIC_KEY__: JSON.stringify(
+      (process.env.KODADE_LICENSE_PUBLIC_KEY ?? "").trim().toLowerCase(),
+    ),
   },
   clearScreen: false,
   server: {

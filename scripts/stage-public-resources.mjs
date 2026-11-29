@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { resolveCargoTargetDir } from "./cargo-target-dir.mjs";
+import { verifyReleaseFrontend } from "./verify-public-release.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const srcTauri = join(root, "src-tauri");
@@ -24,6 +25,8 @@ const cargoTargetDir = resolveCargoTargetDir(
   srcTauri,
   process.env.CARGO_TARGET_DIR,
 );
+
+verifyReleaseFrontend();
 
 execFileSync(
   process.execPath,
