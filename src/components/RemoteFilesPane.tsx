@@ -133,7 +133,7 @@ function TreeRow({
         style={{ paddingLeft: `${8 + depth * 14}px` }}
         className="flex h-6 w-full min-w-0 items-center gap-1.5 pr-2 text-left hover:bg-surface-hover hover:text-text"
       >
-        <span className="w-3 shrink-0 text-center text-[10px]">
+        <span className="w-3 shrink-0 text-center text-2xs">
           {node.type === "dir" && (
             <svg
               viewBox="0 0 12 12"

@@ -625,11 +625,11 @@ function RemoteTargetEntry({
           <RemoteProjectIcon />
           <span className="min-w-0 flex-1">
             <span className="block truncate">{label.primary}</span>
-            <span className="block truncate text-[10px] opacity-70">
+            <span className="block truncate text-2xs opacity-70">
               {label.secondary}
             </span>
           </span>
-          <span className="tabular-nums text-[10px]">
+          <span className="tabular-nums text-2xs">
             {chats.length || ""}
           </span>
         </button>
@@ -793,7 +793,7 @@ function PinnedTargetRow({
             <RemoteProjectIcon />
             <span className="min-w-0 flex-1">
               <span className="block truncate">{label.primary}</span>
-              <span className="block truncate text-[10px] text-text-dim">
+              <span className="block truncate text-2xs text-text-dim">
                 {label.secondary}
               </span>
             </span>
@@ -822,7 +822,7 @@ function PinnedTargetRow({
           onClick={onUnpin}
           aria-label={`Remove saved remote ${target.host}:${target.path}`}
           title="Remove saved remote project"
-          className="flex h-6 shrink-0 items-center justify-center rounded px-1.5 text-[10px] text-text-dim hover:bg-surface-hover hover:text-text"
+          className="flex h-6 shrink-0 items-center justify-center rounded px-1.5 text-2xs text-text-dim hover:bg-surface-hover hover:text-text"
         >
           remove
         </button>
@@ -902,7 +902,7 @@ function RemoteLocalProviderLaunch({
 
   return (
     <div className="w-full rounded border border-accent/50 px-1.5 py-1">
-      <label className="block text-[10px] text-text-dim">
+      <label className="block text-2xs text-text-dim">
         KödLocal backend
         <select
           aria-label={`KödLocal backend for ${target.host}`}
@@ -918,13 +918,13 @@ function RemoteLocalProviderLaunch({
         </select>
       </label>
       {!backend.local && (
-        <p role="note" className="mt-1 text-[10px] text-text-dim">
+        <p role="note" className="mt-1 text-2xs text-text-dim">
           This remote project sends prompts and enabled agent requests to{" "}
           {backend.label}.
         </p>
       )}
       {!hasMultiBox && (
-        <p className="mt-1 text-[10px] text-text-dim">
+        <p className="mt-1 text-2xs text-text-dim">
           Saved LAN/remote backends require KödLocal Pro.
         </p>
       )}

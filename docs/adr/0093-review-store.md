@@ -40,7 +40,8 @@ persistence dependencies by injection, like `src/store/harness.ts`.
   persisted, and never sent to GitHub. Switching scope and back keeps each
   scope's list.
 - Send-to-agent writes the compiled prompt into one live session's PTY through
-  a narrow write sink. It is wrapped in bracketed-paste framing (`framePaste`)
+  a narrow write sink. It is wrapped in bracketed-paste framing
+  (`frameBracketedPaste` from `src/terminal/paste.ts`, via `framePaste`)
   with no trailing newline, so an agent CLI in raw mode inserts it as literal
   text and does not submit it. Diff text is untrusted, so `framePaste` strips C0
   control characters except `\n` and `\t`, and drops `\r`. An interior
@@ -66,4 +67,5 @@ persistence dependencies by injection, like `src/store/harness.ts`.
 ## Consequences
 
 - A new git or `gh` call needs a Rust allowlist entry and a pinned test.
-- Paste framing is duplicated from the terminal code; see issue #134.
+- Bracketed-paste framing lives once, in `src/terminal/paste.ts`; the review
+  store and voice insertion both call it.

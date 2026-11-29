@@ -38,7 +38,7 @@ export function CollapsibleSettingsBlock({
       >
         <span
           aria-hidden="true"
-          className="mt-0.5 text-[10px] text-text-dim"
+          className="mt-0.5 text-2xs text-text-dim"
         >
           {open ? "▾" : "▸"}
         </span>

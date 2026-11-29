@@ -83,7 +83,7 @@ export function AgentLaunchMenu() {
               >
                 <span className="min-w-0 flex-1 truncate">{provider.name}</span>
                 {launching && (
-                  <span className="text-[10px] text-accent">starting…</span>
+                  <span className="text-2xs text-accent">starting…</span>
                 )}
               </button>
             );

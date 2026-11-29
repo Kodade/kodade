@@ -13,7 +13,7 @@ export function KeybindingsSection() {
             className="flex items-center justify-between gap-6 py-1.5 text-xs text-text-dim"
           >
             <span className="truncate">{binding.description}</span>
-            <kbd className="shrink-0 rounded border border-border bg-bg px-1.5 py-0.5 font-mono text-[10px] text-text">
+            <kbd className="shrink-0 rounded border border-border bg-bg px-1.5 py-0.5 font-mono text-2xs text-text">
               {labelFor(binding.id, isMac)}
             </kbd>
           </li>

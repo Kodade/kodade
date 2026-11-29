@@ -465,7 +465,7 @@ function TerminalToggle({
       aria-pressed={open}
       aria-label={label}
       title={label}
-      className="flex h-7 items-center gap-1.5 rounded px-1.5 text-[10px] tracking-[0.12em] text-text-dim hover:bg-surface hover:text-text focus:outline-none focus:ring-1 focus:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
+      className="flex h-7 items-center gap-1.5 rounded px-1.5 text-2xs tracking-[0.12em] text-text-dim hover:bg-surface hover:text-text focus:outline-none focus:ring-1 focus:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
     >
       <svg
         viewBox="0 0 16 16"

@@ -202,17 +202,17 @@ export function ProjectKnowledgeSetup({
           <div className="text-[11px] font-medium text-text">
             Legacy KödMem migration
           </div>
-          <p className="mt-1 text-[10px] text-text-dim">
+          <p className="mt-1 text-2xs text-text-dim">
             Target project: {migration.projectDisplayName} (
             <code>{migration.projectId}</code>)
           </p>
-          <p className="mt-1 text-[10px] text-text-dim">
+          <p className="mt-1 text-2xs text-text-dim">
             {migration.status === "complete"
               ? "Projects-vault is authoritative for every local legacy snapshot. Sources remain unchanged."
               : `${migration.counts.sourceFiles} files, ${migration.counts.memories} records, and ${migration.counts.checkpoints} checkpoints were detected across ${migration.sources.length} mapped workspaces. Sources remain unchanged.`}
           </p>
           {migration.createsLocalRecoveryBackup && (
-            <p className="mt-1 text-[10px] text-text-dim">
+            <p className="mt-1 text-2xs text-text-dim">
               Apply creates a local recovery backup, validates canonical
               Markdown and its derived index, then writes the Project.md
               cutover receipt as the final vault change.
@@ -223,7 +223,7 @@ export function ProjectKnowledgeSetup({
               {migration.systemOperations.map((operation) => (
                 <li
                   key={`${operation.sequence}-${operation.kind}`}
-                  className="rounded border border-border/70 px-2 py-1 text-[10px]"
+                  className="rounded border border-border/70 px-2 py-1 text-2xs"
                 >
                   <span className="text-text-dim">
                     {operation.sequence}. {operation.kind}
@@ -239,7 +239,7 @@ export function ProjectKnowledgeSetup({
               {migration.operations.map((operation, index) => (
                 <li
                   key={`${operation.targetRelativePath}-${index}`}
-                  className="rounded border border-border/70 px-2 py-1 text-[10px]"
+                  className="rounded border border-border/70 px-2 py-1 text-2xs"
                 >
                   <span className="text-text-dim">{operation.action}</span>{" "}
                   <code>{operation.sourceRelativePath ?? operation.sourceKind}</code>{" "}
@@ -304,7 +304,7 @@ export function ProjectKnowledgeSetup({
             {plan.operations.map((operation) => (
               <li
                 key={operation.relativePath}
-                className="rounded border border-border/70 px-2 py-1.5 text-[10px]"
+                className="rounded border border-border/70 px-2 py-1.5 text-2xs"
               >
                 <div className="flex flex-wrap gap-1.5">
                   <span className="text-text-dim">

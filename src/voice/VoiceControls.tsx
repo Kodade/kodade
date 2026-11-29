@@ -46,7 +46,7 @@ export function VoiceControls({
           voice.mode === "command" && (
             <span
               role="status"
-              className="rounded-md border border-accent bg-surface px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-accent shadow-md"
+              className="rounded-md border border-accent bg-surface px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-accent shadow-md"
             >
               Command
             </span>

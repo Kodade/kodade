@@ -113,7 +113,7 @@ export function ProjectSkillsManager({
             <div className="mt-3 rounded border border-border bg-bg p-2">
               <p className="text-sm text-text">{model.skill.id}</p>
               <p className="mt-1 text-text-dim">{model.skill.description}</p>
-              <p className="mt-1 font-mono text-[10px] text-text-dim">
+              <p className="mt-1 font-mono text-2xs text-text-dim">
                 {model.skill.sourceRoot}
               </p>
             </div>
@@ -130,7 +130,7 @@ export function ProjectSkillsManager({
                     />
                     <span className="min-w-0 flex-1">
                       <span className="text-text">{target.clis.join(" + ")}</span>
-                      <span className="ml-2 font-mono text-[10px] text-text-dim">
+                      <span className="ml-2 font-mono text-2xs text-text-dim">
                         {abbreviate(target.path, projectRoot)}
                       </span>
                       {cell && <ProjectSkillBadge cell={cell} />}
@@ -203,7 +203,7 @@ function ProjectSkillBadge({ cell }: { cell: ProjectSkillCell }) {
     cell.status === "unreadable";
   return (
     <span
-      className={`mt-1 block text-[10px] ${
+      className={`mt-1 block text-2xs ${
         warning ? "text-[var(--kd-warning)]" : "text-text-dim"
       }`}
     >

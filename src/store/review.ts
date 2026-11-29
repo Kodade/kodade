@@ -3,6 +3,7 @@ import type { ChatReviewTarget } from "../chat/model";
 import type { FsChangedEvent, GitIpc, GithubIpc, Unlisten } from "../ipc/contract";
 import { parseNumstat, parseUnifiedDiff } from "../review/parse";
 import { type FileDiff, type ReviewComment, filePath } from "../review/model";
+import { frameBracketedPaste } from "../terminal/paste";
 import { compileFixPrompt } from "../review/prompt";
 import { type GithubItem, parseGithubList } from "../github/parse";
 import { type PrChecksSummary, type PrView, parsePrChecks, parsePrView } from "./review-gh";
@@ -114,11 +115,8 @@ function reviewScopeKey(scope: ReviewScope, headBranch: string | null, branchBas
   return `branch:${headBranch ?? "HEAD"}:${branchBase ?? scope.base ?? "auto"}`;
 }
 
-const PASTE_START = "\x1b[200~";
-const PASTE_END = "\x1b[201~";
 function framePaste(text: string): string {
-  const safe = text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "");
-  return `${PASTE_START}${safe}${PASTE_END}`;
+  return frameBracketedPaste(text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ""));
 }
 
 function prDiffArgs(n: number): string[] {

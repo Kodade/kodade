@@ -122,7 +122,7 @@ export function SidebarProjectGroup({
           className="flex min-w-0 flex-1 items-center gap-1.5 py-1 text-left text-xs text-text-dim hover:text-text focus:outline-none focus:ring-1 focus:ring-accent"
         >
           <span className="min-w-0 flex-1 truncate">{project.name}</span>
-          <span className="tabular-nums text-[10px]">{count || ""}</span>
+          <span className="tabular-nums text-2xs">{count || ""}</span>
         </button>
         <button
           type="button"
@@ -282,7 +282,7 @@ export function TaskGroups({
       {populated.map((kind) => (
         <div key={kind}>
           {populated.length > 1 && (
-            <p className="px-1.5 text-[10px] uppercase tracking-[0.12em] text-text-dim/70">
+            <p className="px-1.5 text-2xs uppercase tracking-[0.12em] text-text-dim/70">
               {GROUP_LABEL[kind]}
             </p>
           )}

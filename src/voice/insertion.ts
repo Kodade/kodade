@@ -1,3 +1,5 @@
+import { frameBracketedPaste } from "../terminal/paste";
+
 const TEXT_INPUT_TYPES = new Set([
   "text",
   "search",
@@ -10,7 +12,7 @@ const TEXT_INPUT_TYPES = new Set([
 export function frameForInsertion(text: string, bracketedPaste: boolean): string {
   const cleaned = text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "");
   const trimmed = cleaned.replace(/(?:\r\n|[\r\n])+$/, "");
-  if (bracketedPaste) return `\x1b[200~${trimmed}\x1b[201~`;
+  if (bracketedPaste) return frameBracketedPaste(trimmed);
   return trimmed.replace(/(?:\r\n|[\r\n])+/g, " ");
 }
 

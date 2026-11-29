@@ -109,7 +109,7 @@ export function KnowledgeSurfacePanel({
                 <code>.kodade/knowledge</code> (git-ignored). Nothing to set up
                 and nothing to sync.
               </p>
-              <p className="mt-1 truncate font-mono text-[10px] text-text-dim">
+              <p className="mt-1 truncate font-mono text-2xs text-text-dim">
                 {surface.knowledgeRoot}
               </p>
             </>

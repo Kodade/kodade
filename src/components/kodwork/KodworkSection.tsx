@@ -72,7 +72,7 @@ export function KodworkSection({
             aria-label="Target project"
             value={targetProjectId}
             onChange={(event) => setTargetProjectId(event.target.value)}
-            className="min-w-0 w-full truncate rounded bg-surface px-1 py-0.5 text-[10px] text-text-dim focus:outline-none focus:ring-1 focus:ring-accent"
+            className="min-w-0 w-full truncate rounded bg-surface px-1 py-0.5 text-2xs text-text-dim focus:outline-none focus:ring-1 focus:ring-accent"
           >
             <option value="">Choose project</option>
             {projects.map((project) => (
@@ -92,7 +92,7 @@ export function KodworkSection({
                 targetProject.path,
               )
             }
-            className="flex h-5 shrink-0 items-center rounded px-1.5 text-[10px] text-text-dim hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-accent"
+            className="flex h-5 shrink-0 items-center rounded px-1.5 text-2xs text-text-dim hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-accent"
           >
             <span aria-hidden="true" className="mr-0.5 text-sm leading-none">+</span>
             New task
@@ -125,10 +125,10 @@ export function KodworkSection({
                   </button>
                   <span className="min-w-0 flex-1 truncate py-1 text-left text-xs text-text-dim">
                     {project.name}
-                    <span className="ml-1.5 tabular-nums text-[10px]">
+                    <span className="ml-1.5 tabular-nums text-2xs">
                       {workSessions.length || ""}
                     </span>
-                    {usage > 0 && <span className="ml-1.5 tabular-nums text-[10px]">{usage.toLocaleString()} tokens</span>}
+                    {usage > 0 && <span className="ml-1.5 tabular-nums text-2xs">{usage.toLocaleString()} tokens</span>}
                   </span>
                 </div>
                 {open && workSessions.length > 0 && (

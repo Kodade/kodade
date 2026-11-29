@@ -62,7 +62,7 @@ export function ProvidersSection({
             onClick={() => void onRefresh()}
             disabled={detecting}
             title="Re-check installed agent CLIs"
-            className="rounded px-2 py-1 text-[10px] text-text-dim hover:bg-surface-hover hover:text-text disabled:opacity-50"
+            className="rounded px-2 py-1 text-2xs text-text-dim hover:bg-surface-hover hover:text-text disabled:opacity-50"
           >
             {detecting ? "checking…" : "refresh agents"}
           </button>
@@ -144,7 +144,7 @@ export function ProvidersSection({
                       href={provider.install}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-[10px] text-accent hover:underline"
+                      className="text-2xs text-accent hover:underline"
                     >
                       install
                     </a>
@@ -154,7 +154,7 @@ export function ProvidersSection({
                     ollama.status !== "loading" && (
                       <span
                         id={`chat-login-guidance-${provider.id}`}
-                        className="text-right text-[10px] text-text-dim"
+                        className="text-right text-2xs text-text-dim"
                       >
                         {activeProjectId
                           ? "Select a KödChat thread before opening an Ollama terminal."
@@ -183,7 +183,7 @@ export function ProvidersSection({
                   {!canLogInHere && (
                     <span
                       id={`chat-login-guidance-${provider.id}`}
-                      className="text-right text-[10px] text-text-dim"
+                      className="text-right text-2xs text-text-dim"
                     >
                       Open a project before opening a login terminal.
                     </span>
@@ -192,7 +192,7 @@ export function ProvidersSection({
               ) : (
                 <span
                   data-testid={capable ? undefined : "chat-unsupported"}
-                  className="text-[10px] text-text-dim opacity-70"
+                  className="text-2xs text-text-dim opacity-70"
                 >
                   {capable ? "—" : "terminal only"}
                 </span>

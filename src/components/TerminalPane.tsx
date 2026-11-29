@@ -30,8 +30,8 @@ const TERMINAL_LEAF_HEADER_HEIGHT = 24;
 export type TerminalDisplayRegistry = RegistryLike & {
   sync(
     container: HTMLElement,
-    visible: string | string[] | null,
-    activeId?: string | null,
+    visible: string[],
+    activeId: string | null,
   ): void;
 };
 
@@ -451,7 +451,7 @@ function TerminalLeafChrome({
       data-terminal-top={rect.top}
       data-terminal-width={rect.width}
       data-terminal-height={rect.height}
-      className={`pointer-events-auto absolute flex h-[23px] items-center border-b border-border bg-surface px-1.5 text-[10px] text-text-dim ${
+      className={`pointer-events-auto absolute flex h-[23px] items-center border-b border-border bg-surface px-1.5 text-2xs text-text-dim ${
         active ? "text-text" : ""
       }`}
       style={{
