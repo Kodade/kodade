@@ -708,6 +708,85 @@ describe("RemoteHostsSection", () => {
     );
   });
 
+  it("a pinned target whose path PowerShell cannot carry says why instead of opening nothing", async () => {
+    const { projectsStore, sshStore, writes, mockSsh } = await setup({
+      hosts: "Host box\n  HostName 1.2.3.4\n",
+    });
+    mockSsh.execScript.set("claude", {
+      status: 0,
+      stdout: "/usr/bin/claude",
+      stderr: "",
+      truncated: false,
+      stdoutLossy: false,
+    });
+    projectsStore.getState().pinRemoteTarget({ host: "box", path: '/srv/a"b' });
+    await act(async () =>
+      root?.render(
+        <RemoteHostsSection
+          sshStore={sshStore}
+          projectsStore={projectsStore}
+        />,
+      ),
+    );
+    await flush();
+    const sessionsBefore = projectsStore.getState().sessions.length;
+    const writesBefore = writes.length;
+
+    const openBtn = container!.querySelector<HTMLButtonElement>(
+      'button[title^="open a terminal in box:"]',
+    )!;
+    await act(async () => openBtn.click());
+    await flush();
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain(
+      "cannot pass through PowerShell",
+    );
+
+    const launchClaude = Array.from(container!.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "claude",
+    )!;
+    await act(async () => launchClaude.click());
+    await flush();
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain(
+      "cannot pass through PowerShell",
+    );
+
+    expect(writes).toHaveLength(writesBefore);
+    expect(projectsStore.getState().sessions).toHaveLength(sessionsBefore);
+  });
+
+  it("sidebar mode reports a remote terminal PowerShell cannot carry", async () => {
+    const { projectsStore, sshStore, writes } = await setup({ hosts: "" });
+    const target = { host: "box", path: '/srv/a"b' };
+    projectsStore.getState().pinRemoteTarget(target);
+    await projectsStore.getState().setActiveProject(remoteProjectId(target));
+    await act(async () =>
+      root?.render(
+        <RemoteHostsSection
+          sshStore={sshStore}
+          projectsStore={projectsStore}
+          projectTree
+        />,
+      ),
+    );
+    await flush();
+
+    const terminal = container!.querySelector<HTMLButtonElement>(
+      'button[aria-label^="New terminal in"]',
+    )!;
+    await act(async () => terminal.click());
+    await flush();
+
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain(
+      "cannot pass through PowerShell",
+    );
+    expect(writes).toHaveLength(0);
+    expect(
+      projectsStore
+        .getState()
+        .sessions.filter((s) => s.projectId === remoteProjectId(target)),
+    ).toHaveLength(0);
+  });
+
   it("pro tier: unpinning clears the target's detections so a repin re-probes", async () => {
     const { projectsStore, sshStore, mockSsh } = await setup({ hosts: "" });
     mockSsh.execScript.set("claude", {

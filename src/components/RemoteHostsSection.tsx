@@ -131,6 +131,17 @@ export function RemoteHostsSection({
     }
   };
 
+  const launchTarget = (buildCommand: () => string, base: string) => {
+    let command: string;
+    try {
+      command = buildCommand();
+    } catch (err) {
+      setConnectError(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    void dispatch(command, base, false);
+  };
+
   const connect = async (host: string | SshHost, label: string) => {
     let command: string;
     try {
@@ -180,6 +191,7 @@ export function RemoteHostsSection({
               }
               projectTree
               projectsStore={projectsStore}
+              onError={setConnectError}
               onOpen={() => undefined}
               onLaunchProvider={() => undefined}
               localBackends={localBackends}
@@ -193,6 +205,14 @@ export function RemoteHostsSection({
             />
           ))}
         </div>
+        {connectError && (
+          <p
+            role="alert"
+            className="px-2 pt-1 text-[11px] text-[var(--kd-warning)]"
+          >
+            {connectError}
+          </p>
+        )}
       </section>
     );
   }
@@ -253,17 +273,15 @@ export function RemoteHostsSection({
               projectTree={false}
               projectsStore={projectsStore}
               onOpen={() =>
-                void dispatch(
-                  buildSshProjectLaunch(target),
+                launchTarget(
+                  () => buildSshProjectLaunch(target),
                   remoteSessionBase(target.host),
-                  false,
                 )
               }
               onLaunchProvider={(providerId, launch) =>
-                void dispatch(
-                  buildSshProjectLaunch(target, launch),
+                launchTarget(
+                  () => buildSshProjectLaunch(target, launch),
                   remoteSessionBase(providerId),
-                  false,
                 )
               }
               localBackends={localBackends}
@@ -557,6 +575,7 @@ function RemoteTargetEntry({
   open,
   projectTree,
   projectsStore,
+  onError,
   ...actions
 }: {
   target: RemoteTarget;
@@ -569,6 +588,7 @@ function RemoteTargetEntry({
   open: boolean;
   projectTree: boolean;
   projectsStore: StoreApi<ProjectsState>;
+  onError?: (message: string) => void;
   onOpen: () => void;
   onLaunchProvider: (providerId: string, remoteCommand: string) => void;
   localBackends: LocalBackendOption[];
@@ -712,7 +732,9 @@ function RemoteTargetEntry({
                 void (async () => {
                   await projectsStore.getState().setActiveProject(projectId);
                   projectsStore.getState().addSession(projectId);
-                })();
+                })().catch((err) =>
+                  onError?.(err instanceof Error ? err.message : String(err)),
+                );
               }}
               className="flex w-full items-center gap-1.5 rounded py-1 pl-1.5 pr-2 text-left text-xs text-text-dim hover:bg-surface-hover hover:text-text focus:outline-none focus:ring-1 focus:ring-accent"
             >

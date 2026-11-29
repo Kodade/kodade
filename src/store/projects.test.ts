@@ -2202,6 +2202,34 @@ describe("pinned remote targets (M11c)", () => {
     ).toMatchObject({ projectId, name: "ssh claude 1", remote: true });
   });
 
+  it("refuses a remote terminal PowerShell cannot carry before creating its session", async () => {
+    const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+    try {
+      const { store, opens, writes } = makeStore();
+      await store.getState().hydrate();
+      const target = { host: "box", path: '/srv/a"b' };
+      const projectId = remoteProjectId(target);
+      store.getState().pinRemoteTarget(target);
+      await store.getState().setActiveProject(projectId);
+
+      expect(() => store.getState().addSession(projectId)).toThrow(
+        /cannot pass through PowerShell/,
+      );
+      await expect(
+        store.getState().launchInSession("claude", "claude"),
+      ).rejects.toThrow(/cannot pass through PowerShell/);
+      await settle();
+
+      expect(
+        store.getState().sessions.filter((s) => s.projectId === projectId),
+      ).toHaveLength(0);
+      expect(opens).toHaveLength(0);
+      expect(writes).toHaveLength(0);
+    } finally {
+      platform.mockRestore();
+    }
+  });
+
   it("keeps persisted remote projects inaccessible without ssh.pro", async () => {
     const { store, opens } = makeStore(
       new MockStorage(),
