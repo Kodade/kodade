@@ -14,8 +14,6 @@ import type { ProjectsState } from "../../store/projects";
 import { isWorkSession } from "../../store/projects";
 import { TaskGroups } from "../sidebar/rows";
 
-export { taskRowGroup, TaskGroups } from "../sidebar/rows";
-
 export function KodworkSection({
   projectsStore = appStore,
   workStore = kodworkStore,

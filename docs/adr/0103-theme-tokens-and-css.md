@@ -99,9 +99,6 @@ list. `commentItalic` is an optional flag, not a color, so it is excluded from
   it must be paired with a `text-*` utility on the same element. The sidebar
   toggles the class from session state. Under `prefers-reduced-motion` the
   animation stops but the dot stays visible.
-- `.kd-workspace-card` grows from the projection, never from a CSS size
-  animation, and clips long metadata so the narrowest sidebar does not overflow
-  horizontally.
 - `.markdown-view` scopes document typography so it never leaks into the editor
   chrome, and every color comes from the active theme. The transparency
   checkerboard is theme-derived with no hardcoded color.

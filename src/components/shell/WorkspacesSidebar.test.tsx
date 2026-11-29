@@ -11,6 +11,7 @@ import { RELEASE_MANIFEST } from "../../release/manifest";
 import { agentsStore } from "../../store/appStore";
 import {
   createProjectsStore,
+  isChatSession,
   type ProjectsState,
   type SessionMeta,
 } from "../../store/projects";
@@ -380,5 +381,30 @@ describe("workspace row click expands (#60, carried into v2)", () => {
     expect(projectsStore.getState().expandedProjects[project.id]).toBe(false);
     expect(projectsStore.getState().activeProjectId).toBe(project.id);
     expect(nameButton.getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+describe("workspace row + is chat-only (ADR 0115)", () => {
+  it("creates one chat thread and opens no menu", async () => {
+    const { host, projectsStore, project } = await setupLiveSection();
+    const plus = host.querySelector<HTMLButtonElement>(
+      `button[aria-label="New chat in ${project.name}"]`,
+    )!;
+    expect(plus.title).toBe("New chat");
+    const before = projectsStore
+      .getState()
+      .sessions.filter((s) => s.projectId === project.id);
+
+    await act(async () => {
+      plus.click();
+    });
+
+    const created = projectsStore
+      .getState()
+      .sessions.filter((s) => s.projectId === project.id)
+      .filter((s) => !before.some((b) => b.id === s.id));
+    expect(created).toHaveLength(1);
+    expect(isChatSession(created[0])).toBe(true);
+    expect(host.querySelector('[role="menu"]')).toBeNull();
   });
 });

@@ -1,5 +1,15 @@
 import { useRef, type ReactNode } from "react";
-import type { WorkspaceActions } from "./WorkspaceCard";
+
+export type WorkspaceActions = {
+  activateSession(projectId: string, sessionId: string): void;
+  setActiveProject(projectId: string): void;
+  addProject(): void | Promise<void>;
+  renameSession(sessionId: string, name: string): void;
+  closeWorkspace(sessionId: string): void;
+  clearSettledWorkspaces(sessionIds: string[]): void;
+  setProjectColor(projectId: string, colorId: string | null): void;
+  removeProject(projectId: string): void;
+};
 
 export function WorkspaceHeader({
   query,

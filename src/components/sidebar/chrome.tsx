@@ -8,7 +8,7 @@ import { platform } from "../../ipc/transport";
 import { labelFor } from "../../shortcuts/bindings";
 import { RemoteHostsSection } from "../RemoteHostsSection";
 import { ProjectRail } from "../ProjectRail";
-import type { WorkspaceActions } from "../workspace/WorkspaceCard";
+import type { WorkspaceActions } from "../workspace/WorkspaceHeader";
 
 export type SidebarChromeContext = {
   projects: Project[];

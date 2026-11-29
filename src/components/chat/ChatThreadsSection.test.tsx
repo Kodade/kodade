@@ -5,7 +5,8 @@ import { newThread, type ChatThread } from "../../chat/model";
 import { createChatStore } from "../../chat/store";
 import { MockAgentIpc, MockStorage } from "../../ipc/mock";
 import { createProjectsStore, type SessionMeta } from "../../store/projects";
-import { ChatThreadRow, ChatThreadsSection } from "./ChatThreadsSection";
+import { ChatThreadsSection } from "./ChatThreadsSection";
+import { ChatThreadRow } from "../sidebar/rows";
 
 function session(overrides: Partial<SessionMeta> = {}): SessionMeta {
   return { id: "t1", projectId: "p1", kind: "chat", name: "claude 1", ...overrides };

@@ -41,7 +41,7 @@ import {
 import { licenseStore } from "../license";
 import { FEATURES } from "../license/features";
 import { localBackendOptions, type LocalBackendOption } from "../local/models";
-import { ChatThreadRow } from "./chat/ChatThreadsSection";
+import { ChatThreadRow } from "./sidebar/rows";
 
 export function RemoteHostsSection({
   entitlements = defaultEntitlements,

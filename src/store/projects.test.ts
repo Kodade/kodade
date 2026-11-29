@@ -3035,7 +3035,7 @@ describe("v2 shell state (#62)", () => {
         activeTab: "editor",
         sidebarPct: 22,
         code: { mode: "chat", chatPct: 70, expanded: null },
-        editor: { filesPct: 40, panels: { github: true, review: false } },
+        editor: { filesPct: 40 },
       },
     } satisfies PersistedDoc);
     const { store } = makeStore(storage);

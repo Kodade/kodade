@@ -23,8 +23,8 @@ hand-edited one, and the shell must always start.
   loads as `null`.
 - A v1 layout is recognized in both encodings (the `sizesToLayout` map, which
   has no `version` key, and the persisted `[sidebar, terminal, files, editor]`
-  array) and only accepted when it passes the same sanity check as the store's
-  `isPaneSizes`. Sidebar width carries over. v1 stores files window-relative and
+  array) and only accepted when it passes `isPaneSizes`, exported from
+  `src/components/layout.ts` and shared with the projects store. Sidebar width carries over. v1 stores files window-relative and
   v2 stores it relative to the editor area, so it is converted to a ratio.
   `chatPct` has no v1 analog and starts at the default.
 - A pane the user collapsed in v1 (zero, or below the v2 floor) restores its
@@ -39,5 +39,7 @@ hand-edited one, and the shell must always start.
 
 ## Consequences
 
-- The v1 defaults and pane-size check are duplicated here by hand (issue #173).
-- `editor.panels` is persisted and validated but nothing reads it (issue #176).
+- The v1 default sizes and the pane-size check have one definition in
+  `src/components/layout.ts`; the v2 migration imports both.
+- The layout has no `editor.panels` field. A persisted document that still
+  carries one loads and the field is dropped.

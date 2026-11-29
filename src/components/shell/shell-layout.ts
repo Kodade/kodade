@@ -1,4 +1,4 @@
-import { DEFAULT_SIZES } from "../layout";
+import { DEFAULT_SIZES, isPaneSizes } from "../layout";
 
 export type ShellTabId = "agents" | "code" | "editor" | "task";
 export type CodePaneMode = "both" | "chat" | "terminal";
@@ -9,7 +9,7 @@ export interface ShellLayout {
   activeTab: ShellTabId;
   sidebarPct: number;
   code: { mode: CodePaneMode; chatPct: number; expanded: CodeExpandTarget };
-  editor: { filesPct: number; panels: { github: boolean; review: boolean } };
+  editor: { filesPct: number };
 }
 
 const SHELL_TAB_IDS: readonly ShellTabId[] = ["agents", "code", "editor", "task"];
@@ -42,10 +42,7 @@ export function defaultShellLayout(): ShellLayout {
     activeTab: "code",
     sidebarPct: clampOr(DEFAULT_SIDEBAR_PCT, SIDEBAR_MIN, SIDEBAR_MAX, 14),
     code: { mode: "both", chatPct: DEFAULT_CHAT_PCT, expanded: null },
-    editor: {
-      filesPct: DEFAULT_FILES_PCT,
-      panels: { github: false, review: false },
-    },
+    editor: { filesPct: DEFAULT_FILES_PCT },
   };
 }
 
@@ -65,10 +62,6 @@ export function isShellLayout(value: unknown): value is ShellLayout {
   const editor = value.editor;
   if (!isRecord(editor)) return false;
   if (!inRange(editor.filesPct, SPLIT_MIN, SPLIT_MAX)) return false;
-  const panels = editor.panels;
-  if (!isRecord(panels)) return false;
-  if (typeof panels.github !== "boolean") return false;
-  if (typeof panels.review !== "boolean") return false;
 
   return true;
 }
@@ -86,13 +79,7 @@ export function migrateShellLayout(persisted: unknown): ShellLayout {
         chatPct: persisted.code.chatPct,
         expanded: null,
       },
-      editor: {
-        filesPct: persisted.editor.filesPct,
-        panels: {
-          github: persisted.editor.panels.github,
-          review: persisted.editor.panels.review,
-        },
-      },
+      editor: { filesPct: persisted.editor.filesPct },
     };
   }
 
@@ -110,7 +97,6 @@ export function migrateShellLayout(persisted: unknown): ShellLayout {
   const source = isRecord(persisted) ? persisted : {};
   const code = isRecord(source.code) ? source.code : {};
   const editor = isRecord(source.editor) ? source.editor : {};
-  const panels = isRecord(editor.panels) ? editor.panels : {};
 
   return {
     version: 2,
@@ -140,16 +126,6 @@ export function migrateShellLayout(persisted: unknown): ShellLayout {
         SPLIT_MAX,
         defaults.editor.filesPct,
       ),
-      panels: {
-        github:
-          typeof panels.github === "boolean"
-            ? panels.github
-            : defaults.editor.panels.github,
-        review:
-          typeof panels.review === "boolean"
-            ? panels.review
-            : defaults.editor.panels.review,
-      },
     },
   };
 }
@@ -179,11 +155,7 @@ function readV1Sizes(persisted: object): number[] | null {
   const sizes = Array.isArray(persisted)
     ? persisted
     : v1MapToSizes(persisted as Record<string, unknown>);
-  if (!sizes || sizes.length !== 4) return null;
-  if (!sizes.every((n) => isFiniteNumber(n) && n >= 0)) return null;
-  const sum = sizes.reduce((total, n) => total + n, 0);
-  if (sum < 90 || sum > 110) return null;
-  return sizes;
+  return isPaneSizes(sizes) ? sizes : null;
 }
 
 function v1MapToSizes(map: Record<string, unknown>): number[] | null {

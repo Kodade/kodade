@@ -1,4 +1,4 @@
-# ADR 0052: Sidebar projections and terminal pane rules
+# ADR 0052: Sidebar and terminal pane rules
 
 Status: accepted
 Date: 2026-11-29
@@ -11,9 +11,10 @@ terminals for the selected workspace.
 
 ## Decision
 
-- Workspace cards (`workspace/projection.tsx`) list PTY sessions only. KödChat
-  threads and KödWork tasks are sessions too but have their own rows, and
-  listing them here would add empty "Workspace N" cards.
+- The sidebar is chat-only. `workspace/FullWorkspaceSidebar.tsx` renders the
+  header, the `lead` and `supplemental` sections, and the footer; it has no
+  terminal work shelf or workspace cards. Terminals are reached from the Code
+  tab.
 - `sidebar/terminals.ts` nests a split terminal under its root through
   `workspaceId`. A split whose parent is itself a split has no group to join, so
   it is promoted to a root rather than dropped. Terminals embedded in a chat
@@ -27,15 +28,8 @@ terminals for the selected workspace.
 - Closing a root closes its split group; a split child closes alone. Opening a
   task selects the Task tab first and then switches, leaving the active project
   and open chat workspace untouched.
-- `workspace/metadata.ts` derives sidebar copy only from low-sensitivity
-  projection metadata. Never add terminal output or an inferred approval
-  request to it.
-- The projection hook holds the previous scalar output when it is identical so
-  the sidebar does not re-render every clock tick, and it is mounted only in full
-  mode so the compact rail never starts a projection clock.
 - Remote host management lives in Settings → Advanced → KödSSH. The sidebar's
-  remote section is the saved remote-project tree, and plain SSH sessions stay
-  ordinary workspace cards. Project colors come from `colors.ts`; the chrome is
+  remote section is the saved remote-project tree. Project colors come from `colors.ts`; the chrome is
   semantic so it re-skins with every theme.
 - `TerminalPane` never tries to display a terminal for a selected chat thread,
   which owns no PTY host. With a chat selected, "New terminal" embeds the

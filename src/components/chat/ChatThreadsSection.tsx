@@ -4,12 +4,7 @@ import { appStore, chatStore, themeStore } from "../../store/appStore";
 import type { ChatState } from "../../chat/store";
 import type { ProjectsState } from "../../store/projects";
 import { isChatSession } from "../../store/projects";
-import {
-  ChatThreadRow,
-  SidebarProjectGroup,
-} from "../sidebar/rows";
-
-export { ChatThreadRow, threadState } from "../sidebar/rows";
+import { ChatThreadRow, SidebarProjectGroup } from "../sidebar/rows";
 
 export function ChatThreadsSection({
   projectsStore = appStore,

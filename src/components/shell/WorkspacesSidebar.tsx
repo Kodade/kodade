@@ -24,21 +24,16 @@ import {
   TerminalSessionRow,
 } from "../sidebar/rows";
 import { projectTerminalGroups } from "../sidebar/terminals";
-import { FullWorkspaceSidebar } from "../workspace/projection";
+import { FullWorkspaceSidebar } from "../workspace/FullWorkspaceSidebar";
 import { openAgentRun } from "./agent-runs";
 
 export function WorkspacesSidebar() {
   return (
     <SidebarChrome
       title="workspaces"
-      renderFull={({ projects, appearance, activeProjectId, actions }) => (
+      renderFull={({ actions }) => (
         <FullWorkspaceSidebar
-          view={{ reducedMotion: false, groups: [] }}
-          projects={projects}
-          appearance={appearance}
-          activeProjectId={activeProjectId}
           actions={actions}
-          showTerminalShelf={false}
           lead={<WorkspacesSection />}
           supplemental={
             RELEASE_MANIFEST.features.ssh ? <SidebarRemoteSection /> : null
