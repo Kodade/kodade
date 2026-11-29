@@ -12,7 +12,9 @@ import {
   ENDPOINT_KEY_NOTICE,
   estimateModelMemory,
   isLocalModelPath,
+  loadedContextLabel,
   localBackendOptions,
+  MLX_CONTEXT_ADVISORY_NOTE,
   localModelPlatformMessage,
   normalizeEndpointBaseURL,
   type CustomLocalModel,
@@ -25,8 +27,11 @@ type DownloadState = {
   total: number | null;
 } | null;
 
-function modelBackend(port: number) {
-  return new OpenAIHttpBackend({ baseURL: `http://127.0.0.1:${port}` });
+function modelBackend(daemon: { port: number; token: string | null }) {
+  return new OpenAIHttpBackend({
+    baseURL: `http://127.0.0.1:${daemon.port}`,
+    ...(daemon.token ? { apiKey: daemon.token } : {}),
+  });
 }
 
 function customEstimate(bytes: number, contextLength: number) {
@@ -64,7 +69,7 @@ export function LocalModelsSection() {
     try {
       const next = start ? await local.start() : await local.status();
       setStatus(next);
-      if (next.running) setMemory(await modelBackend(next.port).memoryReport());
+      if (next.running) setMemory(await modelBackend(next).memoryReport());
       else setMemory(null);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
@@ -119,7 +124,7 @@ export function LocalModelsSection() {
     try {
       const daemon = status?.running ? status : await local.start();
       setStatus(daemon);
-      const report = await modelBackend(daemon.port).memoryReport();
+      const report = await modelBackend(daemon).memoryReport();
       setMemory(report);
       if (
         report.ramBudgetBytes !== undefined &&
@@ -130,11 +135,11 @@ export function LocalModelsSection() {
         );
         return;
       }
-      await modelBackend(daemon.port).loadModel({
+      await modelBackend(daemon).loadModel({
         path,
         ctx: preferences.contextLength,
       });
-      setMemory(await modelBackend(daemon.port).memoryReport());
+      setMemory(await modelBackend(daemon).memoryReport());
       setMessage(
         "Model loaded. KödLocal prints measured tok/s after each terminal reply when the engine reports token usage.",
       );
@@ -177,7 +182,7 @@ export function LocalModelsSection() {
     if (!loaded || !status) return;
     setBusy(true);
     try {
-      await modelBackend(status.port).unloadModel(loaded.id);
+      await modelBackend(status).unloadModel(loaded.id);
       await refresh(false);
       setMessage("Model unloaded.");
     } catch (error) {
@@ -421,6 +426,11 @@ export function LocalModelsSection() {
               className="mt-1 w-full rounded border border-border bg-bg px-1.5 py-1 text-text"
             />
           </label>
+          {isMac && (
+            <p className="text-[10px] text-text-dim">
+              {MLX_CONTEXT_ADVISORY_NOTE}
+            </p>
+          )}
 
           {CURATED_LOCAL_MODELS.map((model) => {
             const downloaded = preferences.downloadedModelIds.includes(
@@ -563,7 +573,12 @@ export function LocalModelsSection() {
             <div className="flex items-center justify-between rounded border border-border px-2 py-1 text-[10px] text-text-dim">
               <span className="truncate">
                 loaded:{" "}
-                {memory.loadedModels[0].name ?? memory.loadedModels[0].id}
+                {[
+                  memory.loadedModels[0].name ?? memory.loadedModels[0].id,
+                  loadedContextLabel(memory.loadedModels[0]),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </span>
               <button
                 type="button"

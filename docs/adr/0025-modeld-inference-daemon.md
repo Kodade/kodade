@@ -43,8 +43,8 @@ HTTP surface (`http.rs`):
 
 - The desktop webview talks directly to the loopback surface so chat never
   crosses IPC. That convenience stays narrow: no wildcard CORS and no LAN bind
-  escape hatch; the CLI refuses every non-loopback bind. There is no pairing
-  auth yet (issue 136).
+  escape hatch; the CLI refuses every non-loopback bind. Every route but
+  health requires the per-launch bearer token (ADR 0140).
 - CORS governs browser response access, not whether a cross-origin request
   reaches loopback, so disallowed POST origins are rejected at the request
   boundary before any mutating handler. Non-browser callers may omit `Origin`.
@@ -55,14 +55,14 @@ HTTP surface (`http.rs`):
 
 llama (`llama.rs`): `llama_sampler_sample` already applies and accepts the
 selected token, so accepting it again would advance a grammar twice and
-corrupt its stack. The chat-template fallback is keyed by architecture (issue
-140).
+corrupt its stack. Chat-template fallbacks come from the shipped fix registry
+(ADR 0141).
 
 MLX sidecar (`mlx.rs`): MLX Python bindings stay outside the Rust process. The
 engine owns a loopback-only `mlx_lm server` child and proxies it through the
 existing transport, so callers never learn the sidecar port. The embedded
-supervisor adds bearer auth and parent-death handling that upstream lacks (issue
-141). modeld reserves the listener before spawn, the child inherits the bound
+supervisor adds bearer auth and parent-death handling that upstream lacks
+(ADR 0142). modeld reserves the listener before spawn, the child inherits the bound
 descriptor, and modeld keeps its copy open for that generation (it never
 accepts on it) so a port takeover is impossible even if the child exits between
 identity verification and connection. The fixed host literal lives in one
@@ -87,4 +87,5 @@ only the documented TCP fields from `sys/proc_info.h`.
 
 - The MLX tests include a helper that exits before its descendant so the parent
   test can prove retained process-group teardown after the leader is gone.
-- Do not add auth, listeners, or model-format branches to `http.rs`.
+- Do not add listeners or model-format branches to `http.rs`; its only auth is
+  the launch-token middleware from ADR 0140.

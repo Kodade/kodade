@@ -205,6 +205,20 @@ export function isLocalModelPath(path: unknown): path is string {
   return typeof path === "string" && isAbsolutePath(path.trim());
 }
 
+export const MLX_CONTEXT_ADVISORY_NOTE =
+  "MLX models record this as advisory only: mlx_lm does not enforce a context limit, so long chats can use more memory than estimated.";
+
+export function loadedContextLabel(model: {
+  metadata?: { contextLength?: number; contextLengthIsAdvisory?: boolean };
+}): string | null {
+  const contextLength = model.metadata?.contextLength;
+  if (!contextLength) return null;
+  const tokens = `${contextLength.toLocaleString("en-US")} tokens`;
+  return model.metadata?.contextLengthIsAdvisory
+    ? `context ${tokens} (advisory, not enforced)`
+    : `context ${tokens}`;
+}
+
 export function localModelPlatformMessage(
   format: LocalModelFormat,
   isMac: boolean,
