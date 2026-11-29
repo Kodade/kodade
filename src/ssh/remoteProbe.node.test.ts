@@ -28,10 +28,10 @@ function pathWith(tools: string[]): string {
   return bin;
 }
 
-function runAsRemoteLoginShell(argv: string[], path: string) {
+function runAsRemoteLoginShell(argv: string[], path: string, home = tmpdir()) {
   return spawnSync("/bin/sh", ["-c", argv.join(" ")], {
     encoding: "utf8",
-    env: { PATH: path, HOME: tmpdir() },
+    env: { PATH: path, HOME: home },
   });
 }
 
@@ -67,6 +67,18 @@ describe.runIf(posix)("the remote listing probe on a real sh", () => {
     const listing = parseRemoteFind(root, res.stdout, exactCap);
     expect(listing.truncated).toBe(false);
     expect(listing.nodes.map((node) => node.name)).toEqual(["a\nb", "c", "d", "e"]);
+  });
+
+  it("expands a home-relative root with spaces on the remote", () => {
+    const home = tempDir();
+    mkdirSync(join(home, "my code"));
+    writeFileSync(join(home, "my code", "a.txt"), "");
+
+    const res = runAsRemoteLoginShell(buildRemoteListArgv("~/my code", 4, 2000), pathWith(tools), home);
+    expect(res.status).toBe(0);
+    expect(parseRemoteFind("~/my code", res.stdout, 2000).nodes.map((node) => node.path)).toEqual([
+      "~/my code/a.txt",
+    ]);
   });
 
   it("exits 127 when the host has sh but no find", () => {

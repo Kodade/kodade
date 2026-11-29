@@ -46,13 +46,13 @@ export function buildSshLaunch(host: string | SshHost): string {
 }
 
 export function quotePosix(s: string): string {
-  return `'${s.replace(/'/g, `'"'"'`)}'`;
+  return `'${s.replace(/'/g, `'\\''`)}'`;
 }
 
 function quoteRemotePath(path: string): string {
-  if (path === "~") return `"$HOME"`;
+  if (path === "~") return "~";
   if (path.startsWith("~/")) {
-    return `"$HOME"/${quotePosix(path.slice(2))}`;
+    return `~/${quotePosix(path.slice(2))}`;
   }
   return quotePosix(path);
 }
@@ -112,28 +112,11 @@ export function buildRemotePreviewArgv(
   ];
 }
 
-export function quoteWindowsArg(s: string): string {
-  let out = "";
-  let backslashes = 0;
-  for (const c of s) {
-    if (c === "\\") {
-      backslashes++;
-      continue;
-    }
-    out += c === '"' ? "\\".repeat(backslashes * 2 + 1) : "\\".repeat(backslashes);
-    out += c;
-    backslashes = 0;
+function quotePowerShell(s: string): string {
+  if (s.includes('"') || s.endsWith("\\")) {
+    throw new Error("a remote command with a double quote or a trailing backslash cannot pass through PowerShell safely");
   }
-  return `"${out}${"\\".repeat(backslashes * 2)}"`;
-}
-
-const POWERSHELL_ENV_REFERENCE = /%[^%]+%/;
-
-function powerShellVerbatim(s: string): string {
-  if (POWERSHELL_ENV_REFERENCE.test(s)) {
-    throw new Error("a remote command containing %NAME% cannot be typed into PowerShell safely");
-  }
-  return `--% ${quoteWindowsArg(s)}`;
+  return `'${s.replace(/'/g, "''")}'`;
 }
 
 export type LocalShellKind = "posix" | "powershell";
@@ -144,11 +127,11 @@ function defaultLocalShell(): LocalShellKind {
 
 export function buildSshProjectLaunch(
   target: RemoteTarget,
-  remoteCommand: string = `exec "$SHELL" -l`,
+  remoteCommand: string = "exec $SHELL -l",
   localShell: LocalShellKind = defaultLocalShell(),
 ): string {
   const host = validateAlias(target.host);
   const remote = `cd ${quoteRemotePath(target.path)} && ${remoteCommand}`;
-  const quoteOuter = localShell === "posix" ? quotePosix : powerShellVerbatim;
+  const quoteOuter = localShell === "posix" ? quotePosix : quotePowerShell;
   return `ssh -t ${host} ${quoteOuter(remote)}`;
 }

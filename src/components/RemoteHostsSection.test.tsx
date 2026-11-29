@@ -458,7 +458,7 @@ describe("RemoteHostsSection", () => {
 
     expect(writes).toHaveLength(writesBefore + 1);
     expect(writes.at(-1)!.data).toBe(
-      `ssh -t box --% "cd '/srv/app' && exec 'claude'"\r`,
+      `ssh -t box 'cd ''/srv/app'' && exec ''claude'''\r`,
     );
     const session = projectsStore
       .getState()
@@ -563,7 +563,7 @@ describe("RemoteHostsSection", () => {
     await flush();
 
     expect(writes.at(-1)?.data).toBe(
-      `ssh -t box --% "cd '/srv/app' && exec \\"$SHELL\\" -l"\r`,
+      `ssh -t box 'cd ''/srv/app'' && exec $SHELL -l'\r`,
     );
     expect(
       projectsStore
@@ -646,7 +646,7 @@ describe("RemoteHostsSection", () => {
       await flush();
 
       expect(writes.at(-1)?.data).toBe(
-        `ssh -t box --% "cd '/srv/app' && exec 'kodade-local' '--base-url' 'https://gpu.example.test/v1'"\r`,
+        `ssh -t box 'cd ''/srv/app'' && exec ''kodade-local'' ''--base-url'' ''https://gpu.example.test/v1'''\r`,
       );
     } finally {
       licenseStore.setState({ hasFeature: originalHasFeature });
@@ -704,7 +704,7 @@ describe("RemoteHostsSection", () => {
 
     expect(writes).toHaveLength(writesBefore + 1);
     expect(writes.at(-1)!.data).toBe(
-      `ssh -t box --% "cd '/srv/app' && exec \\"$SHELL\\" -l"\r`,
+      `ssh -t box 'cd ''/srv/app'' && exec $SHELL -l'\r`,
     );
   });
 

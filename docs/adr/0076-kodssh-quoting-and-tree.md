@@ -26,10 +26,13 @@ Single choke point (`src/ssh/command.ts`):
   [-p port]`. `parseAdHocHost` returns null, never throws, so the input field
   can validate as the user types. `buildSshLaunch` still throws on a hostile
   host because it is the last line of defense.
-- `quotePosix` is the standard `'"'"'` single-quote wrap, safe for any bytes.
-  `quoteRemotePath` keeps the `~/…` shorthand: a quoted `~` is literal, so a
-  home-relative path becomes the remote `$HOME` plus a separately quoted
-  suffix.
+- `quotePosix` is the standard single-quote wrap with `'\''` for an embedded
+  quote, safe for any bytes. `quoteRemotePath` keeps the `~/…` shorthand: a
+  quoted `~` is literal, so a home-relative path becomes an unquoted `~/`
+  followed by the quoted suffix, which every remote shell tilde-expands.
+- Generated remote commands contain no `"`: quoting uses `'\''`, home paths
+  use `~/`, and the default project command is `exec $SHELL -l`. That keeps
+  the PowerShell layer below version-independent.
 - `quoteRemoteArgv` quotes each element. ssh joins everything after the host
   with spaces before the remote shell sees it, so `foo bar` would otherwise
   split. Only Rust's `ssh_exec` adds the `-o BatchMode=yes <host> --` wrapper,
@@ -46,16 +49,15 @@ Single choke point (`src/ssh/command.ts`):
   Only the path is attacker-influenced. The host is allowlisted and
   `remoteCommand` is trusted catalog text. Unix login shells default to POSIX
   quoting, and only Windows defaults to PowerShell.
-- PowerShell never marshals the remote command. Windows PowerShell 5.1 and
-  pwsh 7.2 rebuild a native command line without escaping embedded `"`, while
-  pwsh 7.3+ escapes it, so a quoted PowerShell string reaches `ssh.exe`
-  differently per version. The launch line is `ssh -t <host> --% <arg>`
-  instead: after the stop-parsing token every version passes the rest of the
-  line through unchanged, and `quoteWindowsArg` quotes it with the Microsoft C
-  runtime rules `ssh.exe` parses (backslashes doubled only before a `"`, each
-  `"` escaped). The one thing `--%` still does is expand `%NAME%`, so a remote
-  command containing that pattern is refused with an error rather than typed.
-  `src/ssh/command.windows.node.test.ts` runs the launch line through real
+- PowerShell single-quoted strings are literal; the only escape inside is a
+  doubled `'`. PowerShell then rebuilds a native command line for `ssh.exe`.
+  Windows PowerShell 5.1 and pwsh 7.2 do not escape an embedded `"` there,
+  pwsh 7.3+ does, and 5.1 lets a trailing backslash escape the closing quote.
+  An argument without either is passed the same way by every version, so
+  `quotePowerShell` refuses a remote command that contains `"` or ends in `\`
+  rather than send it differently per version. The stop-parsing token `--%`
+  is no help: pwsh 7 splits its tail into separate arguments.
+  `src/ssh/command.windows.node.test.ts` types the launch line into real
   `powershell.exe` and `pwsh` on the Windows runner and compares the argv a
   native program receives.
 - There is no cmd quoting branch. `defaultLocalShell` never returned cmd, so the
@@ -87,7 +89,7 @@ Remote tree (`src/ssh/command.ts`, `src/ssh/remoteTree.ts`):
 - The probe `cd`s into the target and runs `find .`, so entries arrive
   `./`-relative. `parseRemoteFind` rejoins them to the literal pinned root,
   which may be `~/…`. This keeps the listing independent of what the remote
-  expands `"$HOME"` to. The `cd` also fails before the pipeline for a bad path,
+  expands `~` to. The `cd` also fails before the pipeline for a bad path,
   so `&&` short-circuits and the failure surfaces as a "failed" listing, not an
   empty one. Matching absolute output against a `~/…` root once produced an
   empty-directory pane, and `src/ssh/remoteTree.test.ts` pins the regression.
@@ -135,4 +137,5 @@ Config and model:
 ## Consequences
 
 - A new remote command goes through `command.ts` and gets a hostile-input test.
-- A Windows launch whose remote command contains `%NAME%` fails with an error.
+- A Windows launch of a remote command with a `"` or a trailing `\` fails
+  with an error instead of reaching the remote altered.

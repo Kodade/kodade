@@ -23,7 +23,7 @@ const shells = [
 const paths = [
   "/home/keith/my app",
   "/home/it's here",
-  '/tmp/a "quoted" dir',
+  "/srv/it's 'quoted' twice",
   "/tmp/back\\slash dir\\",
   "/srv/$HOME (copy)",
 ];
@@ -51,7 +51,7 @@ describe.runIf(onWindows)("buildSshProjectLaunch through a real PowerShell", () 
       expect(JSON.parse(stdout)).toEqual([
         "-t",
         "box",
-        `cd ${quotePosix(path)} && exec "$SHELL" -l`,
+        `cd ${quotePosix(path)} && exec $SHELL -l`,
       ]);
     });
   }
