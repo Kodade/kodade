@@ -310,6 +310,57 @@ describe("TerminalPane splits", () => {
     );
   });
 
+  it("starts a re-selected workspace in one pane and keeps its other shells running (ADR 0116)", async () => {
+    const { projectsStore, terminalRegistry } = await renderPane({
+      workspaceTerminal: true,
+    });
+    const projectId = projectsStore.getState().projects[0].id;
+    const firstThread = projectsStore
+      .getState()
+      .sessions.find((session) => session.kind === "chat")!.id;
+    const first = projectsStore
+      .getState()
+      .sessions.find((session) => session.kind !== "chat")!;
+    const split = container!.querySelector<HTMLButtonElement>(
+      `button[aria-label="Split terminal ${first.name} vertically"]`,
+    );
+    await act(async () => split?.click());
+    const firstTerminals = projectsStore
+      .getState()
+      .sessions.filter((session) => session.workspaceId === firstThread)
+      .map((session) => session.id);
+    expect(firstTerminals).toHaveLength(2);
+    expect(terminalRegistry.sync.mock.calls.at(-1)?.[1]).toEqual(firstTerminals);
+
+    const closedBefore = terminalRegistry.close.mock.calls.length;
+    const secondThread = projectsStore
+      .getState()
+      .addChatThread(projectId, "claude")!;
+    const secondTerminal = projectsStore
+      .getState()
+      .addTerminal(projectId, secondThread)!;
+    const renderFor = (workspaceId: string) =>
+      act(async () =>
+        root?.render(
+          <TerminalPane
+            projectsStore={projectsStore}
+            terminalRegistry={terminalRegistry}
+            voiceControls={null}
+            workspaceId={workspaceId}
+          />,
+        ),
+      );
+
+    await renderFor(secondThread);
+    expect(terminalRegistry.sync.mock.calls.at(-1)?.[1]).toEqual([secondTerminal]);
+
+    await renderFor(firstThread);
+    expect(terminalRegistry.sync.mock.calls.at(-1)?.[1]).toHaveLength(1);
+    expect(terminalRegistry.close.mock.calls).toHaveLength(closedBefore);
+    const stillOpen = projectsStore.getState().sessions.map((session) => session.id);
+    expect(stillOpen).toEqual(expect.arrayContaining(firstTerminals));
+  });
+
   it("splits only the active leaf inside an existing split", async () => {
     const { projectsStore, terminalRegistry } = await renderPane();
     const first = projectsStore.getState().sessions[0];
