@@ -90,7 +90,6 @@ describe("createRemoteFilesStore.listTarget", () => {
     const store = createRemoteFilesStore({ ssh });
 
     const first = store.getState().listTarget(TARGET);
-    // Second call starts before the first resolves and should "win".
     ssh.execLatencyMs = 0;
     ssh.execScript.set("find", ok("F:/repo/b.txt"));
     await store.getState().listTarget(TARGET);
@@ -111,7 +110,6 @@ describe("createRemoteFilesStore.listTarget", () => {
     store.getState().clearListing(TARGET);
     await inFlight;
 
-    // The stale in-flight result must not resurrect the cleared entry.
     expect(store.getState().listings["box\0/repo"]).toBeUndefined();
   });
 });
@@ -141,8 +139,6 @@ describe("createRemoteFilesStore.fetchPreview", () => {
   it("flags truncation when the response exceeds the byte cap", async () => {
     const ssh = new MockSsh();
     const store = createRemoteFilesStore({ ssh, previewTimeoutMs: 1000 });
-    // Force a small cap indirectly isn't exposed, so simulate via the
-    // ssh_exec-level `truncated` flag instead (the Rust output cap path).
     ssh.execScript.set("head", ok("hello", { truncated: true }));
 
     await store.getState().fetchPreview("box", "/repo/a.txt");
