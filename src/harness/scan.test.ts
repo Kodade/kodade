@@ -249,7 +249,7 @@ describe("scanMcp", () => {
     expect(artifacts[1].detail).toMatchObject({ transport: "http", command: "https://example.com/mcp" });
   });
 
-  it("enumerates codex config.toml servers by table header", () => {
+  it("reads transport, command, and url out of codex config.toml servers", () => {
     const loc: ArtifactLocation = {
       cli: "codex",
       scope: "global",
@@ -264,13 +264,37 @@ describe("scanMcp", () => {
       "",
       "[mcp_servers.bridgememory]",
       "command = \"kodade-mcp\"",
+      'args = ["serve"]',
       "",
       '[mcp_servers."scoped-name"]',
-      "command = \"other\"",
+      'url = "https://example.com/mcp"',
+      "",
+      "[mcp_servers.bare]",
     ].join("\n");
     const { artifacts } = scanMcp(loc, { kind: "text", content });
-    expect(artifacts.map((a) => a.name)).toEqual(["bridgememory", "scoped-name"]);
-    expect(artifacts[0]).toMatchObject({ id: "codex:global:mcp-server:bridgememory", status: "ok" });
+    expect(artifacts.map((a) => a.name)).toEqual(["bridgememory", "scoped-name", "bare"]);
+    expect(artifacts[0]).toMatchObject({
+      id: "codex:global:mcp-server:bridgememory",
+      status: "ok",
+      detail: { transport: "stdio", command: "kodade-mcp" },
+    });
+    expect(artifacts[1].detail).toMatchObject({ transport: "http", command: "https://example.com/mcp" });
+    expect(artifacts[2].detail).toMatchObject({ transport: null, command: null });
+  });
+
+  it("surfaces an unparseable toml config as one malformed row", () => {
+    const loc: ArtifactLocation = {
+      cli: "codex",
+      scope: "global",
+      kind: "mcp-server",
+      container: "file",
+      path: "/Users/keith/.codex/config.toml",
+      format: "toml",
+      mcpKeyPath: "mcp_servers",
+    };
+    const { artifacts } = scanMcp(loc, { kind: "text", content: "[mcp_servers.broken\ncommand = " });
+    expect(artifacts).toHaveLength(1);
+    expect(artifacts[0]).toMatchObject({ status: "malformed", name: "config.toml" });
   });
 
   it("surfaces an unparseable json config as one malformed row", () => {

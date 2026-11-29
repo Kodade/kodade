@@ -1,3 +1,4 @@
+import { parse as parseToml } from "smol-toml";
 import { nativeBasename } from "../platform/native-path";
 import type { ConfigDirEntry, ConfigScan, FileRead } from "../ipc/contract";
 import type { ArtifactLocation, LocationScan } from "./contract";
@@ -170,14 +171,11 @@ export function scanMcp(loc: ArtifactLocation, read: FileRead): LocationScan {
   }
 
   let servers: ParsedServer[];
-  if (format === "toml") {
-    servers = parseTomlServers(read.content, key);
-  } else {
-    try {
-      servers = parseJsonServers(read.content, key);
-    } catch {
-      return { artifacts: [malformedMcp(loc, format)], error: null };
-    }
+  try {
+    const root = format === "toml" ? parseToml(read.content) : JSON.parse(read.content);
+    servers = serversFromRoot(root as Record<string, unknown>, key);
+  } catch {
+    return { artifacts: [malformedMcp(loc, format)], error: null };
   }
 
   const artifacts = servers.map((server) => {
@@ -226,8 +224,7 @@ function malformedMcp(
   };
 }
 
-function parseJsonServers(content: string, key: string): ParsedServer[] {
-  const root = JSON.parse(content) as Record<string, unknown>;
+function serversFromRoot(root: Record<string, unknown>, key: string): ParsedServer[] {
   const map = root?.[key];
   if (!map || typeof map !== "object") return [];
   const servers: ParsedServer[] = [];
@@ -240,26 +237,6 @@ function parseJsonServers(content: string, key: string): ParsedServer[] {
     servers.push({ name, transport, command: command ?? url });
   }
   return servers;
-}
-
-function parseTomlServers(content: string, key: string): ParsedServer[] {
-  const header = new RegExp(`^\\s*\\[\\s*${escapeRegExp(key)}\\.([^\\]]+?)\\s*\\]\\s*$`);
-  const servers: ParsedServer[] = [];
-  const seen = new Set<string>();
-  for (const line of content.split(/\r?\n/)) {
-    const match = header.exec(line);
-    if (!match) continue;
-    const name = match[1].trim().replace(/^["']|["']$/g, "");
-    if (name && !seen.has(name)) {
-      seen.add(name);
-      servers.push({ name, transport: null, command: null });
-    }
-  }
-  return servers;
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 export function buildInventory(scannedAt: number, scans: LocationScan[]): HarnessInventory {
