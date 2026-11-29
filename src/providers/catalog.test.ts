@@ -44,11 +44,26 @@ describe("provider catalog", () => {
     expect(command("opencode")).toBe("opencode auth login");
   });
 
-  it("runs the same sign-in line on a remote host, minus a renamed binary", () => {
+  it("runs the same sign-in line on a remote host", () => {
     const opencode = PROVIDERS.find((provider) => provider.id === "opencode")!;
     const local = PROVIDERS.find((provider) => provider.id === "kodade-local")!;
     expect(loginCommandFor(opencode, true)).toBe("opencode auth login");
     expect(loginCommandFor(local, true)).toBe(local.remote?.launch);
+  });
+
+  it("rewrites the leading binary of the sign-in line for a renamed remote binary", () => {
+    const renamed = {
+      id: "x",
+      name: "X",
+      bin: "xcli",
+      launch: "xcli",
+      login: "xcli auth login",
+      install: "",
+      remote: { bin: "xcli-remote", launch: "xcli-remote" },
+    };
+    expect(loginCommandFor(renamed, true)).toBe("xcli-remote auth login");
+    expect(loginCommandFor(renamed)).toBe("xcli auth login");
+    expect(loginCommandFor({ ...renamed, login: undefined }, true)).toBe("xcli-remote");
   });
 
   it("omits KödLocal from the public provider surface", () => {
