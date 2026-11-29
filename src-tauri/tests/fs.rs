@@ -21,14 +21,54 @@ fn list_dir_sorts_dirs_first_then_names_and_skips_ignored() {
     std::fs::create_dir(dir.join("src")).unwrap();
     std::fs::create_dir(dir.join("node_modules")).unwrap();
     std::fs::create_dir(dir.join(".git")).unwrap();
+    std::fs::write(dir.join(".gitignore"), b"node_modules/\n").unwrap();
     std::fs::write(dir.join("README.md"), b"hi").unwrap();
     std::fs::write(dir.join("app.ts"), b"x").unwrap();
 
     let entries = list_dir(dir.to_str().unwrap()).expect("list ok");
     let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
-    assert_eq!(names, vec!["src", "app.ts", "README.md"]);
+    assert_eq!(names, vec!["src", ".gitignore", "app.ts", "README.md"]);
     assert!(entries[0].is_dir);
     assert!(!entries[1].is_dir);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn list_dir_in_a_repository_hides_only_what_git_ignores() {
+    let dir = temp_dir("list-gitignore");
+    for name in [".git", "build", "target", ".venv", "Pods", "pkg"] {
+        std::fs::create_dir(dir.join(name)).unwrap();
+    }
+    std::fs::create_dir(dir.join("pkg/generated")).unwrap();
+    std::fs::create_dir(dir.join("pkg/keep")).unwrap();
+    std::fs::write(dir.join(".gitignore"), b"target/\n.venv/\nPods/\n").unwrap();
+    std::fs::write(dir.join("pkg/.gitignore"), b"generated/\n").unwrap();
+    std::fs::write(dir.join("notes.log"), b"x").unwrap();
+
+    let names = |path: &std::path::Path| -> Vec<String> {
+        list_dir(path.to_str().unwrap())
+            .expect("list ok")
+            .into_iter()
+            .map(|e| e.name)
+            .collect()
+    };
+    assert_eq!(names(&dir), vec!["build", "pkg", ".gitignore", "notes.log"]);
+    assert_eq!(names(&dir.join("pkg")), vec!["keep", ".gitignore"]);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn list_dir_outside_a_repository_hides_the_default_heavy_dirs() {
+    let dir = temp_dir("list-unversioned");
+    for name in ["build", "dist", "target", "node_modules", "src"] {
+        std::fs::create_dir(dir.join(name)).unwrap();
+    }
+
+    let entries = list_dir(dir.to_str().unwrap()).expect("list ok");
+    let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, vec!["src"]);
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -186,6 +226,165 @@ fn write_file_preserves_permissions() {
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
         "#!/bin/sh\necho bye\n"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn list_dir_ignores_a_parent_repository_that_ignores_the_project() {
+    let home = temp_dir("list-parent-repo");
+    std::fs::create_dir(home.join(".git")).unwrap();
+    std::fs::write(home.join(".gitignore"), b"*\n").unwrap();
+    let project = home.join("scratch/proj");
+    for name in ["src", "node_modules"] {
+        std::fs::create_dir_all(project.join(name)).unwrap();
+    }
+
+    let entries = list_dir(project.to_str().unwrap()).expect("list ok");
+    let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, vec!["src"]);
+
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[cfg(unix)]
+#[test]
+fn write_file_saves_when_file_security_cannot_be_read() {
+    use std::os::unix::fs::PermissionsExt;
+
+    if std::process::Command::new("id")
+        .arg("-u")
+        .output()
+        .is_ok_and(|out| out.stdout.starts_with(b"0\n"))
+    {
+        return;
+    }
+    let dir = temp_dir("write-unreadable-security");
+    let path = dir.join("drop.txt");
+    std::fs::write(&path, b"old").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o200)).unwrap();
+
+    write_file(path.to_str().unwrap(), "new").expect("save must not fail on security copy");
+
+    let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o200);
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn write_file_over_a_fifo_does_not_block() {
+    let dir = temp_dir("write-fifo");
+    let path = dir.join("pipe");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&path)
+        .status()
+        .unwrap();
+    assert!(made.success());
+
+    let (tx, rx) = channel();
+    let target = path.to_str().unwrap().to_string();
+    std::thread::spawn(move || {
+        let _ = tx.send(write_file(&target, "saved"));
+    });
+
+    let result = rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("save over a FIFO must not hang");
+    result.expect("save ok");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "saved");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+const TEST_XATTR: &str = if cfg!(target_os = "macos") {
+    "com.kodade.test-tag"
+} else {
+    "user.kodade.test-tag"
+};
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn set_test_xattr(path: &std::path::Path, value: &[u8]) {
+    use std::os::unix::ffi::OsStrExt;
+    let c_path = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+    let c_name = std::ffi::CString::new(TEST_XATTR).unwrap();
+    #[cfg(target_os = "macos")]
+    let rc = unsafe {
+        libc::setxattr(
+            c_path.as_ptr(),
+            c_name.as_ptr(),
+            value.as_ptr().cast(),
+            value.len(),
+            0,
+            0,
+        )
+    };
+    #[cfg(target_os = "linux")]
+    let rc = unsafe {
+        libc::setxattr(
+            c_path.as_ptr(),
+            c_name.as_ptr(),
+            value.as_ptr().cast(),
+            value.len(),
+            0,
+        )
+    };
+    assert_eq!(rc, 0, "setxattr: {}", std::io::Error::last_os_error());
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn get_test_xattr(path: &std::path::Path) -> Option<Vec<u8>> {
+    use std::os::unix::ffi::OsStrExt;
+    let c_path = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+    let c_name = std::ffi::CString::new(TEST_XATTR).unwrap();
+    let mut buf = vec![0u8; 256];
+    #[cfg(target_os = "macos")]
+    let n = unsafe {
+        libc::getxattr(
+            c_path.as_ptr(),
+            c_name.as_ptr(),
+            buf.as_mut_ptr().cast(),
+            buf.len(),
+            0,
+            0,
+        )
+    };
+    #[cfg(target_os = "linux")]
+    let n = unsafe {
+        libc::getxattr(
+            c_path.as_ptr(),
+            c_name.as_ptr(),
+            buf.as_mut_ptr().cast(),
+            buf.len(),
+        )
+    };
+    if n < 0 {
+        return None;
+    }
+    buf.truncate(n as usize);
+    Some(buf)
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn write_file_preserves_extended_attributes() {
+    let dir = temp_dir("write-xattr");
+    let path = dir.join("tagged.txt");
+    write_file(path.to_str().unwrap(), "first").expect("seed ok");
+    set_test_xattr(&path, b"red");
+
+    write_file(path.to_str().unwrap(), "second").expect("overwrite ok");
+
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "second");
+    assert_eq!(
+        get_test_xattr(&path).as_deref(),
+        Some(&b"red"[..]),
+        "extended attributes must survive an atomic save"
     );
 
     let _ = std::fs::remove_dir_all(&dir);

@@ -88,6 +88,12 @@ returns context for the selected logical workspace. Any apply or health failure
 restores prior files in reverse order; removal reverses the same owned artifacts
 without changing an externally managed skill.
 
+KödMCP refuses a `remember`, `revise_memory`, or `checkpoint` call whose text
+contains a recognizable credential, and stores nothing from that call. The scan
+covers one call at a time: a credential split across separate calls is not
+detected. `forget_memory` takes an id and expected version only; it records no
+reason.
+
 Provider-facing context omits machine-local workspace, working-memory, and vault
 paths. The project skill directs agents to refresh context, search before asking
 for prior facts, keep durable memories concise, and use the current `STATE`

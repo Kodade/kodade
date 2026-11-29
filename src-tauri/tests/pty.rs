@@ -294,7 +294,6 @@ fn foreground_of_unknown_id_is_none() {
     assert!(mgr.foreground("nope").is_none());
 }
 
-#[cfg(target_os = "macos")]
 #[test]
 fn foreground_resolves_when_group_leader_has_exited() {
     use_bash();

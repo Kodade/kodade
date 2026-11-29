@@ -73,7 +73,8 @@ MCP configs) outside the project. `configguard.rs`, `config.rs`, and the
   immediately before the rename that mutates, because staging can be slow, and
   moves first then rechecks the moved tree before deleting, so a racing writer
   cannot widen an install rollback into a broader delete.
-- Windows ACLs: `SECURITY_DESCRIPTOR` needs pointer alignment (a `usize`
+- File security is copied by the shared `fs::atomic_write_bytes` (ADR 0013).
+  Windows ACLs: `SECURITY_DESCRIPTOR` needs pointer alignment (a `usize`
   buffer provides it with the exact byte capacity). On macOS `fcopyfile` can
   preserve the ACL without copying data; mode bits are applied separately so
   every platform keeps at least the basic permissions. Windows permission tests

@@ -338,7 +338,6 @@ impl KodadeMcp {
             }
             "forget_memory" => {
                 let params = parse_arguments::<ForgetMemoryParams>(arguments)?;
-                let _reason = params.reason;
                 let current = match self.store.memory(&params.id) {
                     Ok(record) => record,
                     Err(error) => return Ok(memory_error(error)),
@@ -859,7 +858,6 @@ pub struct ReviseMemoryParams {
 pub struct ForgetMemoryParams {
     pub id: String,
     pub expected_version: u64,
-    pub reason: Option<String>,
     pub expected_content_hash: Option<String>,
 }
 

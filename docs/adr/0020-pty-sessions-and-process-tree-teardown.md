@@ -73,16 +73,18 @@ Foreground process name (`PtyManager::foreground`): on Unix, the master's
 leader's name is resolved with `proc_pidpath` on macOS and `/proc/<pid>/comm`
 elsewhere. If the leader has exited while other group members run on, macOS
 lists the group's members with `proc_listpids` (bounded to 64 pids) and names
-the first live one other than the leader; `0` entries are padding. ConPTY has
+the first live one other than the leader; `0` entries are padding. Other Unix
+scans `/proc/<pid>/stat` for processes whose process group (the third field
+after the parenthesised command name, which may itself contain spaces or `)`)
+matches, and names the first one other than the leader. ConPTY has
 no foreground-group API and descendant depth is not foreground ownership, so
-Windows reports the selected shell instead of a guess. Linux gaps are tracked
-in issue 135.
+Windows reports the selected shell instead of a guess.
 
 ## Consequences
 
 - Tests in `src-tauri/tests/pty.rs` and `pty_windows.rs` assert these
   guarantees: single-use ids, no output after exit, bounded drain, `kill_all`
-  with no live sessions, and the macOS-only orphaned-leader case.
+  with no live sessions, and the orphaned-leader case on every Unix.
 - The Windows root job and the debug-only failure-injection seam in
   `process_tree.rs` are Windows-only behavior; the stale-parent-edge tests
   prove that a forged edge is rejected instead of killing an unrelated handle.

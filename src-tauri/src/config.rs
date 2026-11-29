@@ -1,10 +1,10 @@
-use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
 use crate::configguard::BACKUP_INFIX;
+use crate::fs::{assert_writable, atomic_write_bytes};
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -123,159 +123,6 @@ pub fn remove_config(target: &Path, expected_hash: &str) -> Result<(), String> {
     }
     assert_writable(target)?;
     std::fs::remove_file(target).map_err(|error| format!("remove config: {error}"))
-}
-
-fn atomic_write_bytes(
-    target: &Path,
-    bytes: &[u8],
-    security_source: Option<&Path>,
-) -> Result<(), String> {
-    use std::io::Write as _;
-    let parent = target
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .ok_or_else(|| format!("no parent directory for {}", target.display()))?;
-    if !parent.is_dir() {
-        return Err(format!("directory does not exist: {}", parent.display()));
-    }
-    let (mut file, tmp) = crate::fs::create_temp_excl(parent, ".kodade.tmp")?;
-    let result = (|| {
-        if let Some(source) = security_source {
-            preserve_file_security(source, &tmp, &file)?;
-        }
-        file.write_all(bytes)
-            .map_err(|e| format!("write {}: {e}", tmp.display()))?;
-        file.sync_all()
-            .map_err(|e| format!("sync {}: {e}", tmp.display()))?;
-        drop(file);
-        crate::fs::atomic_replace(&tmp, target)
-            .map_err(|e| format!("rename to {}: {e}", target.display()))
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    result
-}
-
-fn preserve_file_security(
-    source: &Path,
-    _destination_path: &Path,
-    destination: &File,
-) -> Result<(), String> {
-    let source_file = File::open(source)
-        .map_err(|error| format!("open file security source {}: {error}", source.display()))?;
-    #[cfg(target_os = "macos")]
-    copy_macos_acl(&source_file, destination)?;
-    #[cfg(windows)]
-    copy_windows_dacl(source, _destination_path)?;
-    let permissions = source_file
-        .metadata()
-        .map_err(|error| format!("read file permissions {}: {error}", source.display()))?
-        .permissions();
-    destination
-        .set_permissions(permissions)
-        .map_err(|error| format!("preserve file permissions {}: {error}", source.display()))
-}
-
-#[cfg(windows)]
-fn copy_windows_dacl(source: &Path, destination: &Path) -> Result<(), String> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Security::{
-        GetFileSecurityW, SetFileSecurityW, DACL_SECURITY_INFORMATION,
-    };
-
-    fn wide(path: &Path) -> Vec<u16> {
-        path.as_os_str()
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect()
-    }
-
-    let source = wide(source);
-    let destination = wide(destination);
-    let mut needed = 0u32;
-    unsafe {
-        GetFileSecurityW(
-            source.as_ptr(),
-            DACL_SECURITY_INFORMATION,
-            std::ptr::null_mut(),
-            0,
-            &mut needed,
-        );
-    }
-    if needed == 0 {
-        return Err(format!(
-            "read file access controls: {}",
-            std::io::Error::last_os_error()
-        ));
-    }
-    let words = (needed as usize).div_ceil(std::mem::size_of::<usize>());
-    let mut descriptor = vec![0usize; words];
-    let read = unsafe {
-        GetFileSecurityW(
-            source.as_ptr(),
-            DACL_SECURITY_INFORMATION,
-            descriptor.as_mut_ptr().cast(),
-            needed,
-            &mut needed,
-        )
-    };
-    if read == 0 {
-        return Err(format!(
-            "read file access controls: {}",
-            std::io::Error::last_os_error()
-        ));
-    }
-    let applied = unsafe {
-        SetFileSecurityW(
-            destination.as_ptr(),
-            DACL_SECURITY_INFORMATION,
-            descriptor.as_mut_ptr().cast(),
-        )
-    };
-    if applied == 0 {
-        return Err(format!(
-            "preserve file access controls: {}",
-            std::io::Error::last_os_error()
-        ));
-    }
-    Ok(())
-}
-
-#[cfg(target_os = "macos")]
-fn copy_macos_acl(source: &File, destination: &File) -> Result<(), String> {
-    use std::os::fd::AsRawFd;
-
-    let state = unsafe { libc::copyfile_state_alloc() };
-    if state.is_null() {
-        return Err("allocate file security copy state failed".into());
-    }
-    let result = unsafe {
-        libc::fcopyfile(
-            source.as_raw_fd(),
-            destination.as_raw_fd(),
-            state,
-            libc::COPYFILE_ACL,
-        )
-    };
-    let error = std::io::Error::last_os_error();
-    unsafe {
-        libc::copyfile_state_free(state);
-    }
-    if result == 0 {
-        Ok(())
-    } else {
-        Err(format!("preserve file access controls: {error}"))
-    }
-}
-
-fn assert_writable(path: &Path) -> Result<(), String> {
-    if let Ok(meta) = std::fs::metadata(path) {
-        if meta.permissions().readonly() {
-            return Err(format!("file is read-only: {}", path.display()));
-        }
-    }
-    Ok(())
 }
 
 fn backup_path_for(canonical: &Path, now: SystemTime) -> PathBuf {

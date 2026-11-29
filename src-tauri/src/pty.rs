@@ -418,8 +418,26 @@ fn foreground_from_group(pgid: libc::pid_t) -> Option<String> {
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-fn foreground_from_group(_pgid: libc::pid_t) -> Option<String> {
-    None
+fn foreground_from_group(pgid: libc::pid_t) -> Option<String> {
+    std::fs::read_dir("/proc")
+        .ok()?
+        .filter_map(|entry| {
+            entry
+                .ok()?
+                .file_name()
+                .to_str()?
+                .parse::<libc::pid_t>()
+                .ok()
+        })
+        .filter(|&pid| pid != pgid && process_group_of(pid) == Some(pgid))
+        .find_map(process_name)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn process_group_of(pid: libc::pid_t) -> Option<libc::pid_t> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let after_comm = &stat[stat.rfind(')')? + 1..];
+    after_comm.split_whitespace().nth(2)?.parse().ok()
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]

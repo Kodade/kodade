@@ -5,8 +5,9 @@ Date: 2026-11-29
 
 ## Context
 
-`fs.rs` backs the file tree and editor. `config.rs` reuses its write
-primitives. Platform differences and races drive most of the code.
+`fs.rs` backs the file tree and editor. `config.rs` calls its byte-level
+atomic write (`atomic_write_bytes`) and writability check (`assert_writable`)
+instead of keeping copies. Platform differences and races drive most of the code.
 
 ## Decision
 
@@ -25,11 +26,32 @@ primitives. Platform differences and races drive most of the code.
   is updated and the link stays; a rename cannot cross filesystems or replace
   the link), write a unique `create_new` (O_EXCL) temp file in the referent's
   directory so a precreated symlink at a predictable temp path is never
-  followed, copy the original permission bits, fsync, then rename. An existing
-  non-writable target fails up front, because a Unix rename over a read-only
+  followed, copy the original file security (below) when the target is a
+  regular file (a FIFO or device is never opened, so a save cannot block on
+  it), fsync, then rename. An
+  existing non-writable target fails up front, because a Unix rename over a read-only
   file succeeds when the directory is writable. The directory fsync is best
   effort: some platforms refuse it and the write already succeeded. Temp names
   carry a sequence number so concurrent writers never collide.
+- File security on an existing target (`preserve_file_security`) is copied to
+  the temp file before the rename, for editor saves and config writes alike.
+  macOS copies ACLs with `fcopyfile(COPYFILE_ACL)`, Linux copies the
+  `system.posix_acl_access` attribute, and Windows copies the DACL. For config
+  writes (`atomic_write_bytes`) an ACL or mode failure aborts the write. For
+  editor saves (`write_file`) it is logged and the save goes on, because
+  CIFS, ntfs-3g, FUSE, smbfs, FAT/exFAT, and a Windows DACL without
+  READ_CONTROL refuse the copy and refusing the save would lose the edit. Other extended attributes (macOS quarantine and
+  Finder tags, Linux `user.*` and SELinux labels) are copied with
+  `fcopyfile(COPYFILE_XATTR)` on macOS and `flistxattr`/`fgetxattr`/
+  `fsetxattr` on Linux; an attribute copy the kernel refuses is logged and the
+  save goes on, because losing a tag is better than refusing a save. Mode bits are
+  applied last on every platform.
+- The `unsafe` calls in `fcopyfile_flags`, `copy_linux_xattrs`, and
+  `linux_xattr_buffer` are sound because they pass file descriptors owned by
+  live `File` values, NUL-terminated `CString` names that outlive the call, and
+  buffers whose length is the size passed; the copyfile state is freed exactly
+  once. A buffer that grew between the size probe and the read (`ERANGE`) is
+  retried a bounded number of times.
 - Windows replace uses `ReplaceFileW` for an existing target and `MoveFileExW`
   for a first save. Error 1177 means the original moved to the backup name
   without the replacement landing, so it is restored. 1176 with a backup name,
@@ -47,9 +69,14 @@ primitives. Platform differences and races drive most of the code.
   (`rename_no_replace`) are sound because both C strings are NUL-terminated and
   outlive the syscall.
 - Trash uses the `trash` crate so "delete" is undoable on every platform.
+- Hidden directories follow git (ADR 0146): inside a repository a directory is
+  hidden from the tree and the filtered watcher only when the repository's
+  `.gitignore` files, `.git/info/exclude`, or the global excludes file ignore
+  it, and `.git` is always hidden. Outside a repository the fixed list
+  `UNVERSIONED_IGNORED_DIRS` applies. Files are never hidden.
 - The watcher drops the notify watcher first on shutdown, which disconnects the
   event channel so the debounce thread exits even under a continuous event
-  flood and `join` never hangs. Events under an ignored directory below the
+  flood and `join` never hangs. Events under a hidden directory below the
   watched root are skipped; ancestors above the root do not count, so a project
   inside a directory named `build` still gets events. A path outside the root
   is delivered rather than starving the tree. The root is canonicalized
@@ -63,6 +90,8 @@ primitives. Platform differences and races drive most of the code.
 
 ## Consequences
 
-- Known gaps are tracked as issues: the hard-coded ignored-directory list
-  (#156), ACLs and xattrs lost on editor saves (#157), and the write and
-  read-only guard duplicated between `fs.rs` and `config.rs` (#159).
+- `src-tauri/tests/fs.rs` covers extended attributes surviving a save
+  (`write_file_preserves_extended_attributes`) and gitignore-driven listing;
+  the unit test `watcher_follows_the_repository_gitignore_for_directories`
+  covers the watcher filter, including a `.gitignore` change.
+- A fix to the temp-file, fsync, and replace sequence is made once in `fs.rs`.
