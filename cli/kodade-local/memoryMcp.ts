@@ -9,8 +9,6 @@ import type {
   ProjectMemoryContext,
 } from "../../src/local/memory";
 
-// Mirrors `ProtocolVersion::V_2026_07_28` in src-tauri/src/mcp.rs. Keep this
-// value in lockstep with the server's advertised rmcp protocol gate.
 export const MCP_PROTOCOL_VERSION = "2026-07-28";
 
 const CALL_TIMEOUT_MS = 20_000;
@@ -26,7 +24,6 @@ type ResolveOptions = {
 type ConnectOptions = {
   workspaceRoot: string;
   binary?: string;
-  /** Explicit scratch/test database; normal clients use Ködade app data. */
   databasePath?: string;
   requestTimeoutMs?: number;
   clientName?: string;
@@ -71,7 +68,6 @@ function errorMessage(value: unknown): string {
     : JSON.stringify(object);
 }
 
-/** Resolve the packaged KödMCP sibling before explicit and development fallbacks. */
 export function resolveMcpBinary(options: ResolveOptions = {}): string {
   const env = options.env ?? process.env;
   const name = process.platform === "win32" ? "kodade-mcp.exe" : "kodade-mcp";
@@ -105,7 +101,6 @@ export function resolveMcpBinary(options: ResolveOptions = {}): string {
   );
 }
 
-/** Minimal JSON-RPC client for the newline-delimited MCP stdio transport used by rmcp. */
 export class StdioMemoryMcpClient implements MemoryCheckpointClient {
   private readonly child: ChildProcessWithoutNullStreams;
   private readonly pending = new Map<number, PendingCall>();
@@ -310,7 +305,6 @@ export class StdioMemoryMcpClient implements MemoryCheckpointClient {
   }
 }
 
-/** Connect once at agent-session start; all failures are enhancement-only. */
 export async function connectMemoryMcp(
   options: ConnectOptions,
 ): Promise<MemoryMcpConnection> {

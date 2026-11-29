@@ -134,7 +134,6 @@ function json(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** Fixed fixtures only: this evaluation never touches the real filesystem. */
 export function mockedToolResult(caseId: number, call: ToolCall): string {
   const path = typeof call.args.path === "string" ? call.args.path : "";
   if (call.tool === "list_dir") {

@@ -1,7 +1,3 @@
-// Provider detection. Unix keeps the established login-shell probe so profile
-// PATH/environment changes apply. Windows resolves a real .exe/.cmd first, then
-// executes only that path with the fixed `--version` argument.
-
 use std::path::PathBuf;
 #[cfg(windows)]
 use std::{
@@ -34,8 +30,6 @@ pub fn detect_version(shell: &ShellEnvironment, bin: &str) -> Option<String> {
     }
     #[cfg(not(windows))]
     {
-        // `bin` contains only the safe bare-name alphabet, so interpolation
-        // cannot add syntax to the fixed login-shell command.
         run_shell_command(shell, &format!("{bin} --version"), OUTPUT_CAP)
     }
 }

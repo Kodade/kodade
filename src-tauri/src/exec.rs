@@ -1,11 +1,3 @@
-// Shared, allowlist-runner exec discipline for the read-only CLI surfaces
-// (`gh` in github.rs, `git` in git.rs). Each caller resolves its binary once
-// through the login shell, validates its argv against a fixed allowlist, then
-// hands the resolved path + already-approved args here. This module owns only
-// the "run a trusted binary safely" mechanics: direct exec (no shell), project
-// root as cwd, a hard timeout with process-group kill, and a per-stream output
-// cap. It never validates arguments — that stays with each command's allowlist.
-
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -16,12 +8,8 @@ use std::time::Duration;
 
 use crate::process_tree::{prepare_spawn, terminate_child, ProcessTree};
 
-// Per-call cap across both streams combined; oversized output is an error, not
-// a silent truncation, so a caller never parses half a result.
 pub const OUTPUT_CAP: usize = 1024 * 1024;
 
-// Captured stdout/stderr of one finished run. Plain strings — each command
-// wraps this in its own serde IPC struct (GhOutput / GitOutput).
 #[derive(Debug)]
 pub struct ProcOutput {
     pub stdout: String,
@@ -66,9 +54,6 @@ fn remove_git_environment(cmd: &mut Command) {
 
 fn harden_git_environment(cmd: &mut Command) {
     remove_git_environment(cmd);
-    // Trusted environment-level config also applies to any git child launched
-    // by gh. Inherited GIT_CONFIG_* values were removed above before these fixed
-    // entries were installed.
     let config = [
         ("core.fsmonitor", "false"),
         ("core.hooksPath", null_device()),
@@ -102,11 +87,6 @@ fn configure_environment(cmd: &mut Command, environment: ExecEnvironment) {
     }
 }
 
-// Run an already-resolved, already-validated binary. `label` names the tool in
-// every error string ("gh" / "git") so failures read cleanly. The path was
-// resolved once through the login-shell PATH and args crossed the allowlist, so
-// running the binary directly means project paths and arguments never touch a
-// shell.
 pub fn run_exec(
     label: &'static str,
     executable: &Path,
@@ -126,9 +106,6 @@ pub fn run_exec(
     )
 }
 
-// `git diff --no-index` uses exit status 1 to report that two inputs differ.
-// Keep that one documented read-only case explicit; every normal caller still
-// gets the existing non-zero-is-an-error behavior above.
 pub fn run_exec_allowing_exit_code(
     label: &'static str,
     executable: &Path,
@@ -369,10 +346,6 @@ mod tests {
         assert_eq!(error, "proc timed out after 0.02s");
     }
 
-    // Regression guard for issue #91: does linking vox's native deps
-    // (whisper-rs/whisper.cpp+ggml, cpal, reqwest) wipe or truncate the process
-    // PATH via a static initializer? This has real production impact — ConPTY
-    // children inherit the app env — so it must always hold.
     #[test]
     #[cfg(windows)]
     fn vox_native_deps_leave_parent_path_intact() {
@@ -393,15 +366,6 @@ mod tests {
         );
     }
 
-    // Second half of issue #91: a spawned cmd.exe child must resolve `ping` via
-    // PATH. The failure mode is cargo-test-only PATH bloat, not env mutation:
-    // whisper-rs-sys's build.rs emits cargo:rustc-link-search for every directory
-    // of its cmake build tree, and cargo prepends all native search dirs to PATH
-    // when running test binaries on Windows — which can push PATH past cmd.exe's
-    // ~8 KiB per-variable limit so entries after the bloat (System32 included)
-    // become unsearchable. The CI test step caps that bloat (short CARGO_TARGET_DIR
-    // + Ninja generator); this guard proves the cap holds. The shipped app never
-    // carries these dirs and execs gh by absolute path, so runtime is unaffected.
     #[test]
     #[cfg(windows)]
     fn spawned_cmd_child_resolves_ping_via_path() {
@@ -414,7 +378,6 @@ mod tests {
                 .ends_with("\\system32")
         });
 
-        // Child lookup integrity: ping resolved via PATH, not an absolute path.
         let result = run_exec(
             "proc",
             Path::new("cmd.exe"),

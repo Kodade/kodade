@@ -21,7 +21,6 @@ function isFile(path: string): boolean {
   }
 }
 
-/** Resolve the shipped sibling first, with source-tree fallbacks for development. */
 export function resolveToolHostBinary(options: ResolveOptions = {}): string {
   const env = options.env ?? process.env;
   const override = env.KODADE_TOOL_HOST_PATH;
@@ -67,7 +66,6 @@ type ToolResponse = {
 const CALL_TIMEOUT_MS = 20_000;
 const MAX_STDERR_CHARS = 4_000;
 
-/** One fixed-root JSON-lines process per KödLocal agent session. */
 export class StdioToolHost implements ToolHost {
   private readonly child: ChildProcessWithoutNullStreams;
   private readonly pending = new Map<number, PendingCall>();

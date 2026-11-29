@@ -1,31 +1,12 @@
-// Dev-only license minting CLI. Prints the dev public key (to confirm it matches
-// src/license/public-key.ts) and mints a signed token you can paste into
-// Settings → License while the real issuer is stubbed.
-//
-//   node scripts/gen-dev-license.ts                 # perpetual Pro token, all flags
-//   node scripts/gen-dev-license.ts --days 30       # expires in 30 days
-//   node scripts/gen-dev-license.ts --tier free     # a free-tier token
-//   node scripts/gen-dev-license.ts --features ssh.pro,harness.pro  # subset
-//
-// Self-contained (imports only node_modules) so it runs under plain Node's TS
-// type-stripping without the app's bundler resolution. It re-implements the tiny
-// wire format from src/license/codec.ts — the canonical, test-covered signer is
-// the helper in src/license/__fixtures__/dev-keypair.ts.
-//
-// ⚠️ Uses the DEV keypair (scripts + tests only). Never mints production
-// licenses.
-
 import * as ed from "@noble/ed25519";
 import { sha512 } from "@noble/hashes/sha2.js";
 
 ed.etc.sha512Sync = (...m) => sha512(ed.etc.concatBytes(...m));
 
-// Must equal DEV_PRIVATE_KEY in src/license/__fixtures__/dev-keypair.ts.
 const DEV_PRIVATE_KEY = new TextEncoder().encode(
   "kodade-dev-license-signing-key-0",
 );
 
-// Keep in sync with src/license/features.ts (the typo-safety catalog).
 const FEATURES = [
   "vox.cleanup",
   "vox.vocabulary",

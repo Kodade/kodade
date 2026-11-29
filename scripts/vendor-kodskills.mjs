@@ -1,6 +1,3 @@
-// Vendor the pinned KödSkills engineering pack. Runtime installation is offline;
-// this script is the only networked step and is run by maintainers before release.
-
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";

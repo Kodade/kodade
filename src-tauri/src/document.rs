@@ -14,7 +14,6 @@ pub struct DocumentSpec {
     pub max_bytes: u64,
 }
 
-// The only document types the custom URI handler is permitted to serve.
 pub fn document_spec(path: &Path) -> Option<DocumentSpec> {
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
     let (content_type, max_bytes) = match extension.as_str() {
@@ -36,8 +35,6 @@ pub fn max_document_bytes(path: &str) -> Option<u64> {
     document_spec(Path::new(path)).map(|spec| spec.max_bytes)
 }
 
-// Serve a viewer document only when its decoded URL path remains within the
-// active project root. This stays pure enough for confinement and response tests.
 pub fn serve(active_root: Option<&str>, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let Some(root) = active_root else {
         return error_response(StatusCode::FORBIDDEN, "no active project root");
@@ -138,8 +135,6 @@ pub fn serve(active_root: Option<&str>, request: &Request<Vec<u8>>) -> Response<
         .expect("static document response is valid")
 }
 
-// Parse the one range shape PDFKit uses for seeking. We intentionally reject
-// suffix and multi-range requests instead of returning a partial approximation.
 fn parse_single_range(range: Option<&str>, len: u64) -> Result<Option<(u64, u64)>, ()> {
     let Some(range) = range else {
         return Ok(None);
@@ -182,7 +177,6 @@ fn range_not_satisfiable(len: u64) -> Response<Vec<u8>> {
 #[cfg(target_os = "linux")]
 fn opened_file_path(file: &std::fs::File) -> Result<std::path::PathBuf, String> {
     use std::os::fd::AsRawFd;
-    // Read the kernel's descriptor link, not the original, replaceable pathname.
     std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
         .map_err(|e| format!("cannot resolve opened document: {e}"))
 }
@@ -316,11 +310,6 @@ fn opened_file_path(file: &std::fs::File) -> Result<std::path::PathBuf, String> 
 
     match read_path(FILE_NAME_NORMALIZED | VOLUME_NAME_DOS) {
         Ok(path) => Ok(path),
-        // SMB cannot answer normalized component queries without traverse
-        // access to every ancestor. FILE_NAME_OPENED still describes the fully
-        // resolved handle, but retains the spelling used to open components;
-        // the lossless ordinal comparison below handles case without weakening
-        // the final-object proof. Alias/8.3 spelling can conservatively deny.
         Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
             read_path(FILE_NAME_OPENED | VOLUME_NAME_DOS).map_err(|fallback| {
                 format!(
@@ -339,8 +328,6 @@ fn opened_file_path(file: &std::fs::File) -> Result<std::path::PathBuf, String> 
     use std::os::unix::ffi::OsStrExt;
 
     let mut buffer = [0 as libc::c_char; libc::MAXPATHLEN as usize];
-    // SAFETY: `file` owns a valid descriptor for this call, and `buffer` is a
-    // writable MAXPATHLEN allocation as required by macOS F_GETPATH.
     let result = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETPATH, buffer.as_mut_ptr()) };
     if result == -1 {
         return Err(format!(
@@ -348,7 +335,6 @@ fn opened_file_path(file: &std::fs::File) -> Result<std::path::PathBuf, String> 
             std::io::Error::last_os_error()
         ));
     }
-    // SAFETY: F_GETPATH writes a NUL-terminated path on success.
     let path = unsafe { CStr::from_ptr(buffer.as_ptr()) };
     Ok(std::path::PathBuf::from(std::ffi::OsStr::from_bytes(
         path.to_bytes(),

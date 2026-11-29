@@ -2,7 +2,6 @@ use std::path::PathBuf;
 
 pub const APP_IDENTIFIER: &str = "com.kodade.desktop";
 
-/// Resolve the same per-platform data directory used by the desktop bundle.
 pub fn default_app_data_dir() -> Result<PathBuf, String> {
     #[cfg(target_os = "macos")]
     {

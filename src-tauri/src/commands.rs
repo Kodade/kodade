@@ -1,7 +1,3 @@
-// Tauri command surface — the invoke-able half of the typed IPC contract.
-// Each command is a thin pass-through to the PtyManager; no logic here.
-// spawn wraps the manager's output/exit sinks so they become Tauri events.
-
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -73,8 +69,6 @@ mod release_feature_tests {
             development_feature_access(false, "KödSSH"),
             Err("KödSSH is unavailable in the public release".to_string())
         );
-        // The archived embedded browser (#62) reports the same way. The live
-        // guard reads cfg!(test), so only the pure helper can be asserted here.
         assert_eq!(
             development_feature_access(false, "KödBrowser"),
             Err("KödBrowser is unavailable in the public release".to_string())
@@ -90,16 +84,12 @@ mod release_feature_tests {
     }
 }
 
-// Event names — the Rust half of the typed IPC contract. Frontend mirrors these.
 pub const EVENT_OUTPUT: &str = "pty://output";
 pub const EVENT_EXIT: &str = "pty://exit";
 pub const EVENT_FS_CHANGED: &str = "fs://changed";
-// KödChat headless agent runs (issue #163).
 pub const EVENT_AGENT_EVENT: &str = "agent://event";
 pub const EVENT_AGENT_EXIT: &str = "agent://exit";
 
-// Holds the single active project watcher. Switching projects stops the old
-// one and starts a new one, so only one recursive watch runs at a time.
 #[derive(Default)]
 struct WatchState {
     generation: u64,
@@ -136,9 +126,6 @@ impl Default for ModeldState {
     }
 }
 
-// This manager intentionally does not kill its child on app exit. The daemon
-// is shared resident-model infrastructure; only the explicit stop command
-// ends a daemon this desktop process started.
 #[derive(Default)]
 pub struct ModeldManager {
     state: Mutex<ModeldState>,
@@ -192,9 +179,6 @@ fn local_cli_name() -> &'static str {
 const LOCAL_BIN_RESOURCE_DIR: &str = "kodade-local/bin";
 const LOCAL_CLI_RESOURCE_PATH: &str = "kodade-local/kodade-local.mjs";
 const KODSKILLS_RESOURCE_DIR: &str = "kodskills";
-// llama.cpp initializes Metal before binding the health endpoint. A cold
-// Apple Silicon launch can take around nine seconds, so the desktop manager
-// must not reap a healthy daemon on the old four-second budget.
 const LOCAL_MODELD_START_ATTEMPTS: usize = 300;
 const LOCAL_MODELD_START_DELAY: Duration = Duration::from_millis(100);
 
@@ -340,9 +324,6 @@ fn modeld_healthy(port: u16) -> bool {
 }
 
 fn request_modeld_shutdown(port: u16) -> bool {
-    // A port can be occupied by any local service. Only a marker-verified
-    // modeld may ever receive the shutdown route, even if another caller uses
-    // this helper in the future.
     if !modeld_healthy(port) {
         return false;
     }
@@ -502,8 +483,6 @@ fn abort_start_and_reap(
                 Ok(Some(status))
             }
             Err(error) => {
-                // Retain the handle so a failed kill or wait never turns a
-                // live child into an orphaned process.
                 restore_running_child(manager, child);
                 Err(error)
             }
@@ -653,8 +632,6 @@ where
 {
     let (port, managed) = begin_stop(manager)?;
     if !managed {
-        // A stopped manager must not issue a shutdown request merely because an
-        // unrelated loopback service happens to occupy its remembered port.
         if !http.healthy(port) {
             set_stopped(manager);
             return Ok(());
@@ -677,8 +654,6 @@ where
         return Err("refusing to stop an unverified process on the KödLocal port".to_string());
     }
     if !http.request_shutdown(port) {
-        // Keep the actual handle in the state machine: a transient HTTP
-        // failure must not orphan a child we are still responsible for.
         restore_running(manager);
         return Err("kodade-modeld refused the shutdown request".to_string());
     }
@@ -749,9 +724,6 @@ fn local_model_root(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|error| format!("resolve local model directory: {error}"))
 }
 
-// Mirror the webview's activated token into app data for the
-// kodade-local CLI. Rust remains tier-blind: verification and feature selection
-// stay in the one shared TypeScript license module.
 #[tauri::command]
 pub fn license_token_write(app: AppHandle, token: Option<String>) -> Result<(), String> {
     let data_dir = app
@@ -777,14 +749,11 @@ impl WatchManager {
         self.state.lock().unwrap().root.clone()
     }
 
-    // A delayed IPC request from an older root generation must never replace the
-    // active root. Root and watcher move together under one lock so URI requests
-    // cannot observe a mismatched pair.
     fn replace(&self, generation: u64, root: String, handle: WatchHandle) {
         let previous = {
             let mut state = self.state.lock().unwrap();
             if generation < state.generation {
-                return; // stale watcher drops with `handle`
+                return;
             }
             state.generation = generation;
             state.root = Some(root);
@@ -811,27 +780,23 @@ impl WatchManager {
     }
 }
 
-// Affected paths from one debounced burst of filesystem changes.
 #[derive(Clone, Serialize)]
 struct FsChanged {
     paths: Vec<String>,
 }
 
-// One base64 output chunk from a PTY. base64 survives arbitrary binary escapes.
 #[derive(Clone, Serialize)]
 struct PtyOutput {
     id: String,
     data: String,
 }
 
-// Emitted once when the child process exits.
 #[derive(Clone, Serialize)]
 struct PtyExit {
     id: String,
     code: Option<i32>,
 }
 
-// Spawn a login shell PTY with the given id, working dir, and initial size.
 #[tauri::command]
 pub fn pty_spawn(
     app: AppHandle,
@@ -852,7 +817,6 @@ pub fn pty_spawn(
     manager.spawn(id, cwd, cols, rows, on_output, on_exit)
 }
 
-// Write base64-encoded input bytes to a PTY (base64 survives binary sequences).
 #[tauri::command]
 pub fn pty_write(manager: State<'_, PtyManager>, id: String, data: String) -> Result<(), String> {
     let bytes = base64::engine::general_purpose::STANDARD
@@ -861,7 +825,6 @@ pub fn pty_write(manager: State<'_, PtyManager>, id: String, data: String) -> Re
     manager.write(&id, &bytes)
 }
 
-// Resize a PTY to cols x rows.
 #[tauri::command]
 pub fn pty_resize(
     manager: State<'_, PtyManager>,
@@ -872,35 +835,22 @@ pub fn pty_resize(
     manager.resize(&id, cols, rows)
 }
 
-// Kill a PTY's child process.
 #[tauri::command]
 pub fn pty_kill(manager: State<'_, PtyManager>, id: String) -> Result<(), String> {
     manager.kill(&id)
 }
 
-// Name of the process in the foreground of a PTY (the shell when idle, the
-// running command otherwise). Drives session auto-naming and the status dot's
-// running pulse. Cheap (a tcgetpgrp + one proc lookup); the frontend polls it
-// lightly for visible sessions only. None for unknown ids or unresolved names.
 #[tauri::command]
 pub fn pty_foreground(manager: State<'_, PtyManager>, id: String) -> Option<String> {
     manager.foreground(&id)
 }
 
-// --- KödChat headless agent runs ---
-//
-// The chat counterpart to the pty_* surface. Thin pass-throughs: TypeScript
-// builds the argv (from providers/catalog.ts) and parses every line it gets
-// back (src/agents/), so no CLI dialect knowledge exists in Rust.
-
-// One raw stdout line from a run. Parsing is entirely TypeScript's job.
 #[derive(Clone, Serialize)]
 struct AgentEvent {
     id: String,
     line: String,
 }
 
-// Emitted once when a run's process exits, carrying its captured stderr tail.
 #[derive(Clone, Serialize)]
 struct AgentExit {
     id: String,
@@ -913,8 +863,6 @@ pub struct AgentLiveRun {
     id: String,
 }
 
-// Start a headless agent run. `bin` is resolved through the login shell so the
-// CLI inherits the user's real PATH — and therefore its own credentials.
 #[tauri::command]
 pub fn agent_start(
     app: AppHandle,
@@ -935,8 +883,6 @@ pub fn agent_start(
                 line,
             },
         ) {
-            // No provider output is logged: run id and byte count are enough to
-            // diagnose a broken event bridge without exposing chat content.
             eprintln!(
                 "kodade: agent event delivery failed run_id={id} line_bytes={line_bytes}: {error}"
             );
@@ -971,7 +917,6 @@ pub fn agent_start(
     )
 }
 
-// Write to a run whose stdin is still open (interactive stream-input dialects).
 #[tauri::command]
 pub fn agent_send(
     manager: State<'_, AgentManager>,
@@ -985,8 +930,6 @@ pub fn agent_send(
 pub fn agent_end(manager: State<'_, AgentManager>, id: String) -> Result<(), String> {
     manager.end_input(&id)
 }
-
-// --- KödWork output ledger ---
 
 #[tauri::command]
 pub fn kodwork_ledger_begin(
@@ -1027,14 +970,11 @@ pub fn kodwork_ledger_restore(
     manager.restore(&storage_dir(&app)?, &task_id)
 }
 
-// Kill a run's process group. Its exit event still arrives.
 #[tauri::command]
 pub fn agent_cancel(manager: State<'_, AgentManager>, id: String) -> Result<(), String> {
     manager.cancel(&id)
 }
 
-// Process liveness is the authority when a webview reloads or a provider
-// prematurely emits a terminal-looking frame.
 #[tauri::command]
 pub fn agent_list_live(manager: State<'_, AgentManager>) -> Vec<AgentLiveRun> {
     manager
@@ -1043,11 +983,6 @@ pub fn agent_list_live(manager: State<'_, AgentManager>) -> Vec<AgentLiveRun> {
         .map(|id| AgentLiveRun { id })
         .collect()
 }
-
-// --- KödLocal daemon control plane ---
-//
-// The webview talks to the loopback HTTP data plane directly. These commands
-// only resolve files and manage the long-lived resident daemon process.
 
 #[tauri::command]
 pub fn local_modeld_status(
@@ -1153,9 +1088,6 @@ pub fn local_validate_model(path: String) -> Result<LocalModelPathInfo, String> 
             "custom local model must be an absolute GGUF file or MLX model directory".to_string(),
         );
     }
-    // The manager and daemon use this same format detector: .gguf files map
-    // to llama.cpp; a directory requires config.json plus a safetensors weight
-    // before it is accepted as an MLX snapshot.
     let format = ModelFormat::from_path(&candidate).map_err(|error| error.to_string())?;
     validate_local_model_platform(format, cfg!(target_os = "macos"))?;
     let path = std::fs::canonicalize(&candidate).map_err(|error| {
@@ -1546,28 +1478,20 @@ mod modeld_lifecycle_tests {
     }
 }
 
-// Resolve the app-data dir for the single JSON storage document.
 fn storage_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     app.path().app_data_dir().map_err(|e| e.to_string())
 }
 
-// Read the persisted JSON document (None if it doesn't exist yet).
-// All shape/versioning logic lives in TypeScript.
 #[tauri::command]
 pub fn storage_read(app: AppHandle) -> Result<Option<String>, String> {
     storage::read_doc(&storage_dir(&app)?)
 }
 
-// Atomically write the persisted JSON document.
 #[tauri::command]
 pub fn storage_write(app: AppHandle, contents: String) -> Result<(), String> {
     storage::write_doc(&storage_dir(&app)?, &contents)
 }
 
-// Named side documents (KödChat transcripts at chats/<threadId>.json). Kept out
-// of the main document because transcripts are large, per-thread, and loaded
-// lazily. `name` crosses a strict validator in storage.rs — it can never escape
-// the app data dir — and, as with the main document, Rust never reads the shape.
 #[tauri::command]
 pub fn storage_read_doc(app: AppHandle, name: String) -> Result<Option<String>, String> {
     storage::read_named_doc(&storage_dir(&app)?, &name)
@@ -1583,15 +1507,11 @@ pub fn storage_delete_doc(app: AppHandle, name: String) -> Result<(), String> {
     storage::delete_named_doc(&storage_dir(&app)?, &name)
 }
 
-// True if `path` is an existing directory (validates drag-and-dropped paths).
 #[tauri::command]
 pub fn fs_is_dir(path: String) -> bool {
     std::path::Path::new(&path).is_dir()
 }
 
-// Canonical form of `path` (resolves symlinks, /tmp vs /private/tmp, case),
-// so project dedupe compares real locations. Falls back to the input if the
-// path can't be resolved.
 #[tauri::command]
 pub fn fs_canonicalize(path: String) -> String {
     std::fs::canonicalize(&path)
@@ -1599,49 +1519,33 @@ pub fn fs_canonicalize(path: String) -> String {
         .unwrap_or(path)
 }
 
-// List one directory level for the file tree (frontend expands lazily).
 #[tauri::command]
 pub fn fs_list_dir(path: String) -> Result<Vec<DirEntry>, String> {
     fs::list_dir(&path)
 }
 
-// Read a file for the editor pane, with the size/binary cap applied.
 #[tauri::command]
 pub fn fs_read_file(path: String) -> Result<FileRead, String> {
     fs::read_file(&path)
 }
 
-// Write the editor buffer back to disk atomically (temp file + rename). Returns
-// a clear error string on failure (read-only file, missing directory) so the
-// editor can show it without ever truncating the existing file.
 #[tauri::command]
 pub fn fs_write_file(path: String, contents: String) -> Result<(), String> {
     fs::write_file(&path, &contents)
 }
 
-// --- File-manager mutations (v1.1) ---
-//
-// Every mutating command takes the active project `root` and confines the
-// target to it (pathguard::confine) BEFORE touching the filesystem, so a
-// create/rename/trash can never escape the project — unlike v1's read paths,
-// these mutate. The confinement check is the pure, tested pathguard function;
-// the fs module does the thin filesystem work on the already-confined path.
-
-// Create an empty file at `path`, confined to `root`.
 #[tauri::command]
 pub fn fs_create_file(root: String, path: String) -> Result<(), String> {
     let target = pathguard::confine_mutation(&root, &path)?;
     fs::create_file(&target)
 }
 
-// Create a directory at `path`, confined to `root`.
 #[tauri::command]
 pub fn fs_create_dir(root: String, path: String) -> Result<(), String> {
     let target = pathguard::confine_mutation(&root, &path)?;
     fs::create_dir(&target)
 }
 
-// Rename/move `from` to `to`; BOTH endpoints are confined to `root`.
 #[tauri::command]
 pub fn fs_rename(root: String, from: String, to: String) -> Result<(), String> {
     let from_c = pathguard::confine_mutation(&root, &from)?;
@@ -1649,15 +1553,12 @@ pub fn fs_rename(root: String, from: String, to: String) -> Result<(), String> {
     fs::rename(&from_c, &to_c)
 }
 
-// Move `path` to the OS trash (recoverable), confined to `root`.
 #[tauri::command]
 pub fn fs_trash(root: String, path: String) -> Result<(), String> {
     let target = pathguard::confine_mutation(&root, &path)?;
     fs::trash(&target)
 }
 
-// Explorer's /select option and the path form one argv item. Keeping the path
-// in OsString avoids lossy conversion and Command bypasses cmd.exe entirely.
 #[cfg(any(target_os = "windows", test))]
 fn windows_reveal_command(path: &std::path::Path) -> DesktopCommand {
     let mut select = OsString::from("/select,");
@@ -1676,9 +1577,6 @@ fn validated_http_url(url: &str) -> Result<url::Url, String> {
     }
 }
 
-// Reveal `path` in the OS file manager (Finder or Explorer). Confined to `root`.
-// This only launches the reveal; it never mutates, but confinement keeps the
-// surface uniform and avoids revealing arbitrary paths outside the project.
 #[tauri::command]
 pub fn fs_reveal(root: String, path: String) -> Result<(), String> {
     let target = pathguard::confine_mutation(&root, &path)?;
@@ -1715,14 +1613,9 @@ pub fn fs_reveal(root: String, path: String) -> Result<(), String> {
     }
 }
 
-// Open a rendered Markdown link with the OS handler, never inside the app
-// webview. The scheme allowlist is intentionally small at this process boundary.
 #[tauri::command]
 pub fn open_url(url: String) -> Result<(), String> {
     let parsed = validated_http_url(&url)?;
-    // http/https ONLY: an OS handler on a file:// URL can LAUNCH the target
-    // (an .app, an installer) — a click inside rendered document content must
-    // never have that power.
     #[cfg(target_os = "macos")]
     {
         spawn_desktop(
@@ -1750,10 +1643,6 @@ pub fn open_url(url: String) -> Result<(), String> {
     }
 }
 
-// Deep-link into the OS microphone-privacy pane when KödWhisper's capture is
-// denied (macOS TCC / Windows privacy settings). Unlike open_url, the target
-// is a fixed constant per platform — never attacker- or caller-supplied — so
-// the http/https scheme guard does not apply here.
 #[tauri::command]
 pub fn open_microphone_privacy_settings() -> Result<(), String> {
     require_development_feature("KödWhisper")?;
@@ -1792,7 +1681,6 @@ mod tests {
     fn open_url_rejects_disallowed_schemes_before_launching() {
         assert!(validated_http_url("javascript:alert(1)").is_err());
         assert!(validated_http_url("data:text/html,nope").is_err());
-        // file:// could launch apps/installers via `open` — must be refused.
         assert!(validated_http_url("file:///Applications/Calculator.app").is_err());
     }
 
@@ -1817,8 +1705,6 @@ mod tests {
 
     #[test]
     fn microphone_privacy_settings_target_is_a_fixed_ms_settings_uri() {
-        // The command is a hardcoded constant, never caller-supplied — this
-        // pins the exact URI Windows' privacy pane expects.
         let command = open_uri_command(DesktopPlatform::Windows, "ms-settings:privacy-microphone");
         assert_eq!(command.program, "explorer.exe");
         assert_eq!(
@@ -1828,8 +1714,6 @@ mod tests {
     }
 }
 
-// Start (or replace) the recursive watcher on the active project root.
-// Debounced change bursts are emitted as `fs://changed` with affected paths.
 #[tauri::command]
 pub fn fs_watch(
     app: AppHandle,
@@ -1846,57 +1730,35 @@ pub fn fs_watch(
     Ok(())
 }
 
-// Stop the active watcher (project deselected / app teardown). Idempotent.
 #[tauri::command]
 pub fn fs_unwatch(manager: State<'_, WatchManager>, generation: u64) -> Result<(), String> {
     manager.clear(generation);
     Ok(())
 }
 
-// Basename of the user's selected platform shell, for default session names.
 #[tauri::command]
 pub fn shell_name() -> String {
     ShellEnvironment::current().display_name()
 }
 
-// Detect an agent CLI: raw `<bin> --version` stdout if installed, else None.
-// Runs in the user's login shell so PATH matches their real env; TypeScript
-// trims the output to a short version token. Never auth-related — this only
-// probes availability.
 #[tauri::command]
 pub fn detect_provider(bin: String) -> Option<String> {
     let shell = ShellEnvironment::current();
     detect::detect_version(&shell, &bin)
 }
 
-// Run the user's authenticated gh CLI in the active project. kodade supplies
-// only a constrained argv and never handles GitHub credentials itself.
 #[tauri::command]
 pub fn run_gh(project_root: String, args: Vec<String>) -> Result<GhOutput, String> {
     let shell = ShellEnvironment::current();
     github::run_gh(&shell, std::path::Path::new(&project_root), args)
 }
 
-// Run the user's own git in the active project. Like run_gh, kodade supplies
-// only a constrained, read-only argv (validated in git::run_git) and never
-// writes to the repository — KödPR is a reading surface.
 #[tauri::command]
 pub fn run_git(project_root: String, args: Vec<String>) -> Result<GitOutput, String> {
     let shell = ShellEnvironment::current();
     git::run_git(&shell, std::path::Path::new(&project_root), args)
 }
 
-// --- KödHarness config surface (M10, read side) ---
-//
-// Both commands build the per-call configguard allowlist from the login-shell
-// home plus the active project root, then apply it before touching the
-// filesystem. Rust never parses artifact bytes — config_read reuses the fs read
-// caps/tagging and TypeScript does all format/shape interpretation.
-
-// Scan one harness config directory: a shallow listing with a one-level recurse
-// into subdirectories and per-entry symlink resolution. A missing directory is a
-// normal empty state; a guard rejection or read failure becomes Unreadable —
-// never a throw, so one bad location never fails the whole harness scan.
 #[tauri::command]
 pub fn config_scan(root: String, project_root: String) -> Result<ConfigScan, String> {
     let shell = ShellEnvironment::current();
@@ -1931,9 +1793,6 @@ pub fn config_scan(root: String, project_root: String) -> Result<ConfigScan, Str
     }
 }
 
-// Read one harness config file with the existing fs size/binary caps, after the
-// guard confirms it canonicalizes inside an allowlisted root and matches a known
-// artifact shape.
 #[tauri::command]
 pub fn config_read(path: String, project_root: String) -> Result<FileRead, String> {
     let shell = ShellEnvironment::current();
@@ -1971,22 +1830,11 @@ pub fn config_baseline_text(
     config::baseline_text(&target, &expected_hash)
 }
 
-// The real home dir + OS family, for KödHarness global scope (M10c). A thin
-// getter — all path templating and scan logic stays in TypeScript; this just
-// hands over the facts (ShellEnvironment::home(), build target, and — M10g —
-// the real %APPDATA%/%LOCALAPPDATA% roots on Windows) the TS ScanContext
-// needs to resolve global-scope templates for a real user.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigEnv {
     home: String,
     platform: String,
-    // M10g: some CLIs (opencode confirmed) keep their Windows global config
-    // under %APPDATA% rather than the `home`-relative dotfile path every
-    // other adapter uses — read directly from the environment (never
-    // guessed as `home + "AppData/Roaming"`, since profile redirection can
-    // move these) so the harness catalog can override just that one
-    // template. Always None on macOS/Linux.
     app_data_roaming: Option<String>,
     app_data_local: Option<String>,
 }
@@ -2016,8 +1864,6 @@ mod config_env_tests {
 
     #[test]
     fn app_data_fields_are_none_off_windows() {
-        // On macOS/Linux CI there is no %APPDATA%, and the harness catalog
-        // must never be handed a guessed value — only a real env var or None.
         if !cfg!(windows) {
             let env = config_env();
             assert!(env.app_data_roaming.is_none());
@@ -2028,8 +1874,6 @@ mod config_env_tests {
     #[cfg(windows)]
     #[test]
     fn app_data_fields_read_the_real_environment_on_windows() {
-        // SAFETY: test-only env mutation, single-threaded within this test's
-        // own process invocation; restored immediately after reading.
         let prior_roaming = std::env::var("APPDATA").ok();
         let prior_local = std::env::var("LOCALAPPDATA").ok();
         unsafe {
@@ -2058,18 +1902,6 @@ mod config_env_tests {
     }
 }
 
-// --- KödHarness config surface (M10d, write side) ---
-//
-// Every write command builds the per-call configguard allowlist from the
-// login-shell home plus the frontend-supplied project root, authorizes the
-// target(s), then delegates the thin filesystem work to config.rs. The guard is
-// the single audit point; nothing below it trusts the incoming paths.
-
-// The reversible enable/disable primitive: rename a skill/subagent entry to add
-// or strip the `.disabled` suffix. This primitive CANNOT express an arbitrary
-// rename — `new_path` must be exactly `path` ± ".disabled" — and it operates on
-// the LINK entry itself (configguard's RenameEntry never follows the final
-// symlink), so a dotfiles-symlinked skill renames the link, never its target.
 #[tauri::command]
 pub fn config_rename(path: String, new_path: String, project_root: String) -> Result<(), String> {
     let disable = new_path == format!("{path}.disabled");
@@ -2086,9 +1918,6 @@ pub fn config_rename(path: String, new_path: String, project_root: String) -> Re
     fs::rename(&from, &to)
 }
 
-// Atomic write with optimistic concurrency, backing up prior bytes first.
-// Returns the backup path ("" for a new file). M10e/instruction editing consumes
-// this; the skills rename path does not.
 #[tauri::command]
 pub fn config_write(
     path: String,
@@ -2102,9 +1931,6 @@ pub fn config_write(
     config::write_config(&target, &contents, &expected_hash, SystemTime::now())
 }
 
-// Roll back a config file created by a failed transaction. The exact current
-// bytes must still match the receipt from apply, so this cannot remove a file
-// another process changed after Ködade wrote it.
 #[tauri::command]
 pub fn config_remove_file(
     path: String,
@@ -2117,8 +1943,6 @@ pub fn config_remove_file(
     config::remove_config(&target, &expected_hash)
 }
 
-// Explicit backup step of the receipt/restore flow: copy the file's current
-// bytes to a timestamped `.kodade-bak` sibling and return its path.
 #[tauri::command]
 pub fn config_backup(path: String, project_root: String) -> Result<String, String> {
     let shell = ShellEnvironment::current();
@@ -2127,11 +1951,6 @@ pub fn config_backup(path: String, project_root: String) -> Result<String, Strin
     config::backup_config(&target, SystemTime::now())
 }
 
-// A backup may only restore ITS OWN source file: it must be a sibling (same
-// parent directory) and its pre-infix stem must equal the target's filename.
-// Without this binding, any authorized `.kodade-bak-*` anywhere in the allowlist
-// could be restored over any other authorized artifact (e.g. a project backup
-// over the global CLAUDE.md) — independent authorization is not enough.
 fn backup_belongs_to_target(
     target: &std::path::Path,
     backup: &std::path::Path,
@@ -2162,10 +1981,6 @@ fn backup_belongs_to_target(
     Ok(())
 }
 
-// Restore a file from a backup. The target authorizes as a writable artifact and
-// the backup as a `.kodade-bak` sibling — a backup path that doesn't match that
-// shape, escapes the guard, or was not taken from THIS target (wrong stem or a
-// different directory) is refused before any bytes move.
 #[tauri::command]
 pub fn config_restore(
     path: String,
@@ -2180,10 +1995,6 @@ pub fn config_restore(
     config::restore_config(&target, &backup)
 }
 
-// --- KödSkills pack + skill-directory surface (M15) ---
-
-// The native dialog and source read are one command so arbitrary filesystem
-// reads are possible only for the exact directory the user selected.
 #[tauri::command]
 pub async fn project_skill_pick(
     app: AppHandle,
@@ -2219,8 +2030,6 @@ fn authorize_skill_target(
     if create_container && !container.exists() {
         std::fs::create_dir_all(&container)
             .map_err(|error| format!("create skills directory {}: {error}", container.display()))?;
-        // Re-authorize after creation so a raced symlink or unexpected entry is
-        // rejected before the child target is resolved.
         guard.authorize(&parent.to_string_lossy(), Access::SkillsContainer)?;
     }
     guard.authorize(path, Access::SkillDir)
@@ -2325,12 +2134,6 @@ pub fn config_restore_dir(
     )
 }
 
-// --- KödSSH foundations (M11a) ---
-//
-// Thin pass-throughs to ssh.rs: locate the `ssh` executable through the login
-// shell, and read one file confined to ~/.ssh. Both are read-only; Rust never
-// parses config content (TypeScript owns Host/Include parsing).
-
 #[tauri::command]
 pub fn ssh_detect() -> Result<SshDetectResult, String> {
     require_development_feature("KödSSH")?;
@@ -2338,9 +2141,6 @@ pub fn ssh_detect() -> Result<SshDetectResult, String> {
     ssh::detect(&shell)
 }
 
-// `path` omitted reads ~/.ssh/config; a value follows OpenSSH's own Include
-// conventions (see ssh::read_config). A missing target returns `Ok(None)` —
-// the frontend treats that as "no hosts here", not an error.
 #[tauri::command]
 pub fn ssh_config_read(path: Option<String>) -> Result<Option<String>, String> {
     require_development_feature("KödSSH")?;
@@ -2348,10 +2148,6 @@ pub fn ssh_config_read(path: Option<String>) -> Result<Option<String>, String> {
     ssh::read_config(shell.home(), path.as_deref())
 }
 
-// List file names in one directory under ~/.ssh (non-recursive, read-only) —
-// the primitive the frontend uses to expand a globbed `Include` like
-// `~/.ssh/config.d/*`. Glob matching lives in TypeScript; a missing dir is
-// `Ok(None)`.
 #[tauri::command]
 pub fn ssh_list_dir(path: Option<String>) -> Result<Option<Vec<String>>, String> {
     require_development_feature("KödSSH")?;
@@ -2359,13 +2155,6 @@ pub fn ssh_list_dir(path: Option<String>) -> Result<Option<Vec<String>>, String>
     ssh::list_dir(shell.home(), path.as_deref())
 }
 
-// --- KödSSH remote exec (M11c) ---
-//
-// Bounded, non-PTY `ssh -o BatchMode=yes <host> -- <argv…>` for remote provider
-// detection and (M11d) file listing. Rust enforces the host allowlist and runs
-// the argv as discrete process arguments (never a local shell string); all argv
-// construction and remote-side quoting are decided and tested in TypeScript
-// (src/ssh/command.ts). Output is capped and a hard timeout kills the child.
 #[tauri::command]
 pub fn ssh_exec(host: String, argv: Vec<String>, timeout_ms: u64) -> Result<SshExecResult, String> {
     require_development_feature("KödSSH")?;
@@ -2378,8 +2167,6 @@ mod config_rename_tests {
     use super::*;
     use std::path::PathBuf;
 
-    // A canonicalized temp project with a real skills dir, so the per-call guard
-    // (built from the real home plus this project root) allowlists the paths.
     fn temp_project(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("kodade-cmd-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -2456,7 +2243,6 @@ mod config_rename_tests {
         )
         .unwrap();
 
-        // The link moved; the dotfiles target keeps its name and content.
         assert!(!link.exists());
         assert!(std::fs::symlink_metadata(&disabled)
             .unwrap()
@@ -2504,8 +2290,6 @@ mod config_restore_tests {
 
     #[test]
     fn restore_rejects_a_backup_taken_from_a_different_file() {
-        // AGENTS.md's backup must never restore over CLAUDE.md, even though both
-        // authorize independently in the same directory.
         let project = temp_project("cross-file");
         let target = project.join("CLAUDE.md");
         let backup = project.join("AGENTS.md.kodade-bak-2026-07-14T12-00-00-000Z");
@@ -2525,8 +2309,6 @@ mod config_restore_tests {
 
     #[test]
     fn restore_rejects_a_same_named_backup_from_a_different_dir() {
-        // Same filename (CLAUDE.md), but the backup lives in project/.claude while
-        // the target is the project root's CLAUDE.md — not a sibling, so refused.
         let project = temp_project("cross-dir");
         let target = project.join("CLAUDE.md");
         let backup = project

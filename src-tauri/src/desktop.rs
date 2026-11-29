@@ -16,8 +16,6 @@ pub(crate) struct DesktopCommand {
     pub(crate) args: Vec<OsString>,
 }
 
-// Callers own the URI scheme policy. This builder only preserves the already
-// validated URI as one literal process argument on each supported platform.
 pub(crate) fn open_uri_command(platform: DesktopPlatform, uri: &str) -> DesktopCommand {
     let program = match platform {
         #[cfg(any(target_os = "macos", test))]

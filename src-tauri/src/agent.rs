@@ -1,16 +1,3 @@
-// Headless agent-run driver (KödChat). The sibling of pty.rs: where the PTY
-// module gives a CLI a terminal, this one runs an agent CLI non-interactively
-// and streams its structured stdout back line by line.
-//
-// Deliberately dumb. It knows nothing about claude/codex dialects, JSON, or
-// chat: it resolves a binary through the login shell, spawns it with an
-// already-built argv, forwards each stdout LINE verbatim, captures a bounded
-// slice of stderr, and reports the exit code. All parsing lives in TypeScript
-// (src/agents/), exactly like the terminal's product logic does.
-//
-// Like pty.rs, output/exit are delivered through caller-supplied closures so
-// this module has no Tauri dependency and can be unit-tested directly.
-
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
@@ -21,27 +8,15 @@ use std::thread;
 use crate::process_tree::{prepare_spawn, terminate_child, ProcessTree};
 use crate::shell::ShellEnvironment;
 
-// Callbacks the caller wires to Tauri events (or, in tests, to channels).
-pub type LineSink = Arc<dyn Fn(String, String) + Send + Sync>; // (id, one stdout line)
-pub type ExitSink = Arc<dyn Fn(String, Option<i32>, String) + Send + Sync>; // (id, code, stderr)
+pub type LineSink = Arc<dyn Fn(String, String) + Send + Sync>;
+pub type ExitSink = Arc<dyn Fn(String, Option<i32>, String) + Send + Sync>;
 
-// Total stdout a single run may stream. A runaway agent (or a CLI that decides
-// to dump a binary to stdout) must not be able to grow the webview's transcript
-// without bound; past the cap the run is terminated and reported as an exit.
 pub const STDOUT_CAP: usize = 32 * 1024 * 1024;
-// A single NDJSON line above this is not a chat event — it is a malfunction.
-// Skipped rather than forwarded, so one bad line can't wedge the transcript.
 pub const LINE_CAP: usize = 4 * 1024 * 1024;
-// Only the tail of stderr is useful (the error the CLI died with), and it rides
-// along on the exit event, so a small cap is plenty.
 pub const STDERR_CAP: usize = 64 * 1024;
 
-// Distinguishes runs that reused an id, so a stale waiter can never remove a
-// newer run that happens to own the same id. Mirrors pty.rs's token scheme.
 static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
 
-// One live headless run. The Child itself lives in the waiter thread blocking
-// on wait(); cancellation goes through the retained process tree.
 struct AgentRun {
     tree: Option<Arc<ProcessTree>>,
     cancelled: bool,
@@ -49,22 +24,16 @@ struct AgentRun {
     token: u64,
 }
 
-// Holds every live agent run, keyed by frontend-supplied run id.
 #[derive(Clone, Default)]
 pub struct AgentManager {
     runs: Arc<Mutex<HashMap<String, AgentRun>>>,
 }
 
-// Everything one spawn needs. Grouped so the command wrapper stays a
-// pass-through and clippy doesn't have to count seven arguments.
 pub struct AgentSpawn {
     pub id: String,
     pub cwd: String,
     pub bin: String,
     pub args: Vec<String>,
-    // Written to the child's stdin, which is then CLOSED — the one-shot turn
-    // shape both shipped dialects use (`claude -p`, `codex exec`) reads its
-    // prompt from stdin and waits for EOF. None keeps stdin open for `send`.
     pub stdin: Option<String>,
 }
 
@@ -73,9 +42,6 @@ impl AgentManager {
         Self::default()
     }
 
-    // Start a headless run. The binary name is resolved through the user's
-    // login shell so the CLI sees the same PATH — and therefore the same
-    // credentials — it would in a real terminal. Kodade never proxies auth.
     pub fn start(
         &self,
         spawn: AgentSpawn,
@@ -92,8 +58,6 @@ impl AgentManager {
         on_line: LineSink,
         on_exit: ExitSink,
     ) -> Result<(), String> {
-        // Reserve the id before slow shell resolution; cancellation marks the
-        // reservation until the process tree can be published.
         let token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
         {
             let mut runs = self.runs.lock().unwrap();
@@ -147,8 +111,6 @@ impl AgentManager {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        // Headless CLIs decorate output when they think a human is watching.
-        // These make the structured stream predictable without touching auth.
         if let Some(path) = login_path {
             cmd.env("PATH", path);
         }
@@ -191,8 +153,6 @@ impl AgentManager {
         };
         let reader = spawn_line_reader(spawn.id.clone(), stdout, on_line, tree.clone());
         let errors = spawn_stderr_reader(stderr);
-        // Keep the child unreaped until input settles so failure cleanup
-        // cannot signal a reused PID. Both output readers are already active.
         let result = if cancelled {
             Err(format!("agent run {} cancelled during startup", spawn.id))
         } else if let Some(prompt) = spawn.stdin.as_ref() {
@@ -216,9 +176,6 @@ impl AgentManager {
         result
     }
 
-    // Write to a still-open stdin. Only meaningful for runs started WITHOUT a
-    // prompt (an interactive stream-input dialect); one-shot turns closed
-    // stdin at spawn and report a clear error instead of silently dropping it.
     pub fn send(&self, id: &str, data: &str) -> Result<(), String> {
         let handle = {
             let runs = self.runs.lock().unwrap();
@@ -237,9 +194,6 @@ impl AgentManager {
             .map_err(|e| format!("write to agent run {id}: {e}"))
     }
 
-    // Close a streaming run's input without killing it. Claude Code treats
-    // EOF as the graceful end of a bidirectional session and flushes its
-    // resumable session before exiting.
     pub fn end_input(&self, id: &str) -> Result<(), String> {
         let handle = {
             let runs = self.runs.lock().unwrap();
@@ -252,8 +206,6 @@ impl AgentManager {
         Ok(())
     }
 
-    // Kill a run's whole process group. The waiter still fires `on_exit`, so
-    // the frontend settles a cancelled thread through the normal path.
     pub fn cancel(&self, id: &str) -> Result<(), String> {
         let tree = {
             let mut runs = self.runs.lock().unwrap();
@@ -262,15 +214,12 @@ impl AgentManager {
                     run.cancelled = true;
                     run.tree.clone()
                 }
-                // Cancelling an already-finished run is the common race when a
-                // user hits stop as the turn lands. Not an error.
                 None => return Ok(()),
             }
         };
         tree.map_or(Ok(()), |tree| tree.terminate())
     }
 
-    // Kill every live run (app shutdown). Idempotent.
     pub fn cancel_all(&self) {
         let trees: Vec<Arc<ProcessTree>> = {
             let mut runs = self.runs.lock().unwrap();
@@ -290,13 +239,10 @@ impl AgentManager {
         self.runs.lock().unwrap().contains_key(id)
     }
 
-    // A snapshot is enough for webview reconciliation: a run stays present
-    // until its waiter has reaped the process and emitted its exit callback.
     pub fn live_ids(&self) -> Vec<String> {
         self.runs.lock().unwrap().keys().cloned().collect()
     }
 
-    // Reap the child, drain both readers, drop the run, then report the exit.
     fn spawn_waiter(
         &self,
         id: String,
@@ -309,12 +255,10 @@ impl AgentManager {
         let runs = self.runs.clone();
         thread::spawn(move || {
             let status = child.wait().ok();
-            // Both pipes close when the child dies, so these joins are bounded.
             let _ = reader.join();
             let stderr = errors.join().unwrap_or_default();
             {
                 let mut map = runs.lock().unwrap();
-                // Only remove the run this waiter actually owns.
                 if map.get(&id).is_some_and(|run| run.token == token) {
                     map.remove(&id);
                 }
@@ -324,9 +268,6 @@ impl AgentManager {
     }
 }
 
-// Forward stdout one line at a time. Lines are the unit of the NDJSON dialects
-// both shipped adapters parse, so splitting here means TypeScript never has to
-// reassemble partial chunks the way the terminal's byte stream does.
 fn spawn_line_reader<R: Read + Send + 'static>(
     id: String,
     reader: R,
@@ -344,8 +285,6 @@ fn spawn_line_reader<R: Read + Send + 'static>(
                 Ok(count) => {
                     used = used.saturating_add(count);
                     if used > STDOUT_CAP {
-                        // Runaway output: stop the process group and let the
-                        // waiter report the exit like any other termination.
                         let _ = tree.terminate();
                         break;
                     }
@@ -364,8 +303,6 @@ fn spawn_line_reader<R: Read + Send + 'static>(
     })
 }
 
-// Keep the FIRST STDERR_CAP bytes: CLIs print their fatal reason up front and
-// then repeat usage text, so the head is the diagnostic part.
 fn spawn_stderr_reader<R: Read + Send + 'static>(mut reader: R) -> thread::JoinHandle<String> {
     thread::spawn(move || {
         let mut kept: Vec<u8> = Vec::new();
@@ -385,7 +322,6 @@ fn spawn_stderr_reader<R: Read + Send + 'static>(mut reader: R) -> thread::JoinH
     })
 }
 
-// Terminate a child directly (used by tests and shutdown paths that hold one).
 #[allow(dead_code, reason = "only tests and future shutdown paths call it")]
 pub fn kill_child(tree: &ProcessTree, child: &mut Child) {
     terminate_child(tree, child);
@@ -399,7 +335,6 @@ mod tests {
     use std::sync::mpsc;
     use std::time::Duration;
 
-    // Receivers returned by start_script: start result, lines, exits.
     #[cfg(unix)]
     type StartedScript = (
         mpsc::Receiver<Result<(), String>>,
@@ -436,7 +371,6 @@ mod tests {
         (on_line, on_exit, line_rx, exit_rx)
     }
 
-    // Run start on a worker so a pipe deadlock fails with a timeout.
     #[cfg(unix)]
     fn start_script(manager: &AgentManager, script: &str) -> StartedScript {
         let manager = manager.clone();
@@ -496,7 +430,6 @@ mod tests {
             thread::sleep(Duration::from_millis(10));
         }
         assert!(marker.exists());
-        // These need the map lock while resolution is still blocked.
         assert!(manager.is_live("resolving"));
         manager.cancel_all();
         std::fs::write(release, "").unwrap();
@@ -647,8 +580,6 @@ mod tests {
              exec env profile-secondary\n",
         );
 
-        // This shell wrapper models a login profile that prepends one private
-        // tool directory without changing the desktop process environment.
         let shell = fixture.path().join("profile-shell");
         write_executable(
             &shell,
@@ -728,7 +659,6 @@ mod tests {
         manager.cancel("run-cancel").expect("cancel");
         let (id, _code, _stderr) = exits.recv_timeout(Duration::from_secs(10)).unwrap();
         assert_eq!(id, "run-cancel");
-        // Cancelling a finished run is a no-op, never an error.
         assert!(manager.cancel("run-cancel").is_ok());
     }
 

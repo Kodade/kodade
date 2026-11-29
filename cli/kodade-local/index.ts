@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// KödLocal raw chat and Pro agent REPL. Tool execution is always delegated to
-// one fixed-root native tool-host process; this Node entry point owns no file I/O
-// beyond read-only harness assembly and its small license/config files.
 
 import { randomUUID } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
@@ -315,8 +312,6 @@ async function agentChat(
   const host = hasTools
     ? (nativeHost = new StdioToolHost(resolveToolHostBinary(), projectRoot))
     : new BrowserToolHost(projectRoot);
-  // KödMem is enhancement-only. A missing binary, unregistered workspace, or
-  // failed handshake never prevents the Pro agent loop from starting.
   const memoryConnection = await connectMemoryMcp({
     workspaceRoot: projectRoot,
   });

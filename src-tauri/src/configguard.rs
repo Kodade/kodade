@@ -1,18 +1,5 @@
-// Config-root confinement for KödHarness. This is a DIFFERENT trust model from
-// pathguard: pathguard confines mutations to one project root and rejects every
-// symlink that escapes it; configguard authorizes reads across a STATIC
-// ALLOWLIST of known CLI config roots (resolved from the login-shell home) plus
-// the active project root passed per call. A path is allowed only if it
-// canonicalizes INSIDE an allowlisted root AND matches a known artifact shape.
-//
-// The allowlist is deliberately smaller and static (fewer moving parts than
-// dynamic confinement), and M10a wires only the READ side — no write command
-// exists yet, but the guard and its escape tests land first so the mutation
-// milestones (M10d/M10e) build on a proven surface.
-
 use std::path::{Component, Path, PathBuf};
 
-// Exact config filenames we recognize regardless of extension rules below.
 const KNOWN_FILENAMES: &[&str] = &[
     "CLAUDE.md",
     "AGENTS.md",
@@ -24,35 +11,14 @@ const KNOWN_FILENAMES: &[&str] = &[
     "opencode.json",
 ];
 
-// Extensions a harness artifact file may carry (instructions, skills, subagents
-// are markdown; MCP configs are json/jsonc/toml). Broad but read-only and
-// capped — the real confinement is the allowlist, this is a shape sanity check.
 const KNOWN_EXTENSIONS: &[&str] = &["md", "markdown", "json", "jsonc", "toml"];
 
 const DISABLED_SUFFIX: &str = ".disabled";
 
-// Infix marking a timestamped backup sibling written before a mutating write
-// (e.g. `CLAUDE.md.kodade-bak-2026-07-14T12-30-00-000Z`). Backups are readable
-// and restorable through the guard but never authorized as artifacts, and the
-// TS scan (scan.ts) skips them so they never surface as harness rows.
 pub const BACKUP_INFIX: &str = ".kodade-bak-";
 
-// The two directories whose entries the reversible `.disabled` rename mechanic
-// may toggle: a `skills` dir (skill dirs / single-file skills) and an `agents`
-// dir (subagent files). A rename target MUST sit directly inside one of these,
-// so config_rename can never rename an instruction file or an MCP config.
 const TOGGLE_CONTAINERS: &[&str] = &["skills", "agents"];
 
-// The kind of access a caller wants.
-//
-// Read side (M10a): ScanDir enumerates a config directory; ReadFile reads one
-// config file's bytes. Write side (M10d): WriteFile authorizes an atomic write
-// to a known artifact file (following an existing symlink to a contained
-// referent); RenameEntry authorizes the reversible `.disabled` rename of a
-// skill/subagent entry, operating on the LINK itself (never following the final
-// symlink into a dotfiles target); ReadBackup authorizes reading a `.kodade-bak`
-// sibling for the restore flow. Every mode requires allowlist containment; each
-// adds its own shape/type discipline below.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {
     ScanDir,
@@ -67,23 +33,12 @@ pub enum Access {
 }
 
 pub struct ConfigGuard {
-    // Canonicalized, existing allowlisted roots. Missing roots (e.g. a user with
-    // no ~/.codex) are simply absent — nothing under them will ever match, and a
-    // missing config dir is a normal "nothing to scan" state, not an error.
     roots: Vec<PathBuf>,
-    // Claude's user-scope MCP config is one documented file directly under
-    // home. Keep it exact instead of widening the root allowlist to all of home.
     files: Vec<PathBuf>,
-    // Literal catalog-owned skills containers under existing Claude/Codex roots.
-    // This is narrower than general root containment: an arbitrary project
-    // subdirectory named `skills` is never a KödSkills mutation target.
     skill_containers: Vec<PathBuf>,
 }
 
 impl ConfigGuard {
-    // Build the per-call allowlist from the login-shell home and the active
-    // project root. The known CLI config dirs plus the project's own config dirs
-    // and the project root itself (for top-level CLAUDE.md/AGENTS.md/.mcp.json).
     pub fn new(home: &Path, project_root: &Path) -> Self {
         let candidates = [
             home.join(".claude"),
@@ -128,17 +83,10 @@ impl ConfigGuard {
             || self.files.iter().any(|file| canonical == file)
     }
 
-    // True when `canonical` is exactly one of the allowlisted roots (not merely
-    // contained by one). Used to keep the rename primitive scoped to skills/agents
-    // SUBdirectories and off a root's own top-level artifacts.
     fn is_root(&self, canonical: &Path) -> bool {
         self.roots.iter().any(|root| canonical == root)
     }
 
-    // Full canonicalization (follows every symlink) plus containment. Used by the
-    // read modes and by WriteFile for an already-existing file: an escaping link
-    // (e.g. ~/.claude/evil.md -> /etc/passwd) lands outside every root and is
-    // rejected here.
     fn canonicalize_contained(&self, raw: &Path, path: &str) -> Result<PathBuf, String> {
         let canonical = std::fs::canonicalize(raw)
             .map_err(|e| format!("config path is unavailable: {path}: {e}"))?;
@@ -148,11 +96,6 @@ impl ConfigGuard {
         Ok(canonical)
     }
 
-    // Canonicalize the PARENT and re-attach the LITERAL final component (pathguard's
-    // confine_mutation discipline). This never follows a final symlink, so a
-    // rename of a dotfiles-symlinked skill renames THE LINK, never its target; and
-    // a not-yet-existing write/rename destination still resolves (its parent
-    // exists). Containment is then checked on the reconstructed path.
     fn parent_canonical_join(&self, raw: &Path, path: &str) -> Result<PathBuf, String> {
         let file_name = raw
             .file_name()
@@ -165,22 +108,11 @@ impl ConfigGuard {
         Ok(parent_canon.join(file_name))
     }
 
-    // Authorize `path` for `access`, returning the path to operate on. Every
-    // rejection is a clear, caller-surfaceable error string; nothing here panics.
-    //
-    // Trust posture (same as pathguard): `project_root` and every path arrive from
-    // the frontend and are treated as untrusted. Containment is decided against the
-    // static, home-derived allowlist plus the one project root, and the confused-
-    // deputy class (a caller pointing us at ~/.ssh via a crafted path or symlink)
-    // is blocked by canonicalization landing outside every allowlisted root.
     pub fn authorize(&self, path: &str, access: Access) -> Result<PathBuf, String> {
         let raw = Path::new(path);
         if !raw.is_absolute() {
             return Err(format!("config path must be absolute: {path}"));
         }
-        // Reject any literal `..` up front. canonicalize would resolve it, but a
-        // defensive lexical check documents intent and blocks obvious escapes
-        // before we ever touch the filesystem.
         if raw.components().any(|c| c == Component::ParentDir) {
             return Err(format!("config path must not contain '..': {path}"));
         }
@@ -214,9 +146,6 @@ impl ConfigGuard {
                 Ok(candidate)
             }
             Access::ReadBackup => {
-                // A `.kodade-bak` sibling, for the restore flow. Restorable but
-                // never an artifact — the shape check is the backup infix, not a
-                // known artifact name/extension.
                 let canonical = self.canonicalize_contained(raw, path)?;
                 let name = canonical.file_name().and_then(|n| n.to_str()).unwrap_or("");
                 if !is_backup_name(name) {
@@ -225,9 +154,6 @@ impl ConfigGuard {
                 Ok(canonical)
             }
             Access::WriteFile => {
-                // Follow an existing file's symlink to its referent (which MUST be
-                // contained — an escaping link is rejected); a brand-new file
-                // (M10e first save) resolves through its parent instead.
                 let candidate = match std::fs::canonicalize(raw) {
                     Ok(canonical) => canonical,
                     Err(_) => self.parent_canonical_join(raw, path)?,
@@ -241,50 +167,20 @@ impl ConfigGuard {
                 Ok(candidate)
             }
             Access::RenameEntry => {
-                // Operate on the link entry itself — parent-canonicalize, keep the
-                // literal final component. Never follows the final symlink.
                 let candidate = self.parent_canonical_join(raw, path)?;
                 if !self.contained(&candidate) {
                     return Err(format!("path is outside the allowed config roots: {path}"));
                 }
-                // Check container membership on the RAW (pre-resolution) parent
-                // name, not the canonicalized one: a `skills`/`agents` dir that is
-                // ITSELF a symlink (a whole-directory dotfiles/stow layout, e.g.
-                // `.claude/skills -> ~/dotfiles/kodade-skills`) resolves to a
-                // differently-named real directory, which would otherwise fail
-                // this check even though the entry is legitimately reached via a
-                // literal `skills`/`agents` path. Containment (just above) already
-                // enforces the actual security boundary — this check only scopes
-                // WHICH directories the rename primitive may target, and that
-                // scoping is a property of the path the caller used, not of
-                // whatever a symlink happens to resolve to.
                 if !parent_is_toggle_container(raw) {
                     return Err(format!(
                         "rename target is not inside a skills/agents dir: {path}"
                     ));
                 }
-                // The literal-name check above is spoofable: a `skills`/`agents`
-                // symlink can point its whole directory at anything. Containment
-                // keeps that inside the allowlist, but a symlink aimed at a config
-                // ROOT itself (e.g. a malicious project's `.claude/skills -> ~/.claude`
-                // or `-> <project>`) would otherwise expose that root's OWN
-                // top-level artifacts (CLAUDE.md, .mcp.json, ...) to the rename
-                // primitive. A real skills/agents container is always a
-                // subdirectory of a root, never the root; so reject when the
-                // resolved container IS an allowlisted root. This preserves the
-                // stow layout (container resolves to a differently-named subdir)
-                // while closing the spoof.
                 if candidate.parent().is_some_and(|c| self.is_root(c)) {
                     return Err(format!(
                         "rename container resolves to a config root, not a skills/agents dir: {path}"
                     ));
                 }
-                // If the entry EXISTS as a plain file (not a dir, not a link to a
-                // dir), require a known artifact shape so a stray non-skill file in
-                // the dir can't be renamed. A skill DIR (or a symlink to one) needs
-                // only container membership; a not-yet-existing destination (the
-                // enable/disable target) is gated by container membership plus the
-                // command's suffix-equality check.
                 if std::fs::symlink_metadata(&candidate).is_ok() {
                     let is_dir = std::fs::metadata(&candidate)
                         .map(|m| m.is_dir())
@@ -407,9 +303,6 @@ fn is_skill_backup_dir_name(name: &str) -> bool {
     !stamp.is_empty() && is_skill_dir_name(base)
 }
 
-// True when `candidate`'s immediate parent is one of the toggle containers
-// (a `skills` or `agents` directory). candidate is `parent_canon.join(final)`,
-// so its parent is the canonicalized container dir.
 fn parent_is_toggle_container(candidate: &Path) -> bool {
     candidate
         .parent()
@@ -419,9 +312,6 @@ fn parent_is_toggle_container(candidate: &Path) -> bool {
         .unwrap_or(false)
 }
 
-// A backup sibling carries the `.kodade-bak-` infix followed by a timestamp.
-// Require a non-empty tail so a file literally named `x.kodade-bak-` is not
-// mistaken for a real (restorable) backup.
 pub fn is_backup_name(name: &str) -> bool {
     match name.find(BACKUP_INFIX) {
         Some(at) => !name[at + BACKUP_INFIX.len()..].is_empty(),
@@ -429,9 +319,6 @@ pub fn is_backup_name(name: &str) -> bool {
     }
 }
 
-// A path matches a known artifact shape if its filename is a known config name,
-// or its extension is a known artifact extension. The reversible `.disabled`
-// suffix is stripped first so a disabled artifact keeps matching.
 fn is_known_artifact_file(path: &Path) -> bool {
     let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
         return false;
@@ -451,9 +338,6 @@ fn is_known_artifact_file(path: &Path) -> bool {
 mod tests {
     use super::*;
 
-    // A unique home+project fixture per test so parallel tests never collide.
-    // Both are canonicalized so expectations compare against the same real
-    // location the guard resolves to (/tmp vs /private/tmp on macOS).
     struct Fixture {
         base: PathBuf,
         home: PathBuf,
@@ -575,9 +459,6 @@ mod tests {
 
     #[test]
     fn rejects_a_grok_sibling_root_escape() {
-        // A sibling dir sharing the `.grok` prefix (`.grok-evil`) must not be
-        // treated as inside the `.grok` root — same prefix-escape class as
-        // the existing `.claude-evil` test.
         let fx = fixture("grok-prefix-sibling");
         let evil = fx.home.join(".grok-evil");
         std::fs::create_dir_all(&evil).unwrap();
@@ -595,9 +476,6 @@ mod tests {
     #[test]
     fn rejects_a_dotdot_escape() {
         let fx = fixture("dotdot");
-        // Build the untrusted text directly. Pushing onto a Windows verbatim
-        // (`\\?\`) PathBuf normalizes `..` before authorize can inspect it,
-        // which turns this lexical-guard test into a containment-guard test.
         let escape = format!(
             "{}{}..{}secret.md",
             fx.home.join(".claude").display(),
@@ -613,7 +491,6 @@ mod tests {
 
     #[test]
     fn rejects_a_file_directly_in_home_outside_a_config_root() {
-        // ~/.zshrc sits in home but NOT inside any allowlisted config root.
         let fx = fixture("home-file");
         let rc = fx.home.join(".zshrc");
         std::fs::write(&rc, "export X=1").unwrap();
@@ -639,8 +516,6 @@ mod tests {
 
     #[test]
     fn rejects_a_prefix_sibling_root() {
-        // A sibling dir whose name merely shares the `.claude` prefix
-        // (`.claude-evil`) is NOT inside the `.claude` root.
         let fx = fixture("prefix-sibling");
         let evil = fx.home.join(".claude-evil");
         std::fs::create_dir_all(&evil).unwrap();
@@ -659,9 +534,6 @@ mod tests {
     #[test]
     fn rejects_a_symlink_escaping_a_config_root() {
         use std::os::unix::fs::symlink;
-        // A markdown-named symlink inside ~/.claude pointing OUT to a secret. The
-        // shape check would pass, but full canonicalization lands outside every
-        // root, so the read is refused.
         let fx = fixture("symlink-escape");
         let secret = fx.base.join("secret.txt");
         std::fs::write(&secret, "TOP SECRET").unwrap();
@@ -695,8 +567,6 @@ mod tests {
         assert!(err.contains("unavailable"), "got: {err}");
     }
 
-    // --- Write-side access modes (M10d) ---
-
     #[test]
     fn allows_writing_a_known_artifact_file() {
         let fx = fixture("write-known");
@@ -709,8 +579,6 @@ mod tests {
 
     #[test]
     fn allows_writing_a_new_file_that_does_not_exist_yet() {
-        // First-save case (M10e): the file doesn't exist, but its parent does and
-        // is inside a root, and the name is a known artifact.
         let fx = fixture("write-new");
         let fresh = fx.project.join("CLAUDE.md");
         guard(&fx)
@@ -733,7 +601,6 @@ mod tests {
     #[test]
     fn rejects_writing_through_a_symlink_escaping_a_root() {
         use std::os::unix::fs::symlink;
-        // CLAUDE.md in the project is a symlink to a file OUTSIDE every root.
         let fx = fixture("write-symlink-escape");
         let outside = fx.base.join("outside.md");
         std::fs::write(&outside, "not ours").unwrap();
@@ -752,14 +619,6 @@ mod tests {
     #[test]
     fn allows_writing_through_a_symlink_to_a_contained_target_without_clobbering_the_link() {
         use std::os::unix::fs::symlink;
-        // A project CLAUDE.md that is a symlink to a REAL file inside another
-        // allowlisted root (e.g. a user who symlinks their project instructions
-        // to a shared global file). WriteFile intentionally follows a
-        // non-escaping symlink to its referent — authorize() must return the
-        // REAL target, never the link path, so the caller's atomic write lands
-        // on the target's content and the link entry itself is left alone (a
-        // separate concern from RenameEntry, which never follows the final
-        // symlink at all).
         let fx = fixture("write-symlink-contained");
         let shared = fx.home.join(".claude").join("CLAUDE.md");
         std::fs::write(&shared, "shared bytes").unwrap();
@@ -771,8 +630,6 @@ mod tests {
             .expect("writing through a contained (non-escaping) symlink must be allowed");
         assert_eq!(authorized, std::fs::canonicalize(&shared).unwrap());
 
-        // The link itself is untouched by authorization alone — still a
-        // symlink, still pointing at the same real file.
         let meta = std::fs::symlink_metadata(&link).unwrap();
         assert!(meta.file_type().is_symlink(), "the link entry must survive");
     }
@@ -781,17 +638,12 @@ mod tests {
     #[test]
     fn rejects_writing_a_new_file_whose_parent_dir_symlink_escapes_the_allowlist() {
         use std::os::unix::fs::symlink;
-        // The first-save (not-yet-existing file) path resolves through the
-        // PARENT directory instead of the file itself. If that parent is a
-        // symlink escaping the allowlist, the escape must still be caught —
-        // exercising `parent_canonical_join`'s containment check specifically,
-        // as opposed to the final-component escape covered above.
         let fx = fixture("write-new-file-parent-symlink-escape");
         let outside = fx.base.join("outside-dir");
         std::fs::create_dir_all(&outside).unwrap();
         let claude_link = fx.project.join(".claude-linked");
         symlink(&outside, &claude_link).unwrap();
-        let fresh = claude_link.join("CLAUDE.md"); // does not exist yet
+        let fresh = claude_link.join("CLAUDE.md");
 
         let err = guard(&fx)
             .authorize(fresh.to_str().unwrap(), Access::WriteFile)
@@ -833,8 +685,6 @@ mod tests {
 
     #[test]
     fn allows_renaming_to_a_disabled_target_that_does_not_exist_yet() {
-        // The disable destination (foo.disabled) does not exist; container
-        // membership plus the command's suffix check gate it.
         let fx = fixture("rename-target-absent");
         std::fs::create_dir_all(fx.project.join(".claude").join("skills")).unwrap();
         let target = fx
@@ -849,8 +699,6 @@ mod tests {
 
     #[test]
     fn rejects_renaming_a_file_outside_a_toggle_container() {
-        // A top-level project CLAUDE.md is a known artifact, but it is NOT inside a
-        // skills/agents dir, so the rename primitive must refuse it.
         let fx = fixture("rename-not-container");
         let claude_md = fx.project.join("CLAUDE.md");
         std::fs::write(&claude_md, "hi").unwrap();
@@ -880,8 +728,6 @@ mod tests {
     #[test]
     fn rename_authorizes_the_link_path_not_the_symlink_target() {
         use std::os::unix::fs::symlink;
-        // A dotfiles-symlinked skill dir: the rename must resolve to the LINK
-        // location inside the project skills dir, never the dotfiles target.
         let fx = fixture("rename-symlinked-skill");
         let dotfiles = fx.base.join("dotfiles").join("x-post");
         std::fs::create_dir_all(&dotfiles).unwrap();
@@ -905,22 +751,12 @@ mod tests {
         );
     }
 
-    // --- M10g: whole-directory symlinked containers (stow/dotfiles layouts) ---
-
     #[cfg(unix)]
     #[test]
     fn allows_renaming_inside_a_skills_dir_that_is_itself_a_symlink_to_a_contained_target() {
         use std::os::unix::fs::symlink;
-        // A GNU-stow-style layout: `.claude/skills` is ENTIRELY a symlink to a
-        // differently-named real directory that is nonetheless inside another
-        // allowlisted root (here, the home `.claude/skills`). The rename must be
-        // authorized via the literal `.claude/skills/<entry>` path the caller
-        // used, even though the container's canonicalized name isn't "skills".
         let fx = fixture("rename-symlinked-container-contained");
         let real_target = fx.home.join(".claude").join("skills");
-        // fixture() already creates home/.claude/skills; rename it to a
-        // differently-named sibling so the resolved name really doesn't match
-        // the toggle-container name, then symlink `skills` back to it.
         let renamed_target = fx.home.join(".claude").join("kodade-skills");
         std::fs::rename(&real_target, &renamed_target).unwrap();
         symlink(&renamed_target, &real_target).unwrap();
@@ -944,10 +780,6 @@ mod tests {
     #[test]
     fn rejects_renaming_inside_a_skills_dir_that_is_a_symlink_escaping_the_allowlist() {
         use std::os::unix::fs::symlink;
-        // Same whole-directory-symlink shape as above, but the target is
-        // OUTSIDE every allowlisted root. Containment must still reject it —
-        // the RenameEntry container-name relaxation must never widen what's
-        // authorized, only which literal paths can reach an authorized target.
         let fx = fixture("rename-symlinked-container-escape");
         let outside = fx.base.join("outside-skills");
         std::fs::create_dir_all(outside.join("code-review")).unwrap();
@@ -969,16 +801,6 @@ mod tests {
     #[test]
     fn rejects_renaming_a_root_top_level_artifact_via_a_spoofed_skills_symlink() {
         use std::os::unix::fs::symlink;
-        // ADVERSARIAL (M10g review): the literal-name container relaxation must
-        // not let a caller spoof the `skills` name to reach a config ROOT's own
-        // top-level artifacts. A malicious project ships `.claude/skills` as a
-        // symlink to the user's GLOBAL `~/.claude` (an allowlisted root). The
-        // symlink target is contained, so the containment check passes; the raw
-        // literal parent is "skills", so the old relaxation passed too — which
-        // would authorize renaming/disabling the user's global CLAUDE.md,
-        // violating the module guarantee that config_rename can never rename an
-        // instruction file. Must be rejected: the resolved container is a root,
-        // not a skills/agents dir.
         let fx = fixture("rename-spoofed-skills-to-root");
         let global_claude = fx.home.join(".claude").join("CLAUDE.md");
         std::fs::write(&global_claude, "global guardrails").unwrap();
@@ -996,7 +818,6 @@ mod tests {
             err.contains("skills/agents"),
             "expected a skills/agents scoping rejection, got: {err}"
         );
-        // The global instruction file must be untouched by the failed authorize.
         assert!(global_claude.exists(), "global CLAUDE.md must survive");
     }
 
@@ -1004,9 +825,6 @@ mod tests {
     #[test]
     fn rejects_renaming_a_project_root_instruction_via_a_spoofed_skills_symlink() {
         use std::os::unix::fs::symlink;
-        // Same spoof, pointed at the project ROOT itself: a repo whose
-        // `.claude/skills` symlinks to `.` would otherwise expose the project's
-        // own top-level CLAUDE.md / AGENTS.md / .mcp.json to the rename primitive.
         let fx = fixture("rename-spoofed-skills-to-project-root");
         let proj_mcp = fx.project.join(".mcp.json");
         std::fs::write(&proj_mcp, "{}").unwrap();
@@ -1037,7 +855,6 @@ mod tests {
         guard(&fx)
             .authorize(backup.to_str().unwrap(), Access::ReadBackup)
             .expect("a .kodade-bak sibling must be restorable");
-        // The same file must NOT authorize as a normal artifact read.
         let err = guard(&fx)
             .authorize(backup.to_str().unwrap(), Access::ReadFile)
             .expect_err("a backup must never authorize as a config artifact");
@@ -1175,7 +992,7 @@ mod tests {
         ));
         assert!(is_backup_name("config.toml.kodade-bak-1"));
         assert!(!is_backup_name("CLAUDE.md"));
-        assert!(!is_backup_name("x.kodade-bak-")); // empty timestamp tail
+        assert!(!is_backup_name("x.kodade-bak-"));
     }
 
     #[test]

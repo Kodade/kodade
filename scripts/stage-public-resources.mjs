@@ -1,7 +1,3 @@
-// Stage only the helpers, data, and legal notices approved for the first public
-// release. Tauri's public flavor points at these paths, replacing the
-// development resource map entirely.
-
 import {
   chmodSync,
   copyFileSync,

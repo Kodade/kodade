@@ -8,7 +8,6 @@ use crate::shell::ShellEnvironment;
 
 const GH_TIMEOUT: Duration = Duration::from_secs(10);
 const LIST_FIELDS: &str = "number,title,author,labels,updatedAt";
-// The exact field set KödPR's PR view surface reads — status + identity, no more.
 const PR_VIEW_FIELDS: &str = "number,title,author,state,url,statusCheckRollup";
 static GH_BINARY: OnceLock<Result<std::path::PathBuf, String>> = OnceLock::new();
 
@@ -38,10 +37,6 @@ fn validate_args(args: &[String]) -> Result<(), String> {
                 ("--json", LIST_FIELDS),
             ],
         ),
-        // KödPR PR-review reads (M12). A numbered view reads an explicitly
-        // selected PR; the no-number shape asks gh to resolve the current
-        // checkout's PR for chat-target association. Both keep one exact JSON
-        // field set and accept no arbitrary positionals or flags.
         ("pr", "view") => {
             if rest.first().is_some_and(|arg| arg == "--json") {
                 validate_flags(rest, &[("--json", PR_VIEW_FIELDS)])
@@ -64,9 +59,6 @@ fn validate_args(args: &[String]) -> Result<(), String> {
     }
 }
 
-// A PR selector is a single leading positional made only of ASCII digits. It is
-// never routed through a shell, but keeping it digits-only means it cannot be a
-// flag (`-`), a path, or anything but the number gh expects.
 fn split_pr_number(rest: &[String]) -> Result<(&str, &[String]), String> {
     let (number, flags) = rest
         .split_first()
@@ -77,14 +69,11 @@ fn split_pr_number(rest: &[String]) -> Result<(&str, &[String]), String> {
     Ok((number, flags))
 }
 
-// Every approved flag has one exact value, may appear once, and may be ordered
-// however gh accepts it. Bare positionals and unapproved caller flags fail.
 fn validate_flags(args: &[String], allowed: &[(&str, &str)]) -> Result<(), String> {
     if args.len() != allowed.len() * 2 {
         return Err("gh arguments do not match the approved command shape".to_string());
     }
     let mut seen = Vec::new();
-    // The length check above guarantees there is no remainder.
     for [flag, value] in args.as_chunks::<2>().0 {
         let (flag, value) = (flag.as_str(), value.as_str());
         let approved = allowed
@@ -111,9 +100,6 @@ pub fn run_gh(
         })
         .as_ref()
         .map_err(Clone::clone)?;
-    // The gh path was resolved once through the login-shell PATH and the argv
-    // already crossed the allowlist above, so the shared runner execs it
-    // directly with no shell in between.
     let out = run_exec(
         "gh",
         binary,
@@ -165,7 +151,6 @@ mod tests {
                 "--state",
                 "open",
             ],
-            // KödPR PR-review reads (M12): each takes one digits-only PR number.
             vec![
                 "pr",
                 "view",
@@ -197,7 +182,6 @@ mod tests {
             vec!["--hostname", "github.com", "auth", "status"],
             vec!["repo", "view", "--repo", "owner/repo", "--json", "url"],
             vec!["pr", "list", "--json", "url"],
-            // PR-review shapes reject anything but a bare digits-only number.
             vec!["pr", "view", "42", "--json", "url"],
             vec!["pr", "view", "42"],
             vec!["pr", "view", "-1", "--json", PR_VIEW_FIELDS_STR],
@@ -211,6 +195,5 @@ mod tests {
         }
     }
 
-    // The exact PR view field set, kept in sync with PR_VIEW_FIELDS.
     const PR_VIEW_FIELDS_STR: &str = "number,title,author,state,url,statusCheckRollup";
 }

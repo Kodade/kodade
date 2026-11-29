@@ -1,6 +1,4 @@
 version: 2
-# Keep routine version-update batches paused through the first release.
-# Repository security updates remain enabled independently in GitHub settings.
 updates:
   - package-ecosystem: npm
     directory: /
