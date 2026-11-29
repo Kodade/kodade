@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -57,5 +57,22 @@ test("the built frontend must embed the production key and not the dev key", () 
     assert.throws(() => verifyReleaseFrontend(good, {}), /set KODADE_LICENSE_PUBLIC_KEY/);
   } finally {
     for (const directory of [good, dev, missing]) rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("the Windows installer built without the license-key guard is labelled QA-only", () => {
+  const workflow = readFileSync(".github/workflows/windows.yml", "utf8");
+  const releasing = readFileSync("docs/RELEASING.md", "utf8");
+  const devBuild = /run: pnpm tauri build --bundles nsis/.test(workflow);
+  const guarded = /verify-public-release\.mjs --license-key/.test(workflow);
+
+  if (devBuild && !guarded) {
+    assert.match(workflow, /^name: Windows QA verification$/m);
+    const artifacts = [...workflow.matchAll(/^\s+name: (kodade-windows-[^\s$]+)/gm)].map(
+      (match) => match[1],
+    );
+    assert.ok(artifacts.length > 0);
+    for (const artifact of artifacts) assert.match(artifact, /^kodade-windows-qa-/);
+    assert.match(releasing, /Windows x64: NSIS `setup\.exe` QA package only/);
   }
 });

@@ -1,6 +1,6 @@
 # Windows CI
 
-The `Windows verification` workflow is Kodade's native Windows regression gate.
+The `Windows QA verification` workflow is Kodade's native Windows regression gate.
 It runs on the pinned `windows-2025` GitHub-hosted image with stable x64 MSVC
 Rust, Node 24, pnpm 11.8.0, and the LunarG Vulkan SDK required by KödLocal's
 Windows `modeld` build.

@@ -42,3 +42,9 @@ production public key has to reach the release build from outside the source.
   public build.
 - A development or QA package (`pnpm tauri build`) still accepts dev tokens, by
   design.
+- The Windows NSIS installer is QA-only. The `Windows QA verification`
+  workflow builds it with the development config and no production key, names
+  its artifacts `kodade-windows-qa-*`, and RELEASING.md says it is not shipped.
+  This keeps that workflow green without a production secret in CI. Windows
+  becomes a shipped package only when it gets a public build that runs the same
+  `--license-key` and `dist/` checks.

@@ -121,16 +121,18 @@ The separate `tauri.macos.conf.json` preserves the macOS app/DMG bundle lane.
 
 ## CI proof and artifacts
 
-The `Windows verification` workflow runs on `windows-2025`. After frontend and
+The `Windows QA verification` workflow runs on `windows-2025`. After frontend and
 Rust checks, it builds the NSIS package and emits SHA-256 plus JSON release
 metadata. It silently installs for the current user, launches and gracefully
 quits twice, proves reinstall/uninstall preserve seeded app data, and checks the
 identity-matched `msedgewebview2.exe` child tree exits. A successful run uploads:
 
-- `kodade-windows-installer-<version>-<run>` with the versioned installer,
+- `kodade-windows-qa-installer-<version>-<run>` with the versioned installer,
   `.sha256`, and JSON manifest
-- `kodade-windows-unpacked-<run>` with `Kodade.exe`, its PDB, and frontend output
+- `kodade-windows-qa-unpacked-<run>` with `Kodade.exe`, its PDB, and frontend output
 
+These are QA packages: they use the development config and the development
+license key, so they accept dev tokens and must not be published (ADR 0135).
 The unpacked artifact is useful for diagnostics; users should install the NSIS
 package. The same workflow exercises the isolated browser child in a real Win32
 window against a loopback fixture, including lifecycle, navigation policy, and
@@ -141,10 +143,14 @@ Record the human-gate results with the release issue before publishing.
 
 ## Release procedure
 
+Windows has no public release build yet. The steps below produce a signed QA
+package; it is not published until a Windows public build refuses the
+development license key the way `pnpm tauri:build:public` does on macOS.
+
 1. Update the version in `package.json`, `src-tauri/tauri.conf.json`, and
    `src-tauri/Cargo.toml`.
 2. Run the local Windows verification commands above.
-3. Push the release branch and wait for `Windows verification` to pass.
+3. Push the release branch and wait for `Windows QA verification` to pass.
 4. On the dedicated Windows release machine, import the human-selected signing
    certificate into the current user's certificate store. Set the helper
    signing environment and pass the same certificate and timestamp settings to

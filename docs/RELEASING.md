@@ -3,7 +3,10 @@
 Kodade ships platform-native desktop packages:
 
 - macOS: `.app` and `.dmg` (instructions below)
-- Windows x64: NSIS `setup.exe` (see [Windows](WINDOWS.md))
+- Windows x64: NSIS `setup.exe` QA package only (see [Windows](WINDOWS.md)).
+  It is built with the development config, embeds the development license key,
+  and accepts dev tokens. It is not a shipped release until a Windows public
+  build runs the license-key guard (ADR 0135).
 
 How to build a shippable macOS DMG of kodade. Two modes:
 

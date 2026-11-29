@@ -1,4 +1,4 @@
-name: Windows verification
+name: Windows QA verification
 
 on:
   workflow_dispatch:
@@ -112,7 +112,7 @@ jobs:
             throw "The exact native browser-child test did not execute exactly once"
           }
 
-      - name: Build x64 NSIS installer
+      - name: Build x64 NSIS QA installer with the development license key
         run: pnpm tauri build --bundles nsis
 
       - name: Generate release checksum and manifest
@@ -143,6 +143,7 @@ jobs:
 
           "### Windows release-candidate proof" >> $env:GITHUB_STEP_SUMMARY
           "Built and verified ``$(Split-Path $env:KODADE_INSTALLER -Leaf)``." >> $env:GITHUB_STEP_SUMMARY
+          "This is a QA package. It embeds the development license key and accepts dev tokens, so it must not be distributed as a release." >> $env:GITHUB_STEP_SUMMARY
           @(
             "The current-user NSIS package launched twice with WebView2 and exited through a graceful window close.",
             "Same-version reinstall and uninstall preserved the seeded project path and current-user data.",
@@ -171,7 +172,7 @@ jobs:
       - name: Upload versioned installer, checksum, and manifest
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: kodade-windows-installer-${{ env.KODADE_VERSION }}-${{ github.run_number }}
+          name: kodade-windows-qa-installer-${{ env.KODADE_VERSION }}-${{ github.run_number }}
           path: |
             ${{ env.KODADE_INSTALLER }}
             ${{ env.KODADE_CHECKSUM }}
@@ -183,7 +184,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: kodade-windows-unpacked-${{ github.run_number }}
+          name: kodade-windows-qa-unpacked-${{ github.run_number }}
           path: |
             dist/
             src-tauri/target/release/Kodade.exe
