@@ -8,13 +8,13 @@ import {
   createActivityModule,
   type WorkspaceView,
 } from "../activity/activity";
+import { ProjectRail } from "./ProjectRail";
+import { ProjectsSidebar } from "./ProjectsSidebar";
 import {
   FullWorkspaceProjection,
   FullWorkspaceSidebar,
-  ProjectRail,
-  ProjectsSidebar,
   projectWorkspaceView,
-} from "./ProjectsSidebar";
+} from "./workspace/projection";
 import { activityModule, appStore, registry } from "../store/appStore";
 import { tauriMemory } from "../ipc/memory";
 

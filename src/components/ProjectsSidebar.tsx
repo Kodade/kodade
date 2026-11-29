@@ -5,13 +5,6 @@ import { RELEASE_MANIFEST } from "../release/manifest";
 import { SidebarChrome, SidebarRemoteSection } from "./sidebar/chrome";
 import { FullWorkspaceSidebar } from "./workspace/projection";
 
-export {
-  FullWorkspaceProjection,
-  FullWorkspaceSidebar,
-  projectWorkspaceView,
-} from "./workspace/projection";
-export { ProjectRail } from "./ProjectRail";
-
 export function ProjectsSidebar() {
   return (
     <SidebarChrome

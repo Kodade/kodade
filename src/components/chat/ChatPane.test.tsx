@@ -10,7 +10,7 @@ import { filesStore } from "../../store/appStore";
 import { createReviewStore } from "../../store/review";
 import { MockGit } from "../../ipc/mock";
 import { createWorkingTreeSummaryStore } from "../../chat/working-tree";
-import { projectWorkspaceView } from "../ProjectsSidebar";
+import { projectWorkspaceView } from "../workspace/projection";
 import { ChatPane } from "./ChatPane";
 import { remoteProjectId, remoteTargetForProjectId } from "../../ssh/model";
 

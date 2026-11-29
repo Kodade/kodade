@@ -4,7 +4,6 @@ import {
   PANEL_IDS,
   layoutToSizes,
   shouldPersistLayout,
-  sizesToExpandedSidebarLayout,
   sizesToLayout,
   sizesToRestoredLayout,
 } from "./layout";
@@ -56,7 +55,7 @@ describe("layout helpers", () => {
   });
 
   it("restores a visible sidebar when expanding from a persisted collapsed layout", () => {
-    expect(sizesToExpandedSidebarLayout([0, 54, 16, 30])).toEqual({
+    expect(sizesToRestoredLayout([0, 54, 16, 30], ["sidebar"])).toEqual({
       sidebar: 14,
       terminal: 46.44,
       files: 13.76,
@@ -65,7 +64,7 @@ describe("layout helpers", () => {
   });
 
   it("leaves an already-visible saved sidebar layout untouched", () => {
-    expect(sizesToExpandedSidebarLayout([12, 44, 16, 28])).toEqual({
+    expect(sizesToRestoredLayout([12, 44, 16, 28], ["sidebar"])).toEqual({
       sidebar: 12,
       terminal: 44,
       files: 16,

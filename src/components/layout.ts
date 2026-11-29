@@ -54,12 +54,6 @@ export function sizesToRestoredLayout(
   return restored;
 }
 
-export function sizesToExpandedSidebarLayout(
-  sizes: number[] | undefined,
-): Layout {
-  return sizesToRestoredLayout(sizes, ["sidebar"]);
-}
-
 function roundLayoutSize(value: number): number {
   return Math.round(value * 100) / 100;
 }
