@@ -7,6 +7,14 @@ export const DEFAULT_SIZES: number[] = [14, 40, 16, 30];
 
 export type Layout = Record<string, number>;
 
+export function isPaneSizes(value: unknown): value is number[] {
+  if (!Array.isArray(value) || value.length !== 4) return false;
+  if (!value.every((n) => typeof n === "number" && isFinite(n) && n >= 0))
+    return false;
+  const sum = value.reduce((a, b) => a + b, 0);
+  return sum >= 90 && sum <= 110;
+}
+
 export function shouldPersistLayout(
   isUserInteraction: boolean,
   sidebarMode: "full" | "rail",

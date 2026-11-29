@@ -21,10 +21,7 @@ describe("defaultShellLayout", () => {
       activeTab: "code",
       sidebarPct: DEFAULT_SIZES[0],
       code: { mode: "both", chatPct: 50, expanded: null },
-      editor: {
-        filesPct: FILES_PCT,
-        panels: { github: false, review: false },
-      },
+      editor: { filesPct: FILES_PCT },
     });
   });
 
@@ -150,7 +147,7 @@ describe("migrateShellLayout with v2 documents", () => {
     activeTab: "editor",
     sidebarPct: 18,
     code: { mode: "terminal", chatPct: 62, expanded: "chat" },
-    editor: { filesPct: 25, panels: { github: true, review: false } },
+    editor: { filesPct: 25 },
   };
 
   it("round-trips a valid document unchanged apart from the expand reset", () => {
@@ -189,7 +186,7 @@ describe("migrateShellLayout with v2 documents", () => {
     const migrated = migrateShellLayout(valid);
     expect(migrated).not.toBe(valid);
     expect(migrated.code).not.toBe(valid.code);
-    expect(migrated.editor.panels).not.toBe(valid.editor.panels);
+    expect(migrated.editor).not.toBe(valid.editor);
   });
 
   it("clamps an out-of-range chatPct", () => {
@@ -225,7 +222,7 @@ describe("migrateShellLayout with v2 documents", () => {
     const migrated = migrateShellLayout({ ...valid, activeTab: "browser" });
     expect(migrated.activeTab).toBe("code");
     expect(migrated.sidebarPct).toBe(18);
-    expect(migrated.editor.panels).toEqual({ github: true, review: false });
+    expect(migrated.editor.filesPct).toBe(25);
   });
 
   it("defaults an unknown code mode and expand target", () => {
@@ -244,19 +241,13 @@ describe("migrateShellLayout with v2 documents", () => {
     expect(migrated.code.expanded).toBeNull();
   });
 
-  it("defaults missing panels", () => {
-    expect(
-      migrateShellLayout({ ...valid, editor: { filesPct: 25 } }).editor,
-    ).toEqual({ filesPct: 25, panels: { github: false, review: false } });
-  });
-
-  it("defaults individually bad panel flags", () => {
-    expect(
-      migrateShellLayout({
-        ...valid,
-        editor: { filesPct: 25, panels: { github: "yes", review: true } },
-      }).editor.panels,
-    ).toEqual({ github: false, review: true });
+  it("drops the retired editor.panels field", () => {
+    const legacy = {
+      ...valid,
+      editor: { filesPct: 25, panels: { github: true, review: false } },
+    };
+    expect(migrateShellLayout(legacy).editor).toEqual({ filesPct: 25 });
+    expect(isShellLayout(legacy)).toBe(true);
   });
 
   it("defaults a missing code or editor section", () => {
@@ -282,12 +273,7 @@ describe("isShellLayout", () => {
     expect(
       isShellLayout({ ...valid, code: { ...valid.code, chatPct: 0 } }),
     ).toBe(false);
-    expect(
-      isShellLayout({
-        ...valid,
-        editor: { filesPct: 30, panels: { github: false } },
-      }),
-    ).toBe(false);
+    expect(isShellLayout({ ...valid, editor: { filesPct: 4 } })).toBe(false);
     expect(isShellLayout(null)).toBe(false);
     expect(isShellLayout([])).toBe(false);
   });
@@ -314,7 +300,7 @@ describe("migrateShellLayout never throws", () => {
     { sidebar: Number.NaN, terminal: 40, files: 16, editor: 30 },
     { sidebar: Number.POSITIVE_INFINITY, terminal: 40, editor: 30 },
     { activeTab: { nested: true } },
-    JSON.parse('{"code":{"chatPct":"50"},"editor":{"panels":null}}'),
+    JSON.parse('{"code":{"chatPct":"50"},"editor":null}'),
   ];
 
   it.each(junk.map((value, i) => [i, value]))(

@@ -2,11 +2,27 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SIZES,
   PANEL_IDS,
+  isPaneSizes,
   layoutToSizes,
   shouldPersistLayout,
   sizesToLayout,
   sizesToRestoredLayout,
 } from "./layout";
+
+describe("isPaneSizes", () => {
+  it("accepts four non-negative sizes summing to about 100", () => {
+    expect(isPaneSizes(DEFAULT_SIZES)).toBe(true);
+    expect(isPaneSizes([0, 54, 16, 30])).toBe(true);
+  });
+
+  it("rejects other lengths, negatives, non-finite values, and wrong sums", () => {
+    expect(isPaneSizes([50, 50])).toBe(false);
+    expect(isPaneSizes([-10, 60, 20, 30])).toBe(false);
+    expect(isPaneSizes([Number.NaN, 40, 16, 30])).toBe(false);
+    expect(isPaneSizes([10, 10, 10, 10])).toBe(false);
+    expect(isPaneSizes({ sidebar: 14 })).toBe(false);
+  });
+});
 
 describe("layout helpers", () => {
   it("sizesToLayout maps a saved array onto panel ids in order", () => {

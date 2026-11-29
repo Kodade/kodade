@@ -379,29 +379,6 @@ describe("ShellV2", () => {
     root = createRoot(document.createElement("div"));
   });
 
-  it("mirrors the open github/review tabs into editor.panels", async () => {
-    await act(async () => void (await files().setRoot("/repo")));
-    act(() => root.render(<ShellV2 />));
-    expect(appStore.getState().shellLayout.editor.panels).toEqual({
-      github: false,
-      review: false,
-    });
-
-    act(() => files().openGithubTab());
-    act(() => files().openReviewTab());
-    expect(appStore.getState().shellLayout.editor.panels).toEqual({
-      github: true,
-      review: true,
-    });
-
-    act(() => files().closeTab({ kind: "github" }));
-    expect(appStore.getState().shellLayout.editor.panels).toEqual({
-      github: false,
-      review: true,
-    });
-    expect(files().openTabs).toEqual([{ kind: "review" }]);
-  });
-
   it("keeps the Code tab mounted while another tab is showing", () => {
     act(() => root.render(<ShellV2 />));
     expect(mocks.chatMounts).toBe(1);

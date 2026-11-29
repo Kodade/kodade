@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { MockFiles } from "../../ipc/mock";
 import { createFilesStore } from "../../store/files";
-import { isEditorOpenIntent, panelFlagsFor } from "./editor-activation";
+import { isEditorOpenIntent } from "./editor-activation";
 import type { Tab } from "../../store/tabs";
 
 const github: Tab = { kind: "github" };
@@ -130,19 +130,5 @@ describe("Editor auto-switch against the files store", () => {
     expect(second.switched()).toBe(1);
 
     expect(ctx.switched()).toBe(before);
-  });
-});
-
-describe("panelFlagsFor", () => {
-  it("reads the flags off the open tabs", () => {
-    expect(panelFlagsFor([])).toEqual({ github: false, review: false });
-    expect(panelFlagsFor([{ kind: "file", path: "/a/x.ts" }, review])).toEqual({
-      github: false,
-      review: true,
-    });
-    expect(panelFlagsFor([github, review])).toEqual({
-      github: true,
-      review: true,
-    });
   });
 });

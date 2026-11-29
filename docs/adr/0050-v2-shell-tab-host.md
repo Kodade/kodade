@@ -36,9 +36,8 @@ and risks a WKWebView/WebGL crash.
   project re-seeds, and boot restore do not. The rule is not conditioned on
   `activeTab` changing: pressing GitHub while that tab is already active still
   asks to look at it. `ShellV2` subscribes once, so every path is covered.
-- `editor.panels` in the shell layout mirrors which GitHub and review tabs are
-  open and is written only. Nothing restores from it: the files store persists
-  tabs per root and reopens them itself, while the flag is shell-global.
+- The shell layout does not record which GitHub and review tabs are open. The
+  files store persists tabs per root and reopens them itself.
 - The Task tab changes only `agentsStore.selectedRunTaskId` and
   `shellLayout.activeTab`. It never touches the active project or a files-store
   tab, so opening a task cannot hijack what the user had open elsewhere. The

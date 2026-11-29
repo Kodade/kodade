@@ -24,7 +24,7 @@ import {
   SPLIT_MAX,
   SPLIT_MIN,
 } from "./shell-layout";
-import { isEditorOpenIntent, panelFlagsFor } from "./editor-activation";
+import { isEditorOpenIntent } from "./editor-activation";
 
 const SEP =
   "w-px cursor-col-resize bg-border transition-colors data-[active]:bg-accent hover:bg-accent";
@@ -33,7 +33,6 @@ export function ShellV2() {
   const shellLayout = useStore(appStore, (s) => s.shellLayout);
   const sidebarMode = useStore(appStore, (s) => s.sidebarMode);
   const filesCollapsed = useStore(appStore, (s) => s.filesCollapsed);
-  const openTabs = useStore(filesStore, (s) => s.openTabs);
   const filesRef = usePanelRef();
   const sidebarRef = usePanelRef();
   const editorGroupRef = useRef<GroupImperativeHandle | null>(null);
@@ -101,17 +100,6 @@ export function ShellV2() {
       state.setShellLayout({ ...state.shellLayout, activeTab: "editor" });
     });
   }, []);
-
-  useEffect(() => {
-    const state = appStore.getState();
-    const { panels } = state.shellLayout.editor;
-    const live = panelFlagsFor(openTabs);
-    if (panels.github === live.github && panels.review === live.review) return;
-    state.setShellLayout({
-      ...state.shellLayout,
-      editor: { ...state.shellLayout.editor, panels: live },
-    });
-  }, [openTabs, shellLayout.editor.panels]);
 
   const tabs: KeepAliveTab[] = [
     {

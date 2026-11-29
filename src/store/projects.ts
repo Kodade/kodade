@@ -23,6 +23,7 @@ import {
   migrateShellLayout,
   type ShellLayout,
 } from "../components/shell/shell-layout";
+import { isPaneSizes } from "../components/layout";
 import {
   DEFAULT_VOICE_PREFERENCES,
   normalizeVoicePreferences,
@@ -263,14 +264,6 @@ function normalizePath(path: string): string {
   return normalizeNativeAbsolutePath(path) || path;
 }
 
-function isPaneSizes(v: unknown): v is PaneSizes {
-  if (!Array.isArray(v) || v.length !== 4) return false;
-  if (!v.every((n) => typeof n === "number" && isFinite(n) && n >= 0))
-    return false;
-  const sum = v.reduce((a, b) => a + b, 0);
-  return sum >= 90 && sum <= 110;
-}
-
 function sameShellLayout(a: ShellLayout, b: ShellLayout): boolean {
   return (
     a.version === b.version &&
@@ -279,9 +272,7 @@ function sameShellLayout(a: ShellLayout, b: ShellLayout): boolean {
     a.code.mode === b.code.mode &&
     a.code.chatPct === b.code.chatPct &&
     a.code.expanded === b.code.expanded &&
-    a.editor.filesPct === b.editor.filesPct &&
-    a.editor.panels.github === b.editor.panels.github &&
-    a.editor.panels.review === b.editor.panels.review
+    a.editor.filesPct === b.editor.filesPct
   );
 }
 
