@@ -54,7 +54,7 @@ portable-pty = "0.9.0"
 base64 = "0.22.1"
 serde = { version = "1.0.219", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled", "fallible_uint"] }
 fs2 = "0.4.3"
 notify = "8"
 ignore = "0.4"
@@ -62,7 +62,7 @@ trash = "5"
 url = "2"
 cpal = "0.16"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
-ringbuf = "0.4.8"
+ringbuf = "0.5.2"
 rubato = "0.16.2"
 
 sha2 = "0.10"
@@ -73,7 +73,7 @@ tokio-stream = "0.1"
 tower-http = { version = "0.6", features = ["cors"] }
 getrandom = "0.2"
 
-rmcp = { version = "=3.0.1", default-features = false, features = ["server", "transport-io"] }
+rmcp = { version = "=3.9.0", default-features = false, features = ["server", "transport-io"] }
 regex = "1"
 unicode-normalization = "0.1"
 tempfile = "3"
@@ -95,10 +95,10 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
-wry = "=0.55.1"
+wry = "=0.58.2"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-webview2-com = "=0.38.2"
+webview2-com = "0.39"
 whisper-rs = { version = "0.16", optional = true, default-features = false }
 llama-cpp-2 = { version = "=0.1.151", optional = true, default-features = false, features = ["common", "sampler"] }
 llama-cpp-sys-2 = { version = "=0.1.151", optional = true, default-features = false, features = ["common"] }
@@ -121,5 +121,5 @@ serde_json = "1"
 tower = { version = "0.5", features = ["util"] }
 
 [target.'cfg(target_os = "windows")'.dev-dependencies]
-tao = "=0.35.3"
-windows = { version = "=0.61.3", features = ["Win32_UI_WindowsAndMessaging"] }
+tao = "0.38"
+windows = { version = "0.62", features = ["Win32_UI_WindowsAndMessaging"] }

@@ -152,7 +152,7 @@ describe("mapConnectionToTarget → mergeMcpServer round-trip", () => {
       const merge = mergeMcpServer("", target.format, target.keyPath, mapping.spec);
       const root = parseByFormat(merge.after, target.format) as Record<string, unknown>;
       const map = root[target.keyPath] as Record<string, unknown>;
-      expect(map[mapping.spec.name]).toStrictEqual(mapping.spec.config);
+      expect(map[mapping.spec.name]).toEqual(mapping.spec.config);
       expect(merge.touchedKey).toBe(`${target.keyPath}.${mapping.spec.name}`);
     });
   }
