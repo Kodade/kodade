@@ -8,11 +8,11 @@
     "pnpm": "11.17.0"
   },
   "inputs": {
-    "package.json": "62ef6afbc6881f04ee1e9dedc8e48b3c414b6ac8fc66383a74062b0ced065b8b",
-    "pnpm-lock.yaml": "06bea0cd8b36f4fb4bee0ec2ac705b4e6934686f327c0d90d66cee5f4161f2ad",
-    "pnpm-workspace.yaml": "8f54b693f6c41fffbb4a4ad5612d36ff45f834ba75d82dc323ec268dbcd6d523",
-    "src-tauri/Cargo.toml": "5f26cb723eaf130198de32414441598ee4fc3229d6bef9a3856fe7676e85d0e3",
-    "src-tauri/Cargo.lock": "6d87e3eeee5b0304b46ad7c2d89222afe22e7e495c9feb8d89ceae68a40305ee",
+    "package.json": "9d97cf148e49de68439dc597700422a40752f0f8db7383898c00ec8d0279b9c7",
+    "pnpm-lock.yaml": "16cc638ddcb01cdf04a63843bf20b442dac2800900a5c8400b7624f72f96bb2b",
+    "pnpm-workspace.yaml": "9de9ba866ff851476dce1021d48af84650f69dc8939d997a38ae302741ca493c",
+    "src-tauri/Cargo.toml": "4bf80e13a205b0de2eaeb06d995593eaa0b475ae6b536467c5c5c9aa676b29dc",
+    "src-tauri/Cargo.lock": "94d2a231df7289826cb8ce772196a61a033d42d177b6fa8523dfa63953a3d446",
     "licenses/dependencies/about.toml": "d56f30f1f89a1aba49dbf1b24d7868d40812a00d8ee92ca0d5c7c8e5ced969ff",
     "licenses/dependencies/javascript-overrides.json": "7be480d97680a94cefc52731b9b3ef522c1d17e9fa733eae081b2561d6f00605",
     "scripts/generate-dependency-licenses.mjs": "ac96b351dd5ce8052d177f95b9f67f6767a54b8efb64c3927c4dea2ca597984b"
@@ -20,11 +20,11 @@
   "overrideFilesSha256": "bb68d280252e1b7b9858479bf123307754e58453a7e0196d121414431c19954f",
   "counts": {
     "javascriptPackages": 82,
-    "rustCrates": 374,
-    "rustLicenseDocuments": 110
+    "rustCrates": 375,
+    "rustLicenseDocuments": 112
   },
   "outputs": {
-    "JAVASCRIPT_LICENSES.html": "52ae6e2f6057b555a65cd66e1b024c9d8bd75ee8698f2e14969619aeca14f126",
-    "RUST_LICENSES.html": "ac2fb6a36bf1b83349e0a480ce6b80abad949afcb27f01111ecb6548e3bf9a66"
+    "JAVASCRIPT_LICENSES.html": "152503d58b99d3b00b903d3031b3e462c6f11998b52b5151b00ef78ba155dc67",
+    "RUST_LICENSES.html": "62bd476a807bf4df46a2e6ee88f4a3b24332518d2a2575ef829e1bc918e76fd1"
   }
 }
