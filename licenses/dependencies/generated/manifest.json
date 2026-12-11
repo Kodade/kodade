@@ -12,7 +12,7 @@
     "pnpm-lock.yaml": "16cc638ddcb01cdf04a63843bf20b442dac2800900a5c8400b7624f72f96bb2b",
     "pnpm-workspace.yaml": "9de9ba866ff851476dce1021d48af84650f69dc8939d997a38ae302741ca493c",
     "src-tauri/Cargo.toml": "4bf80e13a205b0de2eaeb06d995593eaa0b475ae6b536467c5c5c9aa676b29dc",
-    "src-tauri/Cargo.lock": "94d2a231df7289826cb8ce772196a61a033d42d177b6fa8523dfa63953a3d446",
+    "src-tauri/Cargo.lock": "637ce37f62a0bb08fa1dc552a4e83cbd1e6c29024f8b6d40e72597e351bc2944",
     "licenses/dependencies/about.toml": "d56f30f1f89a1aba49dbf1b24d7868d40812a00d8ee92ca0d5c7c8e5ced969ff",
     "licenses/dependencies/javascript-overrides.json": "7be480d97680a94cefc52731b9b3ef522c1d17e9fa733eae081b2561d6f00605",
     "scripts/generate-dependency-licenses.mjs": "ac96b351dd5ce8052d177f95b9f67f6767a54b8efb64c3927c4dea2ca597984b"
@@ -25,6 +25,6 @@
   },
   "outputs": {
     "JAVASCRIPT_LICENSES.html": "152503d58b99d3b00b903d3031b3e462c6f11998b52b5151b00ef78ba155dc67",
-    "RUST_LICENSES.html": "62bd476a807bf4df46a2e6ee88f4a3b24332518d2a2575ef829e1bc918e76fd1"
+    "RUST_LICENSES.html": "669bc81a248f84c53dadd91a6fa35084d9ecaf0fb481a357d0c4177689b114c1"
   }
 }
