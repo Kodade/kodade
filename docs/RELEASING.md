@@ -295,3 +295,39 @@ The Windows NSIS filename follows the same version, e.g.
 `Kodade_1.3.4_x64-setup.exe`. Windows pull-request builds remain unsigned until
 a signing provider is selected; no signing secrets or inactive placeholder
 credentials are committed to the workflow.
+
+---
+
+## Automated GitHub Actions release (`release-desktop.yml`)
+
+`.github/workflows/release-desktop.yml` automates signed and notarized public
+macOS Apple Silicon releases on `v*` tag pushes and manual `workflow_dispatch`
+runs (with an optional `release_tag` input; leaving `release_tag` blank runs a
+dry-run build and uploads workflow artifacts without creating a GitHub Release).
+
+### Required GitHub Actions secrets and variables
+
+- **macOS signing & notarization (org-level `Kodade` secrets):**
+  `APPLE_CERT_P12`, `APPLE_CERT_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID`,
+  `APPLE_NOTARY_PASSWORD`
+- **Production license public key (repo secret or variable, ADR 0135):**
+  `KODADE_LICENSE_PUBLIC_KEY` (64 lowercase hex characters; the workflow fails
+  closed if missing, malformed, or equal to the development key)
+- **In-app updater signing (optional repo secrets):**
+  `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (when
+  set, `.app.tar.gz`, `.app.tar.gz.sig`, and `latest.json` are uploaded
+  alongside the DMG)
+
+### Platform scope
+
+- **macOS (`macos-latest`, arm64):** runs `pnpm tauri:build:public`, signs and
+  notarizes both the `.app` and outer `.dmg`, staples both, mounts the final
+  DMG read-only to verify `verify-public-release.mjs --bundle`, `codesign`,
+  `xcrun stapler validate`, and `spctl`, and publishes the verified assets and
+  `SHA256SUMS.txt` to the GitHub Release.
+- **Windows (`windows-latest`, x64):** intentionally excluded from
+  `release-desktop.yml` while Windows remains a QA-only development surface
+  (ADR 0135, #70, #194). Once Windows has a license-key-guarded public build
+  and passes Windows 11 QA, it will be added with Azure Artifact Signing using
+  the org-level `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, and
+  `AZURE_TENANT_ID` secrets.

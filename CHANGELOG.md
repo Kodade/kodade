@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 2.0.3 - 2026-12-15
+
 - The classic four-pane layout and its title-bar switch are removed; the tabbed
   layout is the only one. A background-prompt setting changed before your saved
   settings finish loading now stays changed, including a change back to the
@@ -16,7 +18,6 @@
 - Harden Linux shell fallback, file reveal, document confinement and no-replace
   rename; show appropriate microphone guidance and use POSIX KödSSH quoting
   on Linux (#115, #118).
-
 - KödWork discussions preserve the completed task's result and progress, and
   rejected output feedback includes every reviewed file (#110, #117).
 - KödWork tasks now open on their own Task tab in the tabbed layout, instead
@@ -32,6 +33,12 @@
   silent/non-blocking on failure (offline, rate-limited) — never interrupts
   normal use. Public builds only; requires the release recipe's new updater
   signing step (see `docs/RELEASING.md`).
+- Updated frontend and Rust dependencies for security advisories (#195, #196)
+  and added automated signed/notarized macOS release CI
+  (`.github/workflows/release-desktop.yml`).
+
+Platform status: macOS Apple Silicon — automated suite green. Windows —
+QA-only / untested (ADR 0135, #70, #194).
 
 ## 2.0.2 - 2026-08-21
 
