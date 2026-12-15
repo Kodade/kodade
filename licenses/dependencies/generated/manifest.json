@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "productVersion": "2.0.2",
+  "productVersion": "2.0.3",
   "profile": "public macOS app (default Rust features and production JavaScript dependencies)",
   "target": "aarch64-apple-darwin",
   "tools": {
@@ -8,11 +8,11 @@
     "pnpm": "11.17.0"
   },
   "inputs": {
-    "package.json": "9d97cf148e49de68439dc597700422a40752f0f8db7383898c00ec8d0279b9c7",
+    "package.json": "43fc04b209ec35a0726aa82b0d5c137d7787c7883f7f0e9d243484d12fec6203",
     "pnpm-lock.yaml": "16cc638ddcb01cdf04a63843bf20b442dac2800900a5c8400b7624f72f96bb2b",
     "pnpm-workspace.yaml": "9de9ba866ff851476dce1021d48af84650f69dc8939d997a38ae302741ca493c",
-    "src-tauri/Cargo.toml": "4bf80e13a205b0de2eaeb06d995593eaa0b475ae6b536467c5c5c9aa676b29dc",
-    "src-tauri/Cargo.lock": "637ce37f62a0bb08fa1dc552a4e83cbd1e6c29024f8b6d40e72597e351bc2944",
+    "src-tauri/Cargo.toml": "e81120f8740e8b90065f7eb8cca9d268eeecf825d35deb495de51138e3faed2c",
+    "src-tauri/Cargo.lock": "9ecc63c4bf308d19df5ef71d71ed11e5a78f882bd07414f41514d8db4579f8c1",
     "licenses/dependencies/about.toml": "d56f30f1f89a1aba49dbf1b24d7868d40812a00d8ee92ca0d5c7c8e5ced969ff",
     "licenses/dependencies/javascript-overrides.json": "7be480d97680a94cefc52731b9b3ef522c1d17e9fa733eae081b2561d6f00605",
     "scripts/generate-dependency-licenses.mjs": "ac96b351dd5ce8052d177f95b9f67f6767a54b8efb64c3927c4dea2ca597984b"
